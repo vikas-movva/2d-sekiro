@@ -1,0 +1,9 @@
+# Godot 4+ generated files
+game/.godot/
+
+# macOS
+.DS_Store
+
+# exports and builds
+builds/
+*.zip
