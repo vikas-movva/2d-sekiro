@@ -1,0 +1,954 @@
+class_name TrainingDummy
+extends Combatant
+## Sparring dummy for the duel loop. Guards by default with hyper-armor (player
+## strikes cost it posture, never HP, and never interrupt it), attacks with the
+## telegraphed combo patterns A/B/C from Cfg.DUMMY_COMBOS plus the two perilous
+## attacks of moveset v1 (D10: the 360-degree sweep and the lunge thrust, both
+## telegraphed red from windup start and sharing one cooldown), is open during
+## RECOVER / STAGGERED / DEAD, staggers on posture break, shows a deathblow
+## marker when ready, and respawns after a deathblow or an HP death.
+##
+## `state` is public: assigning it runs the same entry path as the AI, so tests
+## can force any state (a forced STRIKE with no combo is a slash with
+## DEFAULT_WINDUP timings). Damage resolves mid-swing, Cfg.STRIKE_RESOLVE_FRAC
+## into STRIKE, never on entry. To force a perilous attack deterministically
+## call start_sweep() / start_lunge(): the AI uses the same two methods, both
+## honour the shared cooldown and return false when refused.
+##
+## Feel pass v2 (D12): each swing draws a ribbon along its real arc for the
+## active phase (white; red for the two perilous swings) and plays its
+## weight's whoosh at STRIKE entry; an HP hit flashes the body white
+## (Cfg.HIT_FLASH_TIME), a blocked strike flashes the red guard ring, and the
+## floating posture bar eases toward the true value and flashes on a break.
+
+enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD }
+
+const FACE_TURN_RATE := 6.0            # rad/s lerp weight toward the player while guarding
+# Feel pass v1: 0.5 (was 1.5) so combos start close enough for the 56 px blade to reach.
+const APPROACH_SLACK := 0.5            # tiles beyond strike range that trigger ADVANCE
+# Top-down presentation (D9): the body sits centered on the plane point and
+# the sword is a ray from that point. Radii are screen px (one tile = Cfg.TILE_PX).
+const SWORD_PIVOT := Vector2.ZERO
+# Feel pass v1: 56 px blade + ~18 px body reaches the 1.7-tile strike range.
+const SWORD_LENGTH := 56.0
+const SWORD_TAN := Color(0.82, 0.68, 0.45)
+const WINDUP_SWORD_DEG := -50.0        # sword pulls back over the windup
+const STRIKE_SWORD_DEG := 60.0         # ...and sweeps to this over the active phase
+const RECOVER_SWORD_DEG := 80.0        # lowered while open
+const SWORD_RETURN_RATE_DEG := 240.0   # deg/s ease back to the guard angle
+# Moveset v1: the stab and the lunge point the sword straight at the player
+# (that IS their telegraph) and thrust along that line; the sweep winds far
+# back and carries the blade a full circle over its active phase.
+const STAB_SWORD_DEG := 0.0
+const SWEEP_WINDUP_SWORD_DEG := -120.0
+const SWEEP_STRIKE_SWORD_DEG := 240.0
+const STAB_TIP_REACH_FRAC := 0.92      # how far toward the swing's reach the blade shoots on a thrust
+## Feel pass v1: the body's over-bright flash on a DEFLECT / MIKIRI posture
+## charge (0.1 s); feel pass v2 keeps the HP-damage hit flash separate
+## (Cfg.HIT_FLASH_TIME). One mechanism (body_flash_time -> body.modulate), so
+## a hit never double-flashes.
+const BODY_FLASH_TIME := 0.1
+const BODY_FLASH_MODULATE := Color(3.0, 3.0, 3.0)  # over-bright: clamps the gray-brown body to white
+## Feel pass v2: the dummy's guard is omnidirectional (hyper-armor, no bearing
+## test), so its guard arc is a full ring hugging the body; it shows only as
+## the red flash when posture lands through a block (Cfg.GUARD_FLASH_TIME).
+## Radius inside the sweep telegraph's ring, so the two never read the same.
+const GUARD_RING_RADIUS := 22.0
+const GUARD_RING_SEGMENTS := 32
+const GUARD_FLASH_COLOR := Color(1.0, 0.25, 0.1, 0.95)
+const MARKER_HZ := 2.0
+const SLASH_HALF_SPAN_DEG := 70.0
+const SLASH_OUTER := 76.0
+const SLASH_INNER := 22.0
+const ARC_STEPS := 16
+const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
+# Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
+# arc of the swing) drawn at the resolve moment.
+const STRIKE_FLASH_FADE := 0.25
+const STRIKE_FLASH_ALPHA := 0.3
+const STRIKE_FLASH_INNER := 10.0
+const STRIKE_FLASH_COLOR := Color(1.0, 0.2, 0.2)
+# Moveset v1: perilous telegraphs read red from windup start; the sweep draws
+# its ring at the real hit radius, the lunge a line along its dash path.
+const TELEGRAPH_RED := Color(1.0, 0.15, 0.1)
+const TELEGRAPH_COLOR := Color(1.0, 0.15, 0.1, 0.6)
+const TELEGRAPH_WIDTH := 3.0
+const SWEEP_RING_SEGMENTS := 48
+
+## Where the dummy stands at start and after every respawn (tile units).
+@export var spawn_plane := Vector2(8, 12)
+
+var state: State = State.IDLE_GUARD:
+	set(next):
+		state = next
+		state_time = 0.0
+		entry_sword_offset = sword_offset
+		_on_enter_state(next)
+var state_time := 0.0
+var combo: Array = []                  # Array of {"type", "windup", "gap", "heavy"}; one Cfg.DUMMY_COMBOS row
+var swing_index := 0
+var last_combo_index := 0              # start_combo(-1) never repeats this one
+var sword_offset := 0.0                # radians relative to facing_angle
+var entry_sword_offset := 0.0          # sword_offset when the current state began
+var body_flash_time := 0.0
+var pulse_time := 0.0
+var last_posture := 0.0
+var bars: DummyBars
+## Feel pass v1: strike flash fade countdown (seconds) and its reused wedge node.
+var strike_flash_time := 0.0
+var strike_flash: Polygon2D
+## Feel pass v2: the red guard-ring flash countdown (seconds; a block landed),
+## its reused ring node, and the ribbon along the swing arc (one node, reused
+## every swing: white, or red for a perilous swing).
+var guard_flash_time := 0.0
+var guard_ring: Line2D
+var swing_trail: SwingTrail
+## Moveset v1: what the current WINDUP / STRIKE is doing. "slash" / "stab" for
+## combo swings, "sweep" / "lunge" for the perilous attacks (the latter two
+## share peril_cooldown). swing_resolved gates the one mid-swing resolve;
+## lunge_angle is the thrust direction locked at windup end.
+var attack_kind := "slash"
+var swing_resolved := false
+var lunge_angle := 0.0
+var peril_cooldown := 0.0
+var recover_time := Cfg.DUMMY_RECOVER_TIME  # RECOVER length; a Mikiri extends it
+var was_in_lunge_band := false         # one lunge roll per entry into the band while advancing
+var sweep_telegraph: Line2D
+var lunge_telegraph: Line2D
+
+@onready var body: Polygon2D = $Body
+@onready var sword: Line2D = $Sword
+@onready var dropped_sword: Line2D = $DroppedSword
+@onready var marker: Node2D = $DeathblowMarker
+
+
+func _ready() -> void:
+	add_to_group("enemies")
+	body_radius = Cfg.ENEMY_BODY_RADIUS  # D10 solid body
+	body_share = Cfg.BODY_SPLIT_ENEMY
+	max_hp = Cfg.DUMMY_MAX_HP
+	hp = max_hp
+	max_posture = Cfg.DUMMY_MAX_POSTURE
+	posture = 0.0
+	last_posture = posture
+	spawn_plane = spawn_plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	plane = spawn_plane
+	var player := _player()
+	if player != null:
+		facing_angle = angle_to(player)
+	strike_flash = Polygon2D.new()
+	strike_flash.name = "StrikeFlash"
+	strike_flash.visible = false
+	add_child(strike_flash)
+	move_child(strike_flash, 0)  # beneath Body, Sword and Bars
+	# Feel pass v2: the ribbon along the swing arc (a motion trail, distinct from
+	# the strike flash above) and the guard ring that flashes red on a block.
+	swing_trail = SwingTrail.new()
+	swing_trail.name = "SwingTrail"
+	swing_trail.visible = false
+	add_child(swing_trail)
+	move_child(swing_trail, 1)  # above the strike flash, beneath the telegraphs and Body
+	guard_ring = Line2D.new()
+	guard_ring.name = "GuardRing"
+	guard_ring.closed = true
+	guard_ring.width = 3.0
+	guard_ring.default_color = GUARD_FLASH_COLOR
+	var guard_pts := PackedVector2Array()
+	for k in GUARD_RING_SEGMENTS:
+		guard_pts.append(Vector2.from_angle(TAU * float(k) / float(GUARD_RING_SEGMENTS)) * GUARD_RING_RADIUS)
+	guard_ring.points = guard_pts
+	guard_ring.visible = false
+	add_child(guard_ring)
+	move_child(guard_ring, 2)
+	sweep_telegraph = Line2D.new()
+	sweep_telegraph.name = "SweepTelegraph"
+	sweep_telegraph.closed = true
+	sweep_telegraph.width = TELEGRAPH_WIDTH
+	sweep_telegraph.default_color = TELEGRAPH_COLOR
+	var ring := PackedVector2Array()
+	for k in SWEEP_RING_SEGMENTS:
+		ring.append(Vector2.from_angle(TAU * float(k) / float(SWEEP_RING_SEGMENTS)) * Cfg.SWEEP_RADIUS * Cfg.TILE_PX)
+	sweep_telegraph.points = ring
+	sweep_telegraph.visible = false
+	add_child(sweep_telegraph)
+	move_child(sweep_telegraph, 0)
+	lunge_telegraph = Line2D.new()
+	lunge_telegraph.name = "LungeTelegraph"
+	lunge_telegraph.width = TELEGRAPH_WIDTH
+	lunge_telegraph.default_color = TELEGRAPH_COLOR
+	lunge_telegraph.visible = false
+	add_child(lunge_telegraph)
+	move_child(lunge_telegraph, 0)
+	bars = DummyBars.new()
+	bars.name = "Bars"
+	bars.dummy = self
+	add_child(bars)
+	hp_changed.connect(_on_hp_changed)
+	posture_changed.connect(_on_posture_changed)
+	died.connect(_on_died_sfx)  # feel pass v1: deathblow and HP death share the boom
+	strike_resolved.connect(_on_strike_resolved)  # feel pass v2: the block's red guard ring
+	posture_broken.connect(bars.on_posture_broken)  # feel pass v2: the posture bar flashes on a break
+	super._ready()
+	_enter(State.IDLE_GUARD)
+	_update_visuals(0.0)
+
+func _physics_process(delta: float) -> void:
+	if Hitstop.active():
+		return
+	_tick_state(delta)
+	super._physics_process(delta)
+	_update_visuals(delta)
+
+# -- state machine ------------------------------------------------------------
+
+func _enter(next: State) -> void:
+	state = next
+
+func _on_enter_state(next: State) -> void:
+	match next:
+		State.STRIKE:
+			swing_resolved = false  # one resolve per swing, mid-STRIKE (never on entry)
+			if attack_kind == "lunge":
+				lunge_angle = facing_angle  # the facing LOCKS at windup end
+			# Feel pass v2: the attacker-side whoosh at active-phase entry, by weight.
+			Sfx.play_from(get_tree(), _whoosh_cue())
+		State.ADVANCE:
+			was_in_lunge_band = false  # one lunge roll per entry into the band
+		State.RECOVER:
+			recover_time = Cfg.DUMMY_RECOVER_TIME  # _on_mikiri lengthens it after entering
+		State.IDLE_GUARD, State.STAGGERED, State.DEAD:
+			if combo.is_empty():
+				attack_kind = "slash"  # a forced WINDUP/STRIKE with no combo is a slash
+		_:
+			pass
+
+func _tick_state(delta: float) -> void:
+	state_time += delta
+	pulse_time += delta
+	body_flash_time = maxf(0.0, body_flash_time - delta)
+	guard_flash_time = maxf(0.0, guard_flash_time - delta)
+	peril_cooldown = maxf(0.0, peril_cooldown - delta)
+	match state:
+		State.IDLE_GUARD:
+			_face_player(delta)
+			_tick_idle_guard()
+		State.ADVANCE:
+			_face_player(delta)
+			_tick_advance(delta)
+		State.WINDUP:
+			_face_player(delta)
+			_tick_windup_drift(delta)
+			if state_time >= _windup_time():
+				_enter(State.STRIKE)
+		State.STRIKE:
+			_tick_strike(delta)
+		State.RECOVER:
+			if state_time >= recover_time:
+				_enter(State.IDLE_GUARD)
+		State.STAGGERED:
+			if state_time >= Cfg.DUMMY_BREAK_STAGGER:
+				_exit_stagger()
+		State.DEAD:
+			if state_time >= Cfg.DUMMY_RESPAWN_TIME:
+				_respawn()
+
+## Forces combo A (idx 0), B (idx 1) or C (idx 2); -1 picks a different combo
+## than the last one played. The AI uses the same call. Returns false when the
+## dummy cannot fight (dead or staggered).
+func start_combo(idx: int = -1) -> bool:
+	if dead or state == State.DEAD or state == State.STAGGERED:
+		return false
+	var chosen := idx
+	if chosen < 0 or chosen >= Cfg.DUMMY_COMBOS.size():
+		# Moveset v1: never the same combo twice running, otherwise a uniform
+		# pick over A / B / C (was: A/B alternation, before C existed).
+		var n := Cfg.DUMMY_COMBOS.size()
+		chosen = (last_combo_index + 1 + randi() % (n - 1)) % n
+	last_combo_index = chosen
+	combo = Cfg.DUMMY_COMBOS[chosen]
+	swing_index = 0
+	attack_kind = _swing_type()
+	_enter(State.WINDUP)
+	return true
+
+## Moveset v1: the two perilous attacks, deterministic entry points for tests
+## and the AI alike. Both refuse while the shared cooldown runs or when the
+## dummy cannot fight, and otherwise start the red-telegraphed WINDUP. Returns
+## false when refused.
+func start_sweep() -> bool:
+	return _start_perilous("sweep")
+
+func start_lunge() -> bool:
+	return _start_perilous("lunge")
+
+func _start_perilous(kind: String) -> bool:
+	if dead or state == State.DEAD or state == State.STAGGERED:
+		return false
+	if peril_cooldown > 0.0:
+		return false
+	peril_cooldown = Cfg.PERIL_COOLDOWN  # at least this long between perilous attacks
+	combo = []
+	swing_index = 0
+	attack_kind = kind
+	_enter(State.WINDUP)
+	return true
+
+func _is_perilous() -> bool:
+	return attack_kind == "sweep" or attack_kind == "lunge"
+
+func _swing() -> Dictionary:
+	return combo[swing_index] if swing_index < combo.size() else {}
+
+func _swing_time(key: String, fallback: float) -> float:
+	var data := _swing()
+	return float(data[key]) if data.has(key) else fallback
+
+func _swing_type() -> String:
+	return _swing().get("type", "slash")
+
+## Per swing type: the windup, the active length, the body-center reach and the
+## half-arc of the hit test (all from Cfg, the doc table's mirror).
+func _windup_time() -> float:
+	match attack_kind:
+		"sweep":
+			return Cfg.SWEEP_WINDUP
+		"lunge":
+			return Cfg.LUNGE_WINDUP
+	return _swing_time("windup", DEFAULT_WINDUP)
+
+func _swing_active() -> float:
+	match attack_kind:
+		"sweep":
+			return Cfg.SWEEP_ACTIVE
+		"lunge":
+			return Cfg.LUNGE_DASH_TIME
+		"stab":
+			return Cfg.DUMMY_STAB_ACTIVE
+	return Cfg.DUMMY_STRIKE_ACTIVE
+
+func _swing_range() -> float:
+	return Cfg.DUMMY_STAB_RANGE if _swing_type() == "stab" else Cfg.ENEMY_STRIKE_RANGE
+
+func _swing_arc() -> float:
+	return Cfg.DUMMY_STAB_ARC_RAD if _swing_type() == "stab" else Cfg.ENEMY_STRIKE_ARC_RAD
+
+func _tick_idle_guard() -> void:
+	if state_time < Cfg.DUMMY_PATTERN_GAP:
+		return
+	var player := _player()
+	if player == null:
+		return  # no living player: keep the guard up
+	var dist := distance_to(player)
+	if dist > Cfg.DUMMY_AGGRO_RANGE:
+		return
+	if _try_perilous(dist):
+		return
+	if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+		_enter(State.ADVANCE)
+	else:
+		start_combo()
+
+func _tick_advance(delta: float) -> void:
+	var player := _player()
+	if player == null:
+		_enter(State.IDLE_GUARD)
+		return
+	var dist := distance_to(player)
+	if dist <= Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK or dist > Cfg.DUMMY_AGGRO_RANGE:
+		_enter(State.IDLE_GUARD)
+		return
+	# Moveset v1: one lunge roll each time the approach crosses into the band.
+	var in_band := dist >= Cfg.LUNGE_PICK_MIN and dist <= Cfg.LUNGE_PICK_MAX
+	if in_band and not was_in_lunge_band:
+		was_in_lunge_band = true
+		if _try_perilous(dist):
+			return
+	if dist > 0.001:
+		plane += (player.plane - plane) / dist * Cfg.DUMMY_MOVE_SPEED * delta
+		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+## Moveset v1 AI: the perilous roll, shared by the idle decision and the
+## approach. The sweep only when the player is already inside its ring, the
+## lunge only from its separation band; both behind the one cooldown. Returns
+## true when one started.
+func _try_perilous(dist: float) -> bool:
+	if peril_cooldown > 0.0:
+		return false
+	if dist < Cfg.SWEEP_PICK_RANGE and randf() < Cfg.SWEEP_PICK_CHANCE:
+		return start_sweep()
+	if dist >= Cfg.LUNGE_PICK_MIN and dist <= Cfg.LUNGE_PICK_MAX and randf() < Cfg.LUNGE_PICK_CHANCE:
+		return start_lunge()
+	return false
+
+## Feel pass v1: creep toward the player during windup so the strike reaches,
+## never closer than Cfg.WINDUP_DRIFT_MIN_DIST. Nothing else touches plane
+## during WINDUP, so a deflect shove is never snapped back.
+func _tick_windup_drift(delta: float) -> void:
+	var player := _player()
+	if player == null:
+		return
+	var to_player := player.plane - plane
+	if to_player.length() <= Cfg.WINDUP_DRIFT_MIN_DIST:
+		return
+	plane += to_player.normalized() * Cfg.DUMMY_WINDUP_DRIFT * delta
+	plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+func _face_player(delta: float) -> void:
+	var player := _player()
+	if player == null:
+		return
+	facing_angle = lerp_angle(facing_angle, angle_to(player), clampf(FACE_TURN_RATE * delta, 0.0, 1.0))
+
+## Damage resolves mid-swing (Cfg.STRIKE_RESOLVE_FRAC of the active phase),
+## once per swing; the strike flash is drawn at that same moment. The lunge is
+## the one exception (spec): its thrust lands at dash end, with the body
+## collision resolver having stopped the dash at the player's body if it got there.
+func _tick_strike(delta: float) -> void:
+	var active := _swing_active()
+	if attack_kind == "lunge":
+		plane += Vector2.from_angle(lunge_angle) * Cfg.LUNGE_DASH_DIST / Cfg.LUNGE_DASH_TIME * delta
+		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		if not swing_resolved and state_time >= active:
+			_resolve_now()
+		if state_time >= active:
+			_cap_swing_trail()  # feel pass v2: finish the ribbon at STRIKE's exit
+			_enter(State.RECOVER)
+		return
+	if not swing_resolved and state_time >= active * Cfg.STRIKE_RESOLVE_FRAC:
+		_resolve_now()
+	if attack_kind == "sweep":
+		if state_time >= active:
+			_cap_swing_trail()
+			_enter(State.RECOVER)
+	elif state_time >= active + _swing_time("gap", 0.0):
+		_cap_swing_trail()
+		_advance_swing()
+
+func _resolve_now() -> void:
+	swing_resolved = true
+	_show_strike_flash()
+	_resolve_swing()
+
+## The hit test at the resolve moment. Slash / stab: the player inside the
+## swing's range x arc (the stab reaches 1.9 tiles in a 12-degree cone). Sweep:
+## every living combatant inside the ring, 360 degrees. Lunge: the player
+## within 0.9 tiles and 30 degrees of the locked thrust direction at dash end.
+## A "deflect" / "mikiri" result needs no follow-up here: the player's
+## take_strike already applied the posture, shove and hitstop.
+func _resolve_swing() -> void:
+	match attack_kind:
+		"sweep":
+			for node in get_tree().get_nodes_in_group("combatants"):
+				var target := node as Combatant
+				if target == null or target == self or target.dead:
+					continue
+				if distance_to(target) <= Cfg.SWEEP_RADIUS:
+					target.take_strike(Cfg.SWEEP_DAMAGE, 0.0, self, false, "sweep")
+		"lunge":
+			var player := _player()
+			if player == null:
+				return
+			var to_player := player.plane - plane
+			if to_player.length() <= Cfg.LUNGE_HIT_RANGE and absf(angle_difference(lunge_angle, to_player.angle())) <= Cfg.LUNGE_HIT_ARC_RAD:
+				player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, self, true, "thrust")
+		_:
+			var player := _player()
+			if player == null:
+				return
+			if distance_to(player) > _swing_range():
+				return
+			if absf(angle_difference(facing_angle, angle_to(player))) > _swing_arc():
+				return
+			var heavy: bool = _swing().get("heavy", false)
+			var damage: float = Cfg.ENEMY_DAMAGE_HEAVY if heavy else Cfg.ENEMY_DAMAGE_LIGHT
+			player.take_strike(damage, 0.0, self, heavy, _swing_type())
+
+func _advance_swing() -> void:
+	if swing_index + 1 < combo.size():
+		swing_index += 1
+		attack_kind = _swing_type()  # combo C mixes stabs with a slash
+		_enter(State.WINDUP)
+	else:
+		_enter(State.RECOVER)
+
+func _exit_stagger() -> void:
+	posture = Cfg.POSTURE_BREAK_RESET_FRAC * max_posture
+	if broken:
+		broken = false
+		unbroken.emit()
+	posture_changed.emit(posture, max_posture, broken)
+	_enter(State.IDLE_GUARD)
+
+## Idempotent: a corpse never re-enters DEAD (that would restart the respawn
+## timer). Called for deathblows and, through _on_hit, for HP deaths.
+func _enter_dead(from_deathblow: bool) -> void:
+	if state == State.DEAD:
+		return
+	combo = []
+	attack_kind = "slash"
+	_enter(State.DEAD)
+	# Lingering-hitbox fix: the strike wedge and the perilous telegraphs must
+	# not survive the death. The wedge normally finishes its fade under the
+	# hidden corpse, but _respawn only zeroed the fade timer and never the
+	# node's `visible`, and _update_strike_flash leaves `visible` alone once the
+	# timer is 0, so a wedge still up at respawn would be re-shown by the body
+	# becoming visible again. Hide them here AND on respawn.
+	strike_flash.visible = false
+	strike_flash_time = 0.0
+	sweep_telegraph.visible = false
+	lunge_telegraph.visible = false
+	# Feel pass v2: the ribbon and the guard ring die with the dummy too.
+	swing_trail.visible = false
+	swing_trail.time_left = 0.0
+	guard_ring.visible = false
+	guard_flash_time = 0.0
+	if from_deathblow:
+		# Deliberately NO global hitstop here: the player's DEATHBLOW_EXEC state
+		# is the one timer for the deathblow beat (Cfg.HITSTOP_DEATHBLOW). A
+		# Hitstop on top would stall that state (Combatants skip
+		# _physics_process while frozen) and double the beat to ~0.9 s.
+		_spawn_death_flash()
+	body.visible = false
+	sword.visible = false
+	dropped_sword.visible = false
+	marker.visible = false
+	visible = false
+
+func _respawn() -> void:
+	plane = spawn_plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	hp = max_hp
+	posture = 0.0
+	broken = false
+	dead = false
+	last_posture = 0.0
+	combo = []
+	swing_index = 0
+	attack_kind = "slash"
+	swing_resolved = false
+	recover_time = Cfg.DUMMY_RECOVER_TIME
+	peril_cooldown = 0.0
+	sword_offset = 0.0
+	body_flash_time = 0.0
+	strike_flash_time = 0.0
+	strike_flash.visible = false  # see _enter_dead: never re-show a stale wedge
+	guard_flash_time = 0.0
+	guard_ring.visible = false
+	swing_trail.visible = false
+	swing_trail.time_left = 0.0
+	sweep_telegraph.visible = false
+	lunge_telegraph.visible = false
+	knock_velocity = Vector2.ZERO  # feel pass v1: a shove never survives the respawn
+	var player := _player()
+	if player != null:
+		facing_angle = angle_to(player)
+	visible = true
+	body.visible = true
+	sword.visible = true
+	dropped_sword.visible = false
+	position = Iso.to_screen(plane)
+	hp_changed.emit(hp, max_hp)
+	posture_changed.emit(posture, max_posture, broken)
+	_enter(State.IDLE_GUARD)
+	print("dummy respawned")
+
+# -- Combatant virtuals -------------------------------------------------------
+
+## Hyper-armor: the guard holds in every fighting state regardless of bearing,
+## so player strikes cost posture (never HP) and never interrupt a combo.
+## RECOVER / STAGGERED / DEAD are open: full damage. (Enemy strikes carry the
+## kinds the PLAYER answers to; nothing guards the dummy against a kind.)
+func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: String) -> String:
+	return "block" if is_guarding() else "none"
+
+func is_guarding() -> bool:
+	match state:
+		State.IDLE_GUARD, State.ADVANCE, State.WINDUP, State.STRIKE:
+			return true
+		_:
+			return false
+
+func is_deathblow_ready() -> bool:
+	return not dead and (state == State.STAGGERED or hp <= Cfg.EXECUTE_HP_FRAC * max_hp)
+
+func execute_deathblow() -> void:
+	if dead:
+		return
+	dead = true
+	hp = 0.0
+	hp_changed.emit(hp, max_hp)
+	died.emit()
+	_enter_dead(true)
+
+func _on_posture_break() -> void:
+	if dead:
+		return
+	_enter(State.STAGGERED)
+
+## Moveset v1: the Mikiri stomp. Combatant.take_strike already charged the
+## posture and the shove; here the dummy commits to the extended recover. A
+## posture break from that charge wins (the stagger is the bigger punish).
+func _on_mikiri() -> void:
+	if broken or state == State.STAGGERED:
+		return
+	_enter(State.RECOVER)
+	recover_time = Cfg.DUMMY_RECOVER_TIME + Cfg.MIKIRI_EXTRA_RECOVER
+
+func _on_hit(_damage: float) -> void:
+	if dead:
+		# HP death (take_strike's open branch set `dead` without a state change):
+		# the dummy must still hide, stop its combat states and respawn like a
+		# deathblow corpse. Idempotent on an existing corpse (timer kept).
+		_enter_dead(false)
+		return
+	# Feel pass v2: the HP-damage hit flash (Cfg.HIT_FLASH_TIME, 0.08 s), the
+	# same single body-flash mechanism as the deflect charge below. Applied at
+	# once because the hitstop this hit triggers skips _physics_process, so
+	# the white body shows through the freeze instead of after it.
+	body_flash_time = Cfg.HIT_FLASH_TIME
+	_apply_body_flash()
+
+func _posture_decay_rate() -> float:
+	return Cfg.DUMMY_POSTURE_DECAY
+
+func _posture_pause_time() -> float:
+	return Cfg.DUMMY_POSTURE_PAUSE
+
+# -- helpers ------------------------------------------------------------------
+
+## Nearest living node in group "player" (plane distance), or null.
+func _player() -> Combatant:
+	var best: Combatant = null
+	var best_dist := INF
+	for node in get_tree().get_nodes_in_group("player"):
+		var combatant := node as Combatant
+		if combatant == null or combatant.dead:
+			continue
+		var dist := distance_to(combatant)
+		if dist < best_dist:
+			best_dist = dist
+			best = combatant
+	return best
+
+
+func _on_hp_changed(_hp: float, _max_hp: float) -> void:
+	bars.queue_redraw()
+
+
+## Feel pass v1: deathblow execute and HP death both emit died, so one hook.
+func _on_died_sfx() -> void:
+	Sfx.play_from(get_tree(), "deathblow")
+
+
+## Feel pass v2: a block is the one outcome with a guard in the way, and the
+## strike_resolved "block" event is emitted on this defender exactly once per
+## blocked strike: the guard ring flashes red (Cfg.GUARD_FLASH_TIME) and the
+## body does NOT also flash white, so one outcome reads as one cue (deflect =
+## white body + white bars + spark; block = the red ring).
+func _on_strike_resolved(kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+	if kind == "block" and is_guarding():
+		guard_flash_time = Cfg.GUARD_FLASH_TIME
+		_update_guard_ring()
+
+
+func _on_posture_changed(new_posture: float, _max_posture: float, _is_broken: bool) -> void:
+	var rise := new_posture - last_posture
+	last_posture = new_posture
+	if rise > 0.0 and rise >= Cfg.DEFLECT_POSTURE:
+		# Feel pass v1: the DEFLECT / MIKIRI posture charge flashes body and bars
+		# white. (Before feel pass v2 a block's small rise flashed the body too;
+		# the block now reads as the red guard ring, see _on_strike_resolved.)
+		body_flash_time = BODY_FLASH_TIME
+		_apply_body_flash()
+		bars.flash_time = DummyBars.FLASH_TIME
+	bars.on_posture_changed()  # feel pass v2: the visual bar eases toward the new value
+
+
+# -- presentation -------------------------------------------------------------
+
+func _update_visuals(delta: float) -> void:
+	_update_sword(delta)
+	_apply_body_flash()
+	dropped_sword.visible = state == State.STAGGERED and not dead
+	_update_strike_flash(delta)
+	_update_swing_trail(delta)
+	_update_guard_ring()
+	_update_telegraphs()
+	_update_marker()
+
+
+func _apply_body_flash() -> void:
+	body.modulate = BODY_FLASH_MODULATE if body_flash_time > 0.0 else Color.WHITE
+
+
+## Visual truth (feel pass v2): the ribbon along the swing arc for the active
+## phase, revealed with the swing (t = 0..1 over the active time) and drawn from
+## the SAME range / arc the hit test in _resolve_swing uses: slash = the swing's
+## range x arc, stab = its narrow cone growing along the thrust, sweep = the
+## real ring (a full circle), lunge = the thrust's reach x arc at dash end.
+## White; red for the two perilous swings. Not the strike flash: a thin band
+## along the blade tip's path, not the hitbox telegraph.
+func _update_swing_trail(delta: float) -> void:
+	if state == State.STRIKE and not dead:
+		_reveal_swing_trail(clampf(state_time / _swing_active(), 0.0, 1.0))
+	swing_trail.tick(delta)
+
+
+## Called on STRIKE's exit (see _tick_strike): the active phase ends between
+## ticks, so finish the sweep here; the ribbon's final shape is the whole
+## real hitbox and its fade starts from full on the next tick.
+func _cap_swing_trail() -> void:
+	_reveal_swing_trail(1.0)
+
+
+func _reveal_swing_trail(t: float) -> void:
+	var color := SwingTrail.PERILOUS_COLOR if _is_perilous() else SwingTrail.NORMAL_COLOR
+	var outer := 0.0
+	match attack_kind:
+		"sweep":
+			outer = Cfg.SWEEP_RADIUS * Cfg.TILE_PX
+			swing_trail.reveal_arc(facing_angle, PI, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+		"lunge":
+			outer = Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX
+			swing_trail.reveal_thrust(lunge_angle, Cfg.LUNGE_HIT_ARC_RAD, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+		"stab":
+			outer = _swing_range() * Cfg.TILE_PX
+			swing_trail.reveal_thrust(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+		_:
+			outer = _swing_range() * Cfg.TILE_PX
+			swing_trail.reveal_arc(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+
+
+## The guard ring shows only while a block's red flash runs, fading over it.
+func _update_guard_ring() -> void:
+	if guard_flash_time > 0.0:
+		guard_ring.visible = true
+		var color := GUARD_FLASH_COLOR
+		color.a = GUARD_FLASH_COLOR.a * guard_flash_time / Cfg.GUARD_FLASH_TIME
+		guard_ring.default_color = color
+	else:
+		guard_ring.visible = false
+
+
+## Feel pass v2: which whoosh this swing carries, by weight.
+func _whoosh_cue() -> String:
+	if _is_perilous():
+		return "whoosh_perilous"
+	if _swing_type() == "stab":
+		return "whoosh_stab"
+	var heavy: bool = _swing().get("heavy", false)
+	return "whoosh_heavy" if heavy else "whoosh_light"
+
+## Visual truth: a translucent red wedge of the real hitbox, drawn at the
+## resolve moment. Slash / stab: the swing's range x arc around the facing.
+## Sweep: the full 1.1-tile ring. Lunge: the thrust's reach at dash end (0.9
+## tiles, 30 degrees around the locked direction).
+func _show_strike_flash() -> void:
+	var pts := PackedVector2Array()
+	var half_span_deg := rad_to_deg(_swing_arc())
+	match attack_kind:
+		"sweep":
+			pts = _arc_points(facing_angle, 180.0, Cfg.SWEEP_RADIUS * Cfg.TILE_PX)
+			pts.append_array(_arc_points(facing_angle, -180.0, STRIKE_FLASH_INNER))
+		"lunge":
+			half_span_deg = rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD)
+			pts = _arc_points(lunge_angle, half_span_deg, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX)
+			pts.append_array(_arc_points(lunge_angle, -half_span_deg, STRIKE_FLASH_INNER))
+		_:
+			pts = _arc_points(facing_angle, half_span_deg, _swing_range() * Cfg.TILE_PX)
+			pts.append_array(_arc_points(facing_angle, -half_span_deg, STRIKE_FLASH_INNER))
+	strike_flash.polygon = pts
+	strike_flash.color = STRIKE_FLASH_COLOR
+	strike_flash.visible = true
+	strike_flash_time = STRIKE_FLASH_FADE
+
+## Physics-timed fade: holds at full alpha through a deflect's hitstop freeze.
+## The timer is the one thing that ends the wedge, so a spent timer always
+## clears `visible` too (never leave a stale wedge flagged up).
+func _update_strike_flash(delta: float) -> void:
+	if strike_flash_time <= 0.0:
+		strike_flash.visible = false
+		return
+	strike_flash_time = maxf(0.0, strike_flash_time - delta)
+	var fade := STRIKE_FLASH_COLOR
+	fade.a = STRIKE_FLASH_ALPHA * strike_flash_time / STRIKE_FLASH_FADE
+	strike_flash.color = fade
+	strike_flash.visible = strike_flash_time > 0.0
+
+## Moveset v1 telegraphs: the sweep's red ring at its real 1.1-tile radius and
+## the lunge's red line along the thrust path (following the facing through the
+## windup, locked from windup end). Both live for the attack's WINDUP + STRIKE.
+func _update_telegraphs() -> void:
+	var winding := state == State.WINDUP or state == State.STRIKE
+	sweep_telegraph.visible = winding and attack_kind == "sweep"
+	lunge_telegraph.visible = winding and attack_kind == "lunge"
+	if lunge_telegraph.visible:
+		var dir := Iso.project_dir(lunge_angle if state == State.STRIKE else facing_angle)
+		lunge_telegraph.points = PackedVector2Array([Vector2.ZERO, dir * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX])
+
+func _update_sword(delta: float) -> void:
+	var active := _swing_active()
+	match state:
+		State.WINDUP:
+			var wind := clampf(state_time / _windup_time(), 0.0, 1.0)
+			sword_offset = lerpf(entry_sword_offset, deg_to_rad(_windup_sword_deg()), wind)
+		State.STRIKE:
+			var sweep := clampf(state_time / active, 0.0, 1.0)
+			sword_offset = lerpf(deg_to_rad(_windup_sword_deg()), deg_to_rad(_strike_sword_deg()), sweep)
+		State.RECOVER:
+			var lower := clampf(state_time / recover_time, 0.0, 1.0)
+			sword_offset = lerpf(entry_sword_offset, deg_to_rad(RECOVER_SWORD_DEG), lower)
+		_:
+			sword_offset = move_toward(sword_offset, 0.0, deg_to_rad(SWORD_RETURN_RATE_DEG) * delta)
+	var tip := SWORD_PIVOT + Iso.project_dir(facing_angle + sword_offset) * _sword_length(active)
+	sword.points = PackedVector2Array([SWORD_PIVOT, tip])
+	sword.visible = not dead and state != State.STAGGERED
+	match state:
+		State.WINDUP:
+			sword.modulate = TELEGRAPH_RED if _is_perilous() else Color.WHITE  # perilous reads red from windup start
+		State.STRIKE:
+			sword.modulate = Color.RED
+		_:
+			sword.modulate = SWORD_TAN
+
+func _windup_sword_deg() -> float:
+	match attack_kind:
+		"sweep":
+			return SWEEP_WINDUP_SWORD_DEG
+		"stab", "lunge":
+			return STAB_SWORD_DEG
+	return WINDUP_SWORD_DEG
+
+func _strike_sword_deg() -> float:
+	match attack_kind:
+		"sweep":
+			return SWEEP_STRIKE_SWORD_DEG
+		"stab", "lunge":
+			return STAB_SWORD_DEG  # a thrust stays on the line
+	return STRIKE_SWORD_DEG
+
+## A thrust shoots the blade out along the line over its active phase (peaking
+## toward the swing's real reach), then it returns to the guard length.
+func _sword_length(active: float) -> float:
+	if state != State.STRIKE or (attack_kind != "stab" and attack_kind != "lunge"):
+		return SWORD_LENGTH
+	var reach := Cfg.DUMMY_STAB_RANGE if attack_kind == "stab" else Cfg.LUNGE_HIT_RANGE
+	var t := clampf(state_time / active, 0.0, 1.0)
+	return lerpf(SWORD_LENGTH, reach * Cfg.TILE_PX * STAB_TIP_REACH_FRAC, sin(t * PI))
+
+func _update_marker() -> void:
+	var should_show := is_deathblow_ready()
+	if should_show:
+		var player := _player()
+		should_show = player != null and distance_to(player) <= Cfg.DEATHBLOW_RANGE * 1.5
+	marker.visible = should_show
+	if should_show:
+		var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ)
+		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, pulse)
+		marker.modulate = Color(1, 1, 1, lerpf(0.65, 1.0, pulse))
+
+## Big red arc + slash line at the dummy's position; holds through the
+## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on
+## the parent so it survives the dummy being hidden.
+func _spawn_death_flash() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var flash := Node2D.new()
+	flash.name = "DeathblowFlash"
+	var arc := Polygon2D.new()
+	var pts := _arc_points(facing_angle, SLASH_HALF_SPAN_DEG, SLASH_OUTER)
+	pts.append_array(_arc_points(facing_angle, -SLASH_HALF_SPAN_DEG, SLASH_INNER))  # inner edge runs back
+	arc.polygon = pts
+	arc.color = Color(1.0, 0.12, 0.1, 0.9)
+	flash.add_child(arc)
+	var slash := Line2D.new()
+	slash.points = PackedVector2Array([Vector2(-34, -24), Vector2(34, 24)])
+	slash.width = 4.0
+	slash.default_color = Color(1.0, 0.92, 0.85)
+	flash.add_child(slash)
+	host.add_child(flash)
+	flash.global_position = global_position
+	var tween := flash.create_tween()
+	tween.tween_interval(Cfg.HITSTOP_DEATHBLOW)  # hold through the deathblow beat
+	tween.tween_property(flash, "modulate:a", 0.0, 0.4)
+	tween.tween_callback(flash.queue_free)
+
+func _arc_points(center_angle: float, half_span_deg: float, radius: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in ARC_STEPS + 1:
+		var a := center_angle + deg_to_rad(lerpf(-half_span_deg, half_span_deg, float(k) / float(ARC_STEPS)))
+		pts.append(Iso.project_dir(a) * radius)
+	return pts
+
+
+## Floating HP / posture bars, drawn in the dummy's local space. HP is instant.
+## Feel pass v2: the posture bar fills and drains over Cfg.POSTURE_TWEEN_TIME
+## with an ease-out toward the true value (posture_frac_true() reads it at
+## once), flashes white on a deflect (feel pass v1) and on a posture break.
+class DummyBars extends Node2D:
+	const WIDTH := 64.0
+	const HP_Y := -40.0        # bars float just above the compact top-down body
+	const HP_HEIGHT := 5.0
+	const POSTURE_Y := -33.0
+	const POSTURE_HEIGHT := 4.0
+	const FLASH_TIME := 0.1
+	const BREAK_FLASH_TIME := 0.25  # feel pass v2: a posture break flashes its bar
+	const BACK_COLOR := Color(0.08, 0.08, 0.1, 0.85)
+	const HP_COLOR := Color(0.9, 0.2, 0.2)
+	const POSTURE_COLOR := Color(1.0, 0.6, 0.15)
+	const BROKEN_COLOR := Color(1.0, 0.3, 0.1)
+
+	var dummy: Combatant
+	var flash_time := 0.0
+	var break_flash_time := 0.0
+	## The VISUAL posture fraction (eased) and its tween: posture_from is what
+	## was shown when the value last changed, tween_t the 0..1 ease progress.
+	var posture_shown := 0.0
+	var posture_from := 0.0
+	var tween_t := 1.0
+
+	func _process(delta: float) -> void:
+		var dirty := false
+		if flash_time > 0.0:
+			flash_time = maxf(0.0, flash_time - delta)
+			dirty = true
+		if break_flash_time > 0.0:
+			break_flash_time = maxf(0.0, break_flash_time - delta)
+			dirty = true
+		if tween_t < 1.0:
+			tween_t = minf(1.0, tween_t + delta / Cfg.POSTURE_TWEEN_TIME)
+			var k := 1.0 - pow(1.0 - tween_t, 2.0)  # ease-out
+			posture_shown = lerpf(posture_from, posture_frac_true(), k)
+			dirty = true
+		if dirty:
+			queue_redraw()
+
+	## The true posture fraction: immediate and Cfg-accurate (the logic value).
+	func posture_frac_true() -> float:
+		if dummy == null or dummy.max_posture <= 0.0:
+			return 0.0
+		return clampf(dummy.posture / dummy.max_posture, 0.0, 1.0)
+
+	## Feel pass v2: a change retargets the ease from what is shown right now.
+	func on_posture_changed() -> void:
+		posture_from = posture_shown
+		tween_t = 0.0
+		queue_redraw()
+
+	func on_posture_broken() -> void:
+		break_flash_time = BREAK_FLASH_TIME
+		queue_redraw()
+
+	func _draw() -> void:
+		if dummy == null or dummy.max_hp <= 0.0 or dummy.max_posture <= 0.0:
+			return
+		var hp_frac := clampf(dummy.hp / dummy.max_hp, 0.0, 1.0)
+		draw_rect(Rect2(-WIDTH * 0.5, HP_Y, WIDTH, HP_HEIGHT), BACK_COLOR)
+		draw_rect(Rect2(-WIDTH * 0.5, HP_Y, WIDTH * hp_frac, HP_HEIGHT), HP_COLOR)
+		draw_rect(Rect2(-WIDTH * 0.5, POSTURE_Y, WIDTH, POSTURE_HEIGHT), BACK_COLOR)
+		var posture_color := BROKEN_COLOR if dummy.broken else POSTURE_COLOR
+		if flash_time > 0.0:
+			posture_color = Color.WHITE  # just got deflected
+		if break_flash_time > 0.0:
+			posture_color = Color.WHITE  # posture break flash (feel pass v2)
+		draw_rect(Rect2(-WIDTH * 0.5, POSTURE_Y, WIDTH * posture_shown, POSTURE_HEIGHT), posture_color)

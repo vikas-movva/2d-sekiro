@@ -1,9 +1,15 @@
 # Godot 4+ generated files
 game/.godot/
 
-# macOS
+# macOS and local editor state
 .DS_Store
+**/.obsidian/
 
-# exports and builds
-builds/
+# Local credentials and logs
+.env
+.env.*
+*.log
+
+# local exports and build archives (published builds live in site/builds/)
+/builds/
 *.zip

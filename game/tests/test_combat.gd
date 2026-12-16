@@ -1,0 +1,2004 @@
+extends SceneTree
+## Regression suite for the combat prototype: player behaviour (driven against
+## a stub enemy), the training dummy + HUD duel loop, and the deathblow-freeze
+## contract. Consolidates the throwaway smoke_player / smoke_dummy harnesses.
+##
+## Run from the repo root:
+##   godot --headless --path game --script res://tests/test_combat.gd --fixed-fps 60
+## Prints one "PASS: <name>" / "FAIL: <name>" line per check and a final
+## "SUMMARY: N passed, M failed"; exit code 0 only when every check passes.
+##
+## Rules:
+## - Deterministic headless: --fixed-fps 60 (one physics step per frame,
+##   delta = 1/60). Facing is driven by lock-on and dash direction by WASD, so
+##   no cursor is ever needed.
+## - Public APIs only: press_attack / press_guard / release_guard / press_dash /
+##   toggle_lock_on, take_strike / apply_posture, dummy.start_combo /
+##   start_sweep / start_lunge and the dummy's public `state`. No test hooks
+##   exist in the game scripts.
+## - Combat logic is asserted in PLANE coordinates (tiles, plane radians).
+##   Every projection-dependent assertion (exact Iso.to_screen / to_plane /
+##   project_dir screen values, the on-screen position of a plane point) lives
+##   in the single PROJECTION block in _run_projection_checks, so the top-down
+##   projection swap (D9) only has to touch that block.
+
+const PLAYER_SCENE := preload("res://scenes/player/player.tscn")
+const DUMMY_SCENE := preload("res://scenes/enemies/training_dummy.tscn")
+const HUD_SCENE := preload("res://scenes/ui/combat_hud.tscn")
+const ARENA_SCENE := preload("res://scenes/levels/arena.tscn")
+const MAIN_SCENE := preload("res://scenes/main/main.tscn")
+const FPS := 60.0
+## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
+## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
+## Select (JOY_BUTTON_BACK in Godot's enum; the doc's "JOY_BUTTON_VIEW" does not
+## exist) pauses and Start resets, replacing the earlier Start = pause binding.
+const PAD_BUTTONS := {
+	"attack": JOY_BUTTON_X, "dash": JOY_BUTTON_B, "lock_on": JOY_BUTTON_RIGHT_SHOULDER,
+	"jump": JOY_BUTTON_A, "heal": JOY_BUTTON_DPAD_UP, "pause": JOY_BUTTON_BACK,
+	"reset": JOY_BUTTON_START,
+}
+const PAD_AXES := {
+	"move_left": [JOY_AXIS_LEFT_X, -1.0], "move_right": [JOY_AXIS_LEFT_X, 1.0],
+	"move_up": [JOY_AXIS_LEFT_Y, -1.0], "move_down": [JOY_AXIS_LEFT_Y, 1.0],
+	"aim_left": [JOY_AXIS_RIGHT_X, -1.0], "aim_right": [JOY_AXIS_RIGHT_X, 1.0],
+	"aim_up": [JOY_AXIS_RIGHT_Y, -1.0], "aim_down": [JOY_AXIS_RIGHT_Y, 1.0],
+	"deflect": [JOY_AXIS_TRIGGER_RIGHT, 0.5],
+}
+const PAD_DEVICE := 0  # the slot every crafted event carries
+
+var passed := 0
+var failed := 0
+
+# -- fixtures (rebuilt per suite)
+var arena: Node
+var player: Player
+var hud: CombatHud
+var enemy: Combatant            # the stub (player suite) or the dummy (dummy suite)
+var enemy_b: Combatant
+var dummy: TrainingDummy
+
+# -- signal taps
+var last_kind := ""
+var n_broken := 0
+var n_unbroken := 0
+var n_died := 0
+var n_hp_changed := 0
+var n_posture_changed := 0
+var dummy_hp_changed := 0
+var dummy_died := 0
+var deflect_posture := -1.0     # player's posture at the moment its attack was deflected
+var deflect_pause := -1.0
+var deflect_state := -1
+var events: Array = []          # every strike_resolved: [kind, attacker, defender, defender_hp, physics_frame]
+var sfx_log: Array = []         # feel pass v2: every Sfx.played: [cue, pitch]
+
+
+## Minimal enemy stand-in for the player suite: the guard outcome is forced
+## through `guard_mode` ("none" / "block" / "deflect"), deathblow readiness
+## through `ready_flag`. Numbers come from the dummy's Cfg row.
+class StubEnemy extends Combatant:
+	var guard_mode := "none"
+	var ready_flag := false
+	var deathblows := 0
+	var hits_taken := 0
+	var last_heavy := false
+	var last_kind_taken := ""    # moveset v1: the strike kind this stub last received
+
+	func _ready() -> void:
+		add_to_group("enemies")
+		max_hp = Cfg.DUMMY_MAX_HP
+		hp = max_hp
+		max_posture = Cfg.DUMMY_MAX_POSTURE
+		super._ready()
+
+	## Moveset v1: the kind passes through (the stub's forced guard_mode ignores
+	## it, the way the dummy's hyper-armor does).
+	func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_heavy: bool, kind: String = "slash") -> String:
+		last_heavy = is_heavy
+		last_kind_taken = kind
+		return super.take_strike(damage, posture_damage, attacker, is_heavy, kind)
+
+	func _resolve_guard(_bearing: float, _attacker: Combatant, _kind: String) -> String:
+		return guard_mode
+
+	func is_deathblow_ready() -> bool:
+		return ready_flag
+
+	func execute_deathblow() -> void:
+		deathblows += 1
+		dead = true
+		hp = 0.0
+
+	func _on_hit(_damage: float) -> void:
+		hits_taken += 1
+
+	func _posture_decay_rate() -> float:
+		return Cfg.DUMMY_POSTURE_DECAY
+
+	func _posture_pause_time() -> float:
+		return Cfg.DUMMY_POSTURE_PAUSE
+
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	await _run_projection_checks()
+	await _run_player_suite()
+	await _run_dummy_suite()
+	await _run_feel_v2_suite()
+	await _run_gamepad_suite()
+	await _run_pause_suite()
+	_finish()
+
+
+# -- PROJECTION -----------------------------------------------------------------
+# The ONLY place in this file that depends on the screen projection (D9
+# top-down: plane (x, y) -> screen (x * T, y * T) with square T = Cfg.TILE_PX
+# = 48 px tiles). Everything else is plane-space combat logic. A projection
+# swap rewrites this block and nothing else.
+func _run_projection_checks() -> void:
+	var round_trip := Iso.to_plane(Iso.to_screen(Vector2(3.25, 7.5)))
+	check("PROJECTION Iso.to_plane inverts Iso.to_screen (screen->plane->screen, %s)" % round_trip, round_trip.distance_to(Vector2(3.25, 7.5)) < 0.0001)
+	check("PROJECTION Iso.to_screen((1, 0)) == (48, 0) and Iso.to_screen((0, 1)) == (0, 48) (square tiles, T = 48)", Iso.to_screen(Vector2(1, 0)) == Vector2(48, 0) and Iso.to_screen(Vector2(0, 1)) == Vector2(0, 48))
+	var unit_ok := true
+	for angle: float in [0.0, 0.8, 1.1, PI * 0.5, PI, 4.4, -2.3]:
+		unit_ok = unit_ok and absf(Iso.project_dir(angle).length() - 1.0) < 0.0001
+	unit_ok = unit_ok and Iso.project_dir(0.0).is_equal_approx(Vector2(1, 0)) and Iso.project_dir(PI * 0.5).is_equal_approx(Vector2(0, 1))
+	check("PROJECTION Iso.project_dir is a unit screen vector along the plane angle's own direction (plane x = screen x, plane y = screen y)", unit_ok)
+	var probe: Player = PLAYER_SCENE.instantiate()
+	root.add_child(probe)
+	check("PROJECTION a combatant's screen position is its plane position * 48 (plane %s -> screen %s)" % [probe.plane, probe.position], probe.position == probe.plane * 48.0 and probe.position == Iso.to_screen(probe.plane))
+	# feel pass v1: visual truth. The guard cone, the swing trail and the strike
+	# flash are wedges built from Cfg in screen px (plane angle = screen angle
+	# under D9), so their geometry is projection-dependent and lives here.
+	check("PROJECTION GUARD_ARC_HALF_SPAN_DEG is derived from Cfg.GUARD_ARC_RAD (75 deg, was a hardcoded 30)", is_equal_approx(Player.GUARD_ARC_HALF_SPAN_DEG, rad_to_deg(Cfg.GUARD_ARC_RAD)) and absf(Player.GUARD_ARC_HALF_SPAN_DEG - 75.0) < 0.001)
+	probe.plane = Vector2(8.0, 8.0)
+	await step(2)  # the freshly added probe needs a physics tick before its state machine runs
+	probe.facing_angle = 0.0
+	probe.press_guard()
+	await step(1)
+	check("PROJECTION guard arc is bright white while inside the deflect window", probe.guard_arc.visible and probe.guard_arc.modulate == Color.WHITE)
+	await step(12)  # 0.20 s > DEFLECT_WINDOW 0.16
+	var arc_span := _wedge_span(probe.guard_arc.points, probe.facing_angle)  # no threat in range, so the cursor rule owns the facing; the cone follows it
+	check("PROJECTION guard arc draws the real cone: +-75 deg around the facing, radius 30 px (span %.1f deg, r %.1f) -> dim yellow past the window" % [arc_span.x, arc_span.y], absf(arc_span.x - 150.0) < 2.0 and absf(arc_span.y - 30.0) < 0.5 and probe.guard_arc.modulate == Player.GUARD_DIM_COLOR)
+	await wait_until(func(): return probe.state == Player.State.IDLE, 30)  # D10: the fixed guard ends on its timer (release_guard is a no-op)
+	arena = ARENA_SCENE.instantiate()  # so Hitstop.tick runs while the wedges land their hits
+	root.add_child(arena)
+	var stub := StubEnemy.new()
+	root.add_child(stub)
+	stub.plane = probe.plane + Vector2(1.5, 0.0)
+	probe.toggle_lock_on()
+	await step(30)
+	probe.press_attack()
+	# Feel pass v2 changed the trail's semantics: it is now a ribbon REVEALED along
+	# the swing arc over the active phase (not a wedge popped at the resolve),
+	# then fading over Cfg.SWING_TRAIL_FADE. Measured at full sweep, on the first
+	# fade frame, so the shape is the whole real hitbox arc and alpha is just
+	# under the 0.35 peak.
+	await wait_until(func(): return probe.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0] + Cfg.PLAYER_ATTACK_ACTIVE[0], 40)
+	var trail_span := _wedge_span(probe.swing_trail.polygon, probe.facing_angle)
+	check("PROJECTION swing trail (v2 ribbon) draws the real hitbox at full sweep: outer 1.6 tiles = 76.8 px, +-55 deg around the facing, white fading from alpha 0.35 over 0.15 s (r %.1f, span %.1f deg, a %.2f)" % [trail_span.y, trail_span.x, probe.swing_trail.color.a], probe.swing_trail.visible and absf(trail_span.y - Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX) < 0.5 and absf(trail_span.x - rad_to_deg(Cfg.PLAYER_ATTACK_ARC_RAD) * 2.0) < 2.0 and probe.swing_trail.color.a > 0.3 and probe.swing_trail.color.a <= 0.35 + 0.001)
+	var pd: TrainingDummy = DUMMY_SCENE.instantiate()
+	pd.spawn_plane = Vector2(6.5, 8.0)
+	root.add_child(pd)
+	await step(5)
+	pd.state = TrainingDummy.State.STRIKE  # D10: resolves mid-swing, so no wedge on entry...
+	check("PROJECTION forced STRIKE draws no strike flash on entry (it spawns at the 45% resolve point)", not pd.strike_flash.visible)
+	await wait_until(func(): return pd.strike_flash.visible, 30)  # ...but at the resolve moment
+	var flash_span := _wedge_span(pd.strike_flash.polygon, pd.facing_angle)
+	var flash_col := pd.strike_flash.color
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await step(1)  # the fade ticks once the hitstop on the landed strike has thawed
+	var flash_a := pd.strike_flash.color.a
+	check("PROJECTION strike flash draws the real hitbox at the resolve moment: outer 1.7 tiles = 81.6 px, +-ENEMY_STRIKE_ARC_RAD around the facing, red fading from alpha 0.3 (r %.1f, span %.1f deg, rgb %.1f/%.1f/%.1f, a %.2f)" % [flash_span.y, flash_span.x, flash_col.r, flash_col.g, flash_col.b, flash_a], pd.strike_flash.visible and absf(flash_span.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and absf(flash_span.x - rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0) < 2.0 and flash_col.is_equal_approx(Color(1.0, 0.2, 0.2, flash_col.a)) and flash_a > 0.2 and flash_a < 0.3)
+	# moveset v1 telegraphs are screen-space geometry too: the sweep's closed red
+	# ring at its real hit radius, the lunge's red line along its dash path.
+	pd.state = TrainingDummy.State.IDLE_GUARD
+	pd.peril_cooldown = 0.0
+	var sweep_ok := pd.start_sweep()
+	var ring_r := _max_len(pd.sweep_telegraph.points)
+	check("PROJECTION sweep telegraph: a closed red ring at the 1.1-tile hit radius (r %.1f px vs %.1f)" % [ring_r, Cfg.SWEEP_RADIUS * Cfg.TILE_PX], sweep_ok and pd.sweep_telegraph.closed and absf(ring_r - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5 and pd.sweep_telegraph.default_color.r > 0.9 and pd.sweep_telegraph.default_color.g < 0.3)
+	pd.state = TrainingDummy.State.IDLE_GUARD  # drop it
+	pd.peril_cooldown = 0.0
+	var lunge_ok := pd.start_lunge()
+	await step(1)  # the line follows the facing, redrawn every physics frame
+	var line_end: Vector2 = pd.lunge_telegraph.points[1]
+	check("PROJECTION lunge telegraph: a red line along the dash path (length %.1f px vs 2.2 tiles = %.1f, angle %.3f vs facing %.3f)" % [line_end.length(), Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX, line_end.angle(), pd.facing_angle], lunge_ok and pd.lunge_telegraph.visible and absf(line_end.length() - Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX) < 0.5 and absf(angle_difference(line_end.angle(), pd.facing_angle)) < 0.01 and pd.lunge_telegraph.default_color.r > 0.9)
+	pd.queue_free()
+	stub.queue_free()
+	arena.queue_free()
+	await step(2)
+	probe.queue_free()
+	await step(2)
+
+
+# -- PLAYER SUITE (stub enemy) ----------------------------------------------------
+func _run_player_suite() -> void:
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	enemy = StubEnemy.new()
+	root.add_child(enemy)
+	player.strike_resolved.connect(_on_strike)
+	enemy.strike_resolved.connect(_on_strike)
+	player.hp_changed.connect(func(_hp: float, _max_hp: float): n_hp_changed += 1)
+	player.posture_changed.connect(func(_p: float, _m: float, _b: bool): n_posture_changed += 1)
+	player.posture_broken.connect(func(): n_broken += 1)
+	player.unbroken.connect(func(): n_unbroken += 1)
+	player.died.connect(func(): n_died += 1)
+	await step(2)
+
+	# -- identity, resources, spawn (plane units) --------------------------------
+	check("player is in group 'player'", player.is_in_group("player"))
+	check("player hp/posture initialised from Cfg (100 / 100)", player.max_hp == 100.0 and player.hp == 100.0 and player.max_posture == 100.0 and player.posture == 0.0)
+	check("player spawns at spawn_plane (8, 8) in plane units", player.plane == Vector2(8, 8))
+	check("player starts IDLE", player.state == Player.State.IDLE)
+	check("Cfg plane-angle constants evaluate (guard 75 deg, attack 55 deg)", absf(Cfg.GUARD_ARC_RAD - 1.3089969) < 0.0001 and absf(Cfg.PLAYER_ATTACK_ARC_RAD - 0.9599311) < 0.0001)
+	place_enemy(1.5)
+	player.toggle_lock_on()
+	check("toggle_lock_on picks the enemy in range", player.lock_on_target == enemy)
+	await step(30)  # facing converges on the target (LOCKON_TURN_RATE 12 rad/s)
+	check("lock-on turns facing to the target (plane angle)", absf(angle_difference(player.facing_angle, player.angle_to(enemy))) < 0.05)
+
+	# -- deflect: strike inside the window ---------------------------------------
+	player.press_guard()
+	check("press_guard -> GUARD", player.state == Player.State.GUARD)
+	var outcome: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("strike inside DEFLECT_WINDOW -> deflect", outcome == "deflect" and last_kind == "deflect")
+	check("deflect costs no HP and no self posture", player.hp == 100.0 and player.posture == 0.0)
+	check("deflect pushes 26 posture + its 1.4 s pause onto the attacker", is_equal_approx(enemy.posture, Cfg.DEFLECT_POSTURE) and is_equal_approx(enemy.posture_pause, Cfg.DUMMY_POSTURE_PAUSE))
+	check("deflect triggers hitstop", Hitstop.active())
+	check("deflect emits strike_resolved exactly once", count_events("deflect", player) == 1)
+	# feel pass v1: deflect hitstop retuned 0.06 -> 0.09 and the defender spawns a
+	# contact spark at the screen-space midpoint of the two bodies.
+	check("deflect hitstop is Cfg.HITSTOP_DEFLECT (0.09 s, was 0.06)", is_equal_approx(Hitstop.remaining, Cfg.HITSTOP_DEFLECT) and Cfg.HITSTOP_DEFLECT == 0.09)
+	var spark_node := root.get_node_or_null("DeflectSpark")
+	check("deflect spawns a contact spark at the midpoint of the two bodies", spark_node != null and spark_node.global_position.distance_to((player.global_position + enemy.global_position) * 0.5) < 0.01)
+
+	# -- D10: the parry-stuck bug. Release INSIDE the deflect's hitstop -------------
+	# The old guard exited only on the deflect release edge, polled in
+	# _physics_process, which hitstop skips: a release landing inside the 0.09 s
+	# freeze was swallowed and the player stuck in GUARD forever.
+	player.release_guard()  # inside the hitstop the deflect above started
+	await step(2)
+	check("D10 release inside the deflect hitstop is ignored: still GUARD while frozen", player.state == Player.State.GUARD and Hitstop.active() and is_equal_approx(player.guard_age, 0.0))
+	var ok := await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	check("D10 the guard ends by its own timer after a swallowed release: IDLE at %.3f s of guard age (GUARD_TOTAL %.2f)" % [player.guard_age, Cfg.GUARD_TOTAL], ok and absf(player.guard_age - Cfg.GUARD_TOTAL) < 1.0 / FPS + 0.001)
+
+	# -- block: strike after the window (D10: the guard is a 0.34 s fixed state, so
+	# a press aged 0.18 s is past the window and still guarding) -------------------
+	player.press_guard()
+	await step(11)  # 0.18 s of guard age: past DEFLECT_WINDOW, inside GUARD_TOTAL
+	check("guard still up 0.18 s after the press (fixed 0.34 s state)", player.state == Player.State.GUARD)
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, true)
+	check("strike after DEFLECT_WINDOW -> block", outcome == "block" and last_kind == "block")
+	check("block costs no HP, 20 posture (heavy)", player.hp == 100.0 and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE_HEAVY))
+	check("block restarts the posture pause (1.1 s)", is_equal_approx(player.posture_pause, Cfg.PLAYER_POSTURE_PAUSE))
+	check("block emits posture_changed exactly once", n_posture_changed == 1)
+	player.release_guard()
+	check("D10 release_guard is a no-op: the fixed-duration guard stays up until its timer", player.state == Player.State.GUARD)
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	check("D10 guard auto-exits at GUARD_TOTAL (%.3f s of guard age)" % player.guard_age, ok and absf(player.guard_age - Cfg.GUARD_TOTAL) < 1.0 / FPS + 0.001)
+
+	# -- posture decay: never while guarding / broken, only after the pause --------
+	# D10: the guard is fixed at 0.34 s, so "holding" it means a re-press after
+	# each window (18 frames = 0.30 s: past the 0.16 s window, inside the total).
+	for i in 4:
+		player.press_guard()
+		await step(18)
+	check("posture does not decay while guarding (1.2 s of re-pressed guards, longer than the 1.1 s pause)", player.state == Player.State.GUARD and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE_HEAVY))
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # the guard ends on its timer
+	await step(2)
+	var decay_from := player.posture
+	await step(30)  # 0.5 s of decay at 12/s once the pause is over
+	var expected := decay_from - Cfg.PLAYER_POSTURE_DECAY * 0.5
+	check("posture decays at 12/s after the pause (%.2f, expected %.2f)" % [player.posture, expected], absf(player.posture - expected) < 0.01)
+	player.apply_posture(5.0)
+	check("a posture event adds up and restarts the pause", is_equal_approx(player.posture, expected + 5.0) and is_equal_approx(player.posture_pause, Cfg.PLAYER_POSTURE_PAUSE))
+
+	# -- feel pass v1: DEFLECT_WINDOW boundary is 0.16 s (was 0.13); D10 re-press rules --
+	player.press_guard()
+	await step(8)  # 0.13-0.15 s of guard age, inside the window
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("press aged ~0.14 s (<= DEFLECT_WINDOW 0.16) still deflects", outcome == "deflect")
+	await wait_until(func(): return not Hitstop.active(), 30)  # hitstop never ages the guard
+	var age_before := player.guard_age
+	player.press_guard()  # D10: inside the window this press is ignored, the current press continues
+	check("D10 a re-press inside the deflect window is ignored (age %.3f unchanged, still GUARD)" % age_before, player.state == Player.State.GUARD and is_equal_approx(player.guard_age, age_before) and age_before <= Cfg.DEFLECT_WINDOW)
+	await step(2)  # 0.17 s of guard age: the window has expired
+	player.press_guard()  # D10: past the window this press restarts window and timer
+	check("D10 a re-press after the window restarts the guard (age %.3f -> 0, still GUARD)" % age_before, player.state == Player.State.GUARD and player.guard_age == 0.0)
+	await step(10)  # 0.17-0.18 s of fresh guard age, past the window
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("press aged ~0.17 s (> DEFLECT_WINDOW 0.16) blocks", outcome == "block")
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # D10: the guard ends on its timer
+	await wait_until(func(): return player.knock_velocity == Vector2.ZERO, 30)  # the block pushed the player 0.12; let it decay so the hit shove below is measured alone
+
+	# -- unguarded hit -> hitstun ---------------------------------------------------
+	var posture_before_hit := player.posture
+	var hit_from := player.plane  # feel pass v1: the open hit shoves the victim (KNOCKBACK_HIT)
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("no guard -> hit", outcome == "hit" and last_kind == "hit")
+	check("hit deals 18 HP", is_equal_approx(player.hp, 100.0 - Cfg.ENEMY_DAMAGE_LIGHT))
+	check("open hit fills no posture", is_equal_approx(player.posture, posture_before_hit))
+	check("hit emits hp_changed exactly once", n_hp_changed == 1)
+	check("hit -> HITSTUN", player.state == Player.State.HITSTUN)
+	# feel pass v1: hit hitstop retuned 0.03 -> 0.05; the player now flashes like
+	# the dummy; the hit shove slides the HITSTUN player back, frozen during hitstop.
+	check("hit hitstop is Cfg.HITSTOP_HIT (0.05 s, was 0.03)", is_equal_approx(Hitstop.remaining, Cfg.HITSTOP_HIT) and Cfg.HITSTOP_HIT == 0.05)
+	# Feel pass v2: the HP-damage hit flash is Cfg.HIT_FLASH_TIME (0.08 s, was the 0.1 s contact flash); deflect / mikiri keep Player.BODY_FLASH_TIME.
+	check("player body flash flag set on a hit (0.08 s, Cfg.HIT_FLASH_TIME), modulate applied the same frame (visible through the freeze)", player.body_flash_time == Cfg.HIT_FLASH_TIME and player.body.modulate == Player.BODY_FLASH_MODULATE)
+	var frozen_at := player.plane
+	await step(2)
+	check("knockback is frozen while hitstop is active", player.plane == frozen_at and player.knock_velocity != Vector2.ZERO)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await step(1)
+	check("player body over-brightens while the flash is live", player.body.modulate == Player.BODY_FLASH_MODULATE)
+	await wait_until(func(): return player.knock_velocity == Vector2.ZERO, 60)
+	check("open hit knocks the player back ~0.35 tiles, away from the attacker (%.3f)" % player.plane.distance_to(hit_from), absf(player.plane.distance_to(hit_from) - Cfg.KNOCKBACK_HIT) < 0.06 and player.plane.distance_to(enemy.plane) > hit_from.distance_to(enemy.plane))
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	check("HITSTUN -> IDLE", ok)
+	await step(10)
+	check("player body flash decays back to white", player.body_flash_time == 0.0 and player.body.modulate == Color.WHITE)
+
+	# -- lock-on frontal exception + non-frontal without lock-on --------------------
+	place_enemy(2.0, true)
+	player.press_guard()
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("locked-on attacker counts as frontal even from behind", outcome == "deflect")
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await step(16)
+	check("guard still up 0.27 s after the press (D10 fixed 0.34 s)", player.state == Player.State.GUARD)
+	player.release_guard()  # D10: a no-op, kept to show the release no longer ends the guard
+	check("D10 release_guard leaves the guard up", player.state == Player.State.GUARD)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # the timer ends it
+	player.toggle_lock_on()
+	check("toggle_lock_on clears the target", player.lock_on_target == null)
+	place_enemy(2.0, true)
+	player.press_guard()
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("attack from behind without lock-on is not guarded", outcome == "hit")
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+
+	# -- dash: i-frames, cooldown, arena clamp ---------------------------------------
+	place_enemy(6.0)
+	var before := player.plane
+	player.press_dash()
+	check("press_dash -> DASH + invulnerable", player.state == Player.State.DASH and player.invulnerable)
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("strike during i-frames -> miss, no HP", outcome == "miss" and last_kind == "miss" and is_equal_approx(player.hp, 100.0 - 2.0 * Cfg.ENEMY_DAMAGE_LIGHT))
+	player.press_dash()
+	check("dash ignored outside IDLE", player.state == Player.State.DASH)
+	await step(20)
+	check("DASH -> IDLE, invulnerability cleared", player.state == Player.State.IDLE and not player.invulnerable)
+	check("dash moved the player (%.2f tiles)" % before.distance_to(player.plane), before.distance_to(player.plane) > 2.0)
+	player.press_dash()
+	check("dash blocked by cooldown", player.state == Player.State.IDLE)
+	await step(30)  # the 0.8 s cooldown expires
+	player.plane = Vector2(14.9, 8.0)
+	Input.action_press("move_right")  # plane-space dash direction, no cursor needed
+	player.press_dash()
+	check("dash available again after the cooldown", player.state == Player.State.DASH)
+	await step(15)
+	Input.action_release("move_right")
+	check("dash clamps to ARENA_MAX (%s)" % player.plane, player.plane.x > 14.9 and player.plane.x <= Cfg.ARENA_MAX.x + 0.001 and absf(player.plane.y - 8.0) < 0.001)
+
+	# -- posture break mid-dash -> stagger -> unbroken -------------------------------
+	await step(48)  # dash cooldown
+	player.press_dash()
+	check("dash off cooldown -> DASH", player.state == Player.State.DASH)
+	player.apply_posture(1000.0)
+	check("posture break -> STAGGERED + posture_broken, i-frames do not leak out of the dash", player.broken and player.state == Player.State.STAGGERED and not player.invulnerable and n_broken == 1)
+	check("posture clamps to max on break", is_equal_approx(player.posture, player.max_posture))
+	var hp_stagger := player.hp
+	check("strike on the staggered player lands (no stale i-frames) and keeps the stagger", player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false) == "hit" and is_equal_approx(player.hp, hp_stagger - Cfg.ENEMY_DAMAGE_LIGHT) and player.state == Player.State.STAGGERED)
+	player.press_attack()
+	player.press_dash()
+	player.press_guard()
+	check("no input while staggered", player.state == Player.State.STAGGERED)
+	# feel pass v1: the open hit above shoved the player, and that knockback slides
+	# even in STAGGERED (spec: the player in HITSTUN slides back). Let it decay,
+	# then assert no *input-driven* movement while staggered.
+	await wait_until(func(): return player.knock_velocity == Vector2.ZERO, 60)
+	var held := player.plane
+	await step(20)
+	check("posture does not decay while broken / staggered", is_equal_approx(player.posture, player.max_posture))
+	check("staggered player cannot move (once the hit knockback has decayed)", player.plane == held)
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	check("stagger ends -> IDLE + unbroken (1.0 s)", ok and not player.broken and n_unbroken == 1)
+	check("posture resets to 40%% after break (%.1f)" % player.posture, absf(player.posture - 40.0) < 3.0)
+
+	# -- attacks: lock-on so facing is deterministic in headless ----------------------
+	place_enemy(3.0)
+	player.toggle_lock_on()
+	check("lock-on re-acquired for the attack tests", player.lock_on_target == enemy)
+	await step(40)
+
+	# swing 0 alone: committed through windup + active + recover, then IDLE
+	# feel pass v1: PLAYER_ATTACK_RANGE 2.2 -> 1.6 tiles, so targets sit at 1.5
+	# (was 2.0) to be inside the real hitbox; the lunge is now an eased
+	# displacement of Cfg.PLAYER_ATTACK_LUNGE_DIST[swing], not an 8 t/s slide.
+	place_enemy(1.5)
+	var hp_before: float = enemy.hp
+	var hits_before: int = enemy.hits_taken
+	var f_start := pframes()
+	var lunge_start := player.plane
+	player.press_attack()
+	check("press_attack -> ATTACK swing 0", player.state == Player.State.ATTACK and player.swing == 0)
+	await wait_until(func(): return player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0] + Cfg.PLAYER_ATTACK_ACTIVE[0] * 0.5, 60)  # half-way through the active window
+	var lunge_mid := player.plane
+	await wait_until(func(): return player.swing_time >= 0.30, 60)  # inside the 0.22 s recover
+	check("recover: still ATTACK after the active frames, swing already resolved", player.state == Player.State.ATTACK and enemy.hits_taken == hits_before + 1)
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	var swing_s := float(pframes() - f_start) / FPS
+	check("swing 0 -> IDLE only after windup+active+recover (%.2f s incl. 1-frame polling lag + the 0.05 s hit hitstop, spec 0.46)" % swing_s, ok and absf(swing_s - 0.46 - Cfg.HITSTOP_HIT) < 0.05)
+	check("swing 0 deals 12 to the enemy", enemy.hits_taken == hits_before + 1 and is_equal_approx(enemy.hp, hp_before - Cfg.PLAYER_ATTACK_DAMAGE[0]))
+	var lunge_total := lunge_start.distance_to(player.plane)
+	check("active frames lunge toward the target (%.2f tiles: 1.5 placed - 0.55 lunge + 0.35 knockback)" % player.distance_to(enemy), player.distance_to(enemy) < 1.5)
+	check("lunge displaces exactly Cfg.PLAYER_ATTACK_LUNGE_DIST[0] (%.3f vs %.2f, tol 0.05)" % [lunge_total, Cfg.PLAYER_ATTACK_LUNGE_DIST[0]], absf(lunge_total - Cfg.PLAYER_ATTACK_LUNGE_DIST[0]) < 0.05)
+	check("lunge eases out: first half of the active window moves more than the second (%.3f > %.3f)" % [lunge_start.distance_to(lunge_mid), lunge_mid.distance_to(player.plane)], lunge_start.distance_to(lunge_mid) > lunge_mid.distance_to(player.plane))
+
+	# -- D10: the player's hit resolves 45% into the active phase, never on its first frame --
+	enemy.hp = enemy.max_hp  # this extra swing would otherwise kill the stub one test before its hp math expects it
+	place_enemy(1.5)
+	hits_before = enemy.hits_taken
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0], 30)  # the first active frame
+	check("D10 no damage on the first active frame (the hit resolves mid-swing)", enemy.hits_taken == hits_before and not player.swing_resolved)
+	await wait_until(func(): return player.swing_resolved, 30)
+	var resolve_at := player.swing_time - Cfg.PLAYER_ATTACK_WINDUP[0]
+	check("D10 the swing resolves at STRIKE_RESOLVE_FRAC (45%%) of the 0.08 s active phase: %.3f s in (>= 0.036, < 0.08), damage landed" % resolve_at, enemy.hits_taken == hits_before + 1 and resolve_at >= Cfg.PLAYER_ATTACK_ACTIVE[0] * Cfg.STRIKE_RESOLVE_FRAC - 0.001 and resolve_at < Cfg.PLAYER_ATTACK_ACTIVE[0])
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+
+	# 3-hit combo (heavy third): presses during the swing chain at the end of the active frames
+	place_enemy(1.5)  # feel pass v1: was 2.0 (out of the 1.6 range)
+	hp_before = enemy.hp
+	hits_before = enemy.hits_taken
+	var combo_start := player.plane
+	player.press_attack()
+	await step(4)
+	player.press_attack()
+	await wait_until(func(): return player.swing == 1 and player.swing_time >= 0.20, 120)
+	player.press_attack()
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 300)
+	check("combo -> IDLE", ok)
+	check("combo lands 12+12+20 (hits %d->%d, hp %.0f->%.0f)" % [hits_before, enemy.hits_taken, hp_before, enemy.hp], enemy.hits_taken == hits_before + 3 and is_equal_approx(enemy.hp, hp_before - 44.0))
+	check("third swing is heavy", enemy.last_heavy)
+	check("combo lunges 0.55 + 0.55 + 0.70 tiles (%.3f, tol 0.05)" % combo_start.distance_to(player.plane), absf(combo_start.distance_to(player.plane) - 1.80) < 0.05)
+	player.press_attack()
+	check("a new attack after the combo restarts at swing 0 (no buffer leak)", player.state == Player.State.ATTACK and player.swing == 0 and player.combo_buffer == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+
+	# recovery cancel: a press during recover chains at once; the heavy has no follow-up
+	place_enemy(1.5)  # feel pass v1: was 2.0 (out of the 1.6 range); the stub is open, so each hit also shoves it 0.35/0.35/0.45 while the lunges close 0.55/0.55/0.70
+	hits_before = enemy.hits_taken
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.30, 60)  # swing 0: inside recover
+	player.press_attack()
+	await step(2)
+	check("press during recover chains the next swing", player.state == Player.State.ATTACK and player.swing == 1)
+	await wait_until(func(): return player.swing == 1 and player.swing_time >= 0.20, 60)
+	player.press_attack()  # buffered during the active frames
+	await wait_until(func(): return player.swing == 2 and player.swing_time >= 0.40, 90)  # heavy: inside recover (0.32..0.62)
+	player.press_attack()  # nothing to chain into after the heavy
+	await step(2)
+	check("press during the heavy's recover chains nothing", player.state == Player.State.ATTACK and player.swing == 2)
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("heavy -> IDLE after its recover, combo stays 3 hits", ok and enemy.hits_taken == hits_before + 3)
+
+	# enemy deflects: the attacker eats posture, its attack is not interrupted
+	place_enemy(1.5)  # feel pass v1: was 2.0 (out of the 1.6 range)
+	enemy.guard_mode = "deflect"
+	player.posture = 10.0
+	player.posture_pause = 5.0  # hold decay so the expectation is exact
+	deflect_posture = -1.0
+	deflect_pause = -1.0
+	deflect_state = -1
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("enemy deflect -> player +26 posture (10->36) + 1.1 s pause at strike time", is_equal_approx(deflect_posture, 36.0) and is_equal_approx(deflect_pause, Cfg.PLAYER_POSTURE_PAUSE))
+	check("a deflected attacker is not interrupted (still ATTACK at the deflect)", deflect_state == Player.State.ATTACK)
+	enemy.guard_mode = "none"
+
+	# attack filters: arc miss + range miss (second stub; lock-on stays on the first)
+	place_enemy(6.0)
+	await step(40)
+	enemy_b = StubEnemy.new()
+	root.add_child(enemy_b)
+	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle + PI * 0.5) * 1.5
+	var hp_b: float = enemy_b.hp
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("enemy 90 deg off the attack arc is not hit", is_equal_approx(enemy_b.hp, hp_b) and enemy_b.hits_taken == 0)
+	# feel pass v1: PLAYER_ATTACK_RANGE 2.2 -> 1.6 tiles, so the range miss sits
+	# beyond the reach (was 3.0, then 1.8) and a 1.5-tile target must still land.
+	# D10: the resolve moved to 45% of the active phase, by which point the eased
+	# lunge has covered 0.55 * (1 - 0.55^2) = 0.38 tiles, so 1.8 would now land;
+	# the true whiff sits at 2.3 (reach 1.6 + the pre-resolve lunge 0.38).
+	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle) * 2.3
+	hp_b = enemy_b.hp
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("enemy beyond PLAYER_ATTACK_RANGE + the pre-resolve lunge (2.3 > 1.6 + 0.38 tiles) is not hit", is_equal_approx(enemy_b.hp, hp_b) and enemy_b.hits_taken == 0)
+	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle) * 1.5
+	hp_b = enemy_b.hp
+	var b_start := enemy_b.plane
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("enemy inside PLAYER_ATTACK_RANGE (1.5 < 1.6 tiles) is hit", is_equal_approx(enemy_b.hp, hp_b - Cfg.PLAYER_ATTACK_DAMAGE[0]) and enemy_b.hits_taken == 1)
+	check("open hit knocks the victim back ~0.35 tiles away from the attacker once the knock decays (%.3f, tol 0.06)" % b_start.distance_to(enemy_b.plane), enemy_b.knock_velocity == Vector2.ZERO and absf(b_start.distance_to(enemy_b.plane) - Cfg.KNOCKBACK_HIT) < 0.06 and (enemy_b.plane - b_start).dot(Vector2.from_angle(player.facing_angle)) > 0.3)
+	var b_start_heavy := enemy_b.plane
+	enemy_b.take_strike(Cfg.PLAYER_ATTACK_DAMAGE[2], 20.0, player, true)
+	await wait_until(func(): return enemy_b.knock_velocity == Vector2.ZERO, 60)
+	check("heavy open hit knocks the victim back ~0.45 tiles (%.3f, tol 0.06)" % b_start_heavy.distance_to(enemy_b.plane), absf(b_start_heavy.distance_to(enemy_b.plane) - Cfg.KNOCKBACK_HIT_HEAVY) < 0.06)
+	enemy_b.queue_free()
+	await physics_frame
+
+	# lunge clamp: attacking at the wall cannot push the player past ARENA_MAX
+	enemy.hp = enemy.max_hp  # the stub has absorbed every swing so far; keep it alive for the lock-on
+	enemy.plane = Vector2(16.5, 8.0)
+	player.plane = Vector2(14.8, 8.0)
+	await step(40)  # lock-on facing converges on the enemy (straight +x)
+	var x_before := player.plane.x
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+	check("attack lunge clamps to ARENA_MAX (x %.2f -> %.2f)" % [x_before, player.plane.x], player.plane.x > x_before and player.plane.x <= Cfg.ARENA_MAX.x + 0.001)
+
+	# -- feel pass v1: a blocked strike pushes the blocker back BLOCK_PUSH (0.12 tiles) --
+	place_enemy(1.5)
+	enemy.guard_mode = "block"
+	var block_start := enemy.plane
+	var block_outcome := enemy.take_strike(Cfg.PLAYER_ATTACK_DAMAGE[0], 8.0, player, false)
+	await wait_until(func(): return enemy.knock_velocity == Vector2.ZERO, 60)
+	check("blocked strike pushes the blocker back ~0.12 tiles (%.3f, tol 0.03)" % block_start.distance_to(enemy.plane), block_outcome == "block" and absf(block_start.distance_to(enemy.plane) - Cfg.BLOCK_PUSH) < 0.03)
+	enemy.guard_mode = "none"
+
+	# -- deathblow: one 0.45 s beat, lock-on clears, state exits -----------------------
+	place_enemy(1.5)  # feel pass v1: was 2.0 (DEATHBLOW <= PLAYER_ATTACK_RANGE 1.6)
+	enemy.ready_flag = true
+	if player.lock_on_target != enemy:
+		player.toggle_lock_on()
+	check("lock-on held before the deathblow", player.lock_on_target == enemy)
+	await step(30)
+	var hp_before_exec := player.hp
+	player.press_attack()
+	ok = await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
+	check("deathblow-ready enemy in range -> DEATHBLOW_EXEC + execute_deathblow", ok and enemy.deathblows == 1 and enemy.dead)
+	var beat := 0
+	while player.state == Player.State.DEATHBLOW_EXEC and beat < 60:
+		beat += 1
+		await physics_frame
+	var beat_s := float(beat) / FPS
+	check("deathblow beat with a stub victim is a single <= 0.5 s lock (%.3f s)" % beat_s, player.state == Player.State.IDLE and beat_s >= 0.4 and beat_s <= 0.5)
+	check("DEATHBLOW_EXEC -> IDLE", player.state == Player.State.IDLE)
+	check("deathblow costs the player no HP", player.hp == hp_before_exec)
+	await step(3)
+	check("lock-on auto-clears when the target dies", player.lock_on_target == null)
+
+	# -- movement: plane-space WASD, 40% while guarding, arena clamp -------------------
+	player.plane = Vector2(5.0, 8.0)
+	player.press_guard()
+	Input.action_press("move_right")
+	await step(15)  # D10: the guard is a fixed 0.34 s state (20 frames); measure 0.25 s inside it
+	Input.action_release("move_right")
+	var guard_dx := player.plane.x - 5.0
+	check("guarding move speed is 40%% of 8 tiles/s (%.2f tiles in 0.25 s)" % guard_dx, absf(guard_dx - Cfg.PLAYER_MOVE_SPEED * 0.4 * 0.25) < 0.05)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # D10: the guard ends on its timer (release_guard is a no-op)
+	var x0 := player.plane.x
+	Input.action_press("move_right")
+	await step(30)
+	Input.action_release("move_right")
+	check("unguarded move speed is 8 tiles/s (%.2f tiles in 0.5 s)" % (player.plane.x - x0), absf((player.plane.x - x0) - Cfg.PLAYER_MOVE_SPEED * 0.5) < 0.05)
+	player.plane = Vector2(14.9, 14.9)
+	Input.action_press("move_right")
+	Input.action_press("move_down")
+	await step(30)
+	Input.action_release("move_right")
+	Input.action_release("move_down")
+	check("WASD movement clamps to ARENA_MAX (%s)" % player.plane, player.plane.is_equal_approx(Vector2(15, 15)))
+
+	# -- feel pass v1: guard threat tracking ---------------------------------------------
+	# In GUARD without lock-on the cone magnets toward the nearest enemy inside
+	# GUARD_THREAT_RANGE whose bearing is within GUARD_THREAT_ARC_RAD of the facing
+	# (6 rad/s) instead of snapping to the cursor. Cursor rules everywhere else.
+	player.plane = Vector2(8.0, 8.0)
+	player.facing_angle = 0.0
+	enemy_b = StubEnemy.new()
+	root.add_child(enemy_b)
+	enemy_b.plane = player.plane + Vector2.from_angle(0.7) * 2.5  # 40 deg off the facing, frontal, inside 4 tiles
+	await hold_guard(30)  # D10: the guard is a fixed 0.34 s state; re-pressing after each window keeps it up
+	var threat_err := absf(angle_difference(player.facing_angle, player.angle_to(enemy_b)))
+	check("GUARD without lock-on rotates the facing toward a frontal enemy (err %.3f rad from 0.70)" % threat_err, player.state == Player.State.GUARD and player.lock_on_target == null and threat_err < 0.05)
+	enemy_b.plane = player.plane + Vector2.from_angle(0.7 + PI * 0.85) * 2.0  # 153 deg off the current facing: behind the cone
+	var enemy_c := StubEnemy.new()
+	root.add_child(enemy_c)
+	enemy_c.plane = player.plane + Vector2.from_angle(-0.6) * 2.0  # frontal, on the other side
+	await hold_guard(40)
+	check("an enemy more than 100 deg off the facing is not tracked: the cone rotates to the other frontal enemy instead (err %.3f)" % absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))), absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))) < 0.05 and absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))) > 1.0)
+	enemy_b.plane = player.plane + Vector2.from_angle(-0.2) * 1.5  # both frontal (within 100 deg of the -0.6 facing), this one nearer
+	enemy_c.plane = player.plane + Vector2.from_angle(0.9) * 3.5
+	await hold_guard(30)
+	check("with two frontal threats the cone tracks the nearest (err %.3f)" % absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))), absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))) < 0.05 and absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))) > 1.0)
+	enemy_c.queue_free()
+	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle) * 2.0
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # D10: the guard ends on its timer (release_guard is a no-op)
+	player.facing_angle = 0.3  # tracking would pull this toward the enemy at 0.7
+	await step(5)
+	check("outside GUARD the threat is not consulted: the facing ignores the frontal enemy (cursor rule)", player.state != Player.State.GUARD and not (player.facing_angle > 0.35 and player.facing_angle < 0.7))
+	enemy_b.queue_free()
+	await physics_frame
+
+	# -- death: terminal, died fires once -------------------------------------------------
+	player.take_strike(999.0, 0.0, enemy, false)
+	check("lethal hit -> hp 0, DEAD, died fires once", player.hp == 0.0 and player.dead and player.state == Player.State.DEAD and n_died == 1)
+	player.take_strike(999.0, 0.0, enemy, false)
+	check("a second strike on the dead player does not re-fire died (hp %.0f)" % player.hp, n_died == 1 and player.hp == 0.0)
+	player.apply_posture(1000.0)
+	check("a posture break cannot pull a dead player out of DEAD", player.state == Player.State.DEAD and n_broken == 1 and not player.broken)
+
+	# -- teardown -------------------------------------------------------------------------
+	player.queue_free()
+	enemy.queue_free()
+	await wait_until(func(): return not Hitstop.active(), 30)  # drain while the arena still ticks Hitstop
+	check("teardown: hitstop drained", not Hitstop.active())
+	arena.queue_free()
+	await step(3)
+	check("teardown: no player or stub left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
+
+
+# -- DUMMY + HUD SUITE --------------------------------------------------------------
+func _run_dummy_suite() -> void:
+	events.clear()
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	player.spawn_plane = Vector2(8, 10.6)  # used by _ready; 1.4 tiles from the dummy (feel pass v1: was 2.0, out of the 1.6 range)
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	dummy.hp_changed.connect(func(_hp: float, _max_hp: float): dummy_hp_changed += 1)
+	dummy.died.connect(func(): dummy_died += 1)
+	await step(3)
+
+	# -- P0: spawn + HUD binding ------------------------------------------------------
+	check("dummy is in group 'enemies'", dummy.is_in_group("enemies"))
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	check("arena owns an Sfx node (group 'sfx') synthesizing all ten cues (v1's six + moveset v1's mikiri + feel pass v2's four whooshes; the v1 windup-entry 'swing' cue became the whooshes)", sfx != null and Sfx.CUES.all(func(c: String) -> bool: return sfx.has_cue(c)) and sfx.has_cue("mikiri") and sfx.has_cue("whoosh_light") and sfx.has_cue("whoosh_heavy") and sfx.has_cue("whoosh_stab") and sfx.has_cue("whoosh_perilous") and not sfx.has_cue("swing"))
+	check("dummy hp/posture from Cfg (120/100, full)", dummy.hp == 120.0 and dummy.max_hp == 120.0 and dummy.posture == 0.0 and dummy.max_posture == 100.0)
+	check("dummy starts IDLE_GUARD at its spawn (8, 12)", dummy.state == TrainingDummy.State.IDLE_GUARD and dummy.plane == Vector2(8, 12))
+	check("dummy has its Bars child", dummy.get_node_or_null("Bars") != null)
+	check("HUD bound player + dummy", hud.player == player and hud.bound_enemy_ids.has(dummy.get_instance_id()))
+	check("HUD instructions text (now with the D11 pause / reset hints)", hud.instructions.text.begins_with("WASD move, mouse aims") and hud.instructions.text.ends_with("R/Start reset") and hud.instructions.text.contains("Esc/View pause"))
+	check("HUD HP bar full = 160px", absf(hud.hp_fill.size.x - 160.0) < 0.01)
+	check("HUD feedback hidden at start", not hud.feedback_label.visible)
+	player.toggle_lock_on()
+	await step(2)
+	check("lock-on picked the dummy", player.lock_on_target == dummy)
+	check("HUD shows LOCKED", hud.locked_label.visible)
+	await step(30)
+
+	# -- P1: guard up by default (hyper-armor) -----------------------------------------
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # restart the idle gap so no AI combo interleaves the two swings
+	var hp0 := dummy.hp
+	player.press_attack()
+	var ev: Variant = await next_event(dummy, 90)
+	check("player swing vs guarding dummy -> \"block\"", ev != null and ev[0] == "block")
+	check("blocked swing costs the dummy 8 posture (got %.1f)" % dummy.posture, absf(dummy.posture - 8.0) < 0.01)
+	check("blocked swing deals no HP damage", dummy.hp == hp0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	player.press_attack()
+	ev = await next_event(dummy, 90)
+	check("second blocked swing -> posture 16 (got %.1f)" % dummy.posture, ev != null and ev[0] == "block" and absf(dummy.posture - 16.0) < 0.01)
+	check("dummy HP still 120 after two blocks", dummy.hp == 120.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+
+	# -- feel pass v1: knockback against the real dummy ---------------------------------
+	# IDLE_GUARD never moves, so any displacement is knockback. A forced STRIKE
+	# resolves into the fresh guard -> deflect -> the attacker is shoved.
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # restart the idle gap so no AI combo interleaves
+	dummy.plane = player.plane + Vector2.from_angle(player.facing_angle) * 1.4
+	await step(20)  # the dummy's facing settles on the player
+	var shove_start := dummy.plane
+	player.press_guard()
+	dummy.state = TrainingDummy.State.STRIKE
+	await wait_until(func(): return dummy.swing_resolved, 30)  # D10: the swing resolves mid-STRIKE, so the shove lands a few frames after entry
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)
+	check("a deflected attacker is shoved ~0.5 tiles away from the defender even mid-STRIKE (%.3f, tol 0.06)" % shove_start.distance_to(dummy.plane), absf(shove_start.distance_to(dummy.plane) - Cfg.DEFLECT_SHOVE) < 0.06 and (dummy.plane - shove_start).dot(Vector2.from_angle(player.facing_angle)) > 0.4)
+	player.release_guard()
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	# hyper-armor: a hit into WINDUP resolves as a block, so it takes at most the
+	# BLOCK_PUSH (the windup drift may also pull it closer, hence the one-sided bound)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	var armor_ok := dummy.start_combo(0)
+	var armor_start := dummy.plane
+	var away := (dummy.plane - player.plane).normalized()
+	var armor_res := dummy.take_strike(12.0, 8.0, player, false)
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)
+	check("hit into a WINDUP dummy is a \"block\" and never takes the hit knockback (pushed %.3f <= 0.12 + 0.03)" % (dummy.plane - armor_start).dot(away), armor_ok and armor_res == "block" and (dummy.plane - armor_start).dot(away) <= Cfg.BLOCK_PUSH + 0.03)
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # drop the combo
+	# windup drift: a gap too wide for the 1.7-tile strike closes during the windup
+	dummy.plane = player.plane + Vector2.from_angle(player.facing_angle) * 2.1
+	await step(10)
+	check("2.1-tile gap is inside strike range + APPROACH_SLACK (1.7 + 0.5), so the dummy holds IDLE_GUARD", dummy.state == TrainingDummy.State.IDLE_GUARD)
+	var drift_ok := dummy.start_combo(0)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.WINDUP, 60)
+	check("windup drift closes a 2.1-tile gap to <= 1.8 tiles over the 0.42 s windup (%.2f)" % player.distance_to(dummy), drift_ok and player.distance_to(dummy) <= 1.8)
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # drop the rest of the combo
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return not Hitstop.active(), 30)
+
+	# -- P2: combo A runs to completion --------------------------------------------------
+	var hp_before := player.hp
+	var n0 := events.size()
+	var saw_windup_white := false
+	var saw_strike_red := false
+	var saw_strike_flash := false  # feel pass v1: the red hitbox wedge, since D10 spawned at the mid-swing resolve moment
+	var hyper_armor_ok := false
+	var ok := dummy.start_combo(0)
+	check("start_combo(0) accepted", ok and dummy.state == TrainingDummy.State.WINDUP and dummy.combo == Cfg.DUMMY_COMBOS[0])
+	var guard_hits := 0
+	var frames := 0
+	while dummy.state != TrainingDummy.State.RECOVER and frames < 420:
+		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP:
+			saw_windup_white = saw_windup_white or dummy.sword.modulate == Color.WHITE
+			if not hyper_armor_ok and dummy.state_time > 0.1:
+				hyper_armor_ok = dummy.take_strike(12.0, 8.0, player, false) == "block"
+				guard_hits += 1
+		elif dummy.state == TrainingDummy.State.STRIKE:
+			saw_strike_red = saw_strike_red or dummy.sword.modulate == Color.RED
+			saw_strike_flash = saw_strike_flash or dummy.strike_flash.visible
+		await physics_frame
+	check("combo A ends in RECOVER", dummy.state == TrainingDummy.State.RECOVER)
+	var swings: Array = events.slice(n0).filter(func(e): return e[2] == player)
+	var kinds := swings.map(func(e): return e[0])
+	var deltas: Array = []
+	var prev := hp_before
+	for e in swings:
+		deltas.append(prev - e[3])
+		prev = e[3]
+	check("combo A: exactly 3 strikes on the player, all \"hit\" (got %s)" % str(kinds), swings.size() == 3 and kinds == ["hit", "hit", "hit"])
+	check("combo A: light, light, heavy = 18/18/28 (got %s)" % str(deltas), deltas == [18.0, 18.0, 28.0])
+	check("player hit 3 times -> hp %d" % player.hp, player.hp == hp_before - 64)
+	check("sword telegraphs WHITE in WINDUP and RED in STRIKE", saw_windup_white and saw_strike_red)
+	check("hyper-armor: a player strike during WINDUP is blocked, the combo is not interrupted", hyper_armor_ok and dummy.hp == 120.0)
+	check("strike flash: the red hitbox wedge shows during STRIKE (D10: spawned at the 45% resolve moment, visual truth)", saw_strike_flash)
+
+	# -- P3: open during RECOVER ---------------------------------------------------------
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	check("RECOVER is not guarding", not dummy.is_guarding())
+	place_enemy(1.5)  # feel pass v1: the combo's hits knocked the player back; re-place inside the 1.6 range
+	player.press_attack()
+	ev = await next_event(dummy, 90)
+	check("player swing during RECOVER -> \"hit\" (got %s)" % (ev[0] if ev != null else "none"), ev != null and ev[0] == "hit")
+	check("open hit deals 12 damage (dummy hp %d)" % dummy.hp, absf(dummy.hp - 108.0) < 0.01)
+	check("HUD player HP bar tracks damage (%.1f px)" % hud.hp_fill.size.x, absf(hud.hp_fill.size.x - 160.0 * player.hp / player.max_hp) < 0.5)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+
+	# -- P4: deflect every swing until the posture breaks ---------------------------------
+	dummy.posture = 0.0  # feel pass v1: the deflect-shove and hyper-armor checks above fed posture to the dummy; start the loop from a clean bar
+	var hp_player := player.hp
+	var n1 := events.size()
+	frames = 0
+	while dummy.state != TrainingDummy.State.STAGGERED and frames < 1500:
+		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP and player.state == Player.State.IDLE:
+			var data: Dictionary = dummy.combo[dummy.swing_index] if dummy.swing_index < dummy.combo.size() else {}
+			var windup: float = data.get("windup", 0.4)
+			if windup - dummy.state_time <= 0.05:
+				player.press_guard()
+		# D10: nothing to release during STRIKE; the guard is a fixed 0.34 s state
+		# that ends on its own timer well before the next windup.
+		await physics_frame
+	var deflections := events.slice(n1).filter(func(e): return e[0] == "deflect")
+	var leaks := events.slice(n1).filter(func(e): return e[0] == "hit")
+	check("repeated deflects break the dummy -> STAGGERED (took %d deflects)" % deflections.size(), dummy.state == TrainingDummy.State.STAGGERED and deflections.size() >= 3)
+	check("no strikes leaked through the deflects", leaks.is_empty() and player.hp == hp_player)
+	check("deflect feedback: HUD showed DEFLECT", hud.feedback_label.text == "DEFLECT" or dummy.broken)
+	if dummy.broken:
+		await step(2)
+		check("HUD showed POSTURE BREAK on break (text %s)" % hud.feedback_label.text, hud.feedback_label.modulate == Color.YELLOW and hud.feedback_label.text == "POSTURE BREAK")
+	check("broken flag + is_deathblow_ready", dummy.broken and dummy.is_deathblow_ready())
+	check("deathblow marker visible while ready and close", dummy.marker.visible)
+	check("HUD player HP bar reflects damage", absf(hud.hp_fill.size.x - 160.0 * player.hp / player.max_hp) < 0.5)
+	var open_res := dummy.take_strike(12.0, 8.0, player, false)
+	check("STAGGERED dummy is open: strike -> \"hit\" (hp %d)" % dummy.hp, open_res == "hit" and absf(dummy.hp - 96.0) < 0.01)
+	player.apply_posture(90.0)
+	await step(1)
+	check("player posture bar turns red past 80%% (%.2f)" % hud.posture_fill.modulate.r, hud.posture_fill.modulate == CombatHud.POSTURE_WARN_MODULATE)
+	player.posture = 0.0
+	player.apply_posture(0.0)
+	await step(1)
+	check("player posture bar back to yellow", hud.posture_fill.modulate == Color.WHITE)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+
+	# -- P5: deathblow via the player's attack = ONE 0.45 s beat, then respawn ----------
+	# D10: the break can land while the guard is still up; it ends on its own
+	# timer (release_guard is a no-op), so just wait for IDLE.
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)  # the open strike above shoved the dummy
+	place_enemy(1.4)  # feel pass v1: the shove moved the dummy out of deathblow range; re-place inside PLAYER_ATTACK_RANGE
+	var hp_before_exec := player.hp
+	var hpc_before := dummy_hp_changed
+	player.press_attack()
+	ok = await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
+	check("player attack on a ready dummy executes the deathblow", ok and dummy_died == 1 and dummy.dead)
+	check("deathblow emits hp_changed once and died once on the dummy", dummy.hp == 0.0 and dummy_hp_changed == hpc_before + 1)
+	check("deathblow beat is the player's DEATHBLOW_EXEC alone: no global hitstop stacked on it (remaining %.2f)" % Hitstop.remaining, not Hitstop.active() and Hitstop.remaining <= 0.0)
+	player.press_dash()
+	player.press_guard()
+	check("input is locked for the deathblow beat", player.state == Player.State.DEATHBLOW_EXEC and not player.invulnerable)
+	var beat := 0
+	while player.state == Player.State.DEATHBLOW_EXEC and beat < 60:
+		beat += 1
+		await physics_frame
+	var beat_s := float(beat) / FPS
+	check("deathblow freeze is a single <= 0.5 s beat (%.3f s, spec 0.45)" % beat_s, player.state == Player.State.IDLE and beat_s >= 0.4 and beat_s <= 0.5)
+	check("DEATHBLOW_EXEC -> IDLE", player.state == Player.State.IDLE)
+	check("deathblow costs the player no HP", player.hp == hp_before_exec)
+	check("dummy dead: state DEAD, hidden", dummy.state == TrainingDummy.State.DEAD and not dummy.visible)
+	check("HUD showed DEATHBLOW (text %s)" % hud.feedback_label.text, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == Color.RED)
+	check("deathblow flash spawned and held through the beat", root.get_node_or_null("DeathblowFlash") != null)
+	await step(1)
+	check("lock-on cleared when the deathblow target died", player.lock_on_target == null and not hud.locked_label.visible)
+	# a corpse ignores stray hits: no second death, the respawn timer is not restarted
+	var dead_time := dummy.state_time
+	check("stray hit on the dead dummy is absorbed: still DEAD, respawn timer not restarted", dummy.take_strike(12.0, 8.0, player, false) == "hit" and dummy.state == TrainingDummy.State.DEAD and dummy.state_time >= dead_time and dummy_died == 1)
+	await wait_until(func(): return not dummy.dead, 400)
+	await step(1)
+	check("respawn: hp 120 / posture 0 / IDLE_GUARD / visible / at spawn", dummy.hp == 120.0 and dummy.posture == 0.0 and not dummy.broken and dummy.state == TrainingDummy.State.IDLE_GUARD and dummy.visible and dummy.plane == Vector2(8, 12))
+	check("respawn emits hp_changed once", dummy_hp_changed == hpc_before + 2)
+	check("respawn: not deathblow-ready any more", not dummy.is_deathblow_ready())
+	check("respawned dummy has zero knock velocity (a shove never survives the respawn)", dummy.knock_velocity == Vector2.ZERO)
+	check("deathblow flash freed itself after the fade", root.get_node_or_null("DeathblowFlash") == null)
+
+	# -- P6: HP-threshold deathblow readiness ----------------------------------------------
+	dummy.hp = 30.0
+	check("hp <= 30% max -> deathblow ready", dummy.is_deathblow_ready())
+	dummy.hp = 120.0
+	check("full hp, guarding -> not ready", not dummy.is_deathblow_ready())
+
+	# -- P7: advance when the player is out of range; clamps to the arena ------------------
+	player.hp = player.max_hp  # the respawned dummy may have hit the idle player meanwhile
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # drop any combo or perilous windup in flight (moveset v1: it may have rolled a sweep at the close respawn)
+	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # moveset v1: no lunge roll while it approaches; keeps this check deterministic
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	player.plane = Vector2(8, 3)
+	var d0 := dummy.distance_to(player)
+	var advanced := await wait_until(func(): return dummy.state == TrainingDummy.State.ADVANCE, 120)
+	await step(20)
+	var d1 := dummy.distance_to(player)
+	var diag := "state=%s dummy=%s player=%s hitstop=%.2f guarding=%s" % [TrainingDummy.State.keys()[dummy.state], dummy.plane, player.plane, Hitstop.remaining, dummy.is_guarding()]
+	check("beyond range: dummy ADVANCES toward the player (%.2f -> %.2f tiles) with guard up [%s]" % [d0, d1, diag], advanced and dummy.state == TrainingDummy.State.ADVANCE and d1 < d0 and dummy.is_guarding())
+	# clamp: the dummy's ADVANCE clamps to the arena. The player itself can never stand
+	# outside (every IDLE frame re-clamps it), so park it beyond the wall for the length
+	# of a hitstun, the one state that does not clamp.
+	player.plane = Vector2(20, 12)
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)  # -> HITSTUN (0.25 s)
+	dummy.plane = Vector2(14.5, 11.5)
+	var reached_wall := await wait_until(func(): return dummy.plane.x >= Cfg.ARENA_MAX.x - 0.001, 20)
+	check("ADVANCE clamps to ARENA_MAX (dummy at %s, state %s)" % [dummy.plane, TrainingDummy.State.keys()[dummy.state]], reached_wall and dummy.plane.x <= Cfg.ARENA_MAX.x + 0.001 and dummy.state == TrainingDummy.State.ADVANCE)
+	player.hp = player.max_hp
+	player.plane = Vector2(8, 10)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
+	check("back in range: dummy returns to IDLE_GUARD", dummy.state == TrainingDummy.State.IDLE_GUARD)
+
+	# -- P8: a dead player is ignored -------------------------------------------------------
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.dead = true
+	await step(100)
+	check("player dead: dummy stays IDLE_GUARD and never attacks", dummy.state == TrainingDummy.State.IDLE_GUARD and player.hp == player.max_hp)
+	player.dead = false
+
+	# -- P9: solid bodies (D10) ---------------------------------------------------------
+	# The resolver runs after every physics frame's movement (ArenaFloor defers
+	# it into the engine's end-of-physics flush), so one stepped frame is enough
+	# to read the corrected plane positions.
+	player.plane = Vector2(8.0, 8.0)
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN
+	await step(3)
+	check("P9 bodies: radii + split come from Cfg (player 0.30 / dummy 0.38 tiles, 0.75 / 0.25)", is_equal_approx(player.body_radius, Cfg.PLAYER_BODY_RADIUS) and is_equal_approx(dummy.body_radius, Cfg.ENEMY_BODY_RADIUS) and is_equal_approx(player.body_share, Cfg.BODY_SPLIT_PLAYER) and is_equal_approx(dummy.body_share, Cfg.BODY_SPLIT_ENEMY))
+	check("P9 bodies: every combatant is in group 'combatants' for the resolver", player.is_in_group("combatants") and dummy.is_in_group("combatants"))
+	var p0 := Vector2(8.0, 8.0)
+	var d_start := p0 + Vector2(0.3, 0.0)
+	player.plane = p0
+	dummy.plane = d_start  # 0.38 tiles of overlap
+	await step(1)
+	var player_fix := (player.plane - p0).length()
+	var dummy_fix := (dummy.plane - d_start).length()
+	check("P9 bodies: an overlapped start separates the same frame to 0.68 tiles, split 0.75 player / 0.25 dummy (player moved %.3f, dummy %.3f, gap %.3f)" % [player_fix, dummy_fix, player.distance_to(dummy)], absf(player.distance_to(dummy) - (Cfg.PLAYER_BODY_RADIUS + Cfg.ENEMY_BODY_RADIUS)) < 0.001 and absf(player_fix - 0.75 * 0.38) < 0.001 and absf(dummy_fix - 0.25 * 0.38) < 0.001)
+	check("P9 bodies: the screen projection follows the correction (position == plane * 48)", player.position == Iso.to_screen(player.plane) and dummy.position == Iso.to_screen(dummy.plane))
+	# walking into the dummy is blocked at body contact (the 25% share lets the
+	# walker nudge it, per the spec'd split), and so are the dash and the lunge
+	player.plane = Vector2(6.0, 8.0)
+	dummy.plane = Vector2(7.0, 8.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	await step(1)
+	var walk_start := player.plane
+	var dummy_start := dummy.plane
+	var min_gap := 99.0
+	Input.action_press("move_right")
+	for i in 30:
+		await physics_frame
+		min_gap = minf(min_gap, player.distance_to(dummy))
+	Input.action_release("move_right")
+	check("P9 bodies: walking into the dummy never overlaps it (min gap %.3f >= 0.67; walker covered %.2f of the free 4.0 tiles, dummy nudged %.2f)" % [min_gap, walk_start.distance_to(player.plane), dummy_start.distance_to(dummy.plane)], min_gap >= 0.68 - 0.01 and walk_start.distance_to(player.plane) < 1.5 and dummy_start.distance_to(dummy.plane) < 1.0)
+	# attack lunge: from 0.9 tiles a free lunge would end 0.35 from the dummy
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = dummy.plane + Vector2(-0.9, 0.0)
+	if player.lock_on_target != dummy:
+		player.toggle_lock_on()
+	await step(30)  # lock-on facing converges on the dummy
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # restart the idle gap so no AI combo interleaves
+	var posture_before := dummy.posture
+	var min_gap_lunge := 99.0
+	player.press_attack()
+	for i in 40:
+		await physics_frame
+		min_gap_lunge = minf(min_gap_lunge, player.distance_to(dummy))
+	check("P9 bodies: the attack lunge stops at body contact (min gap %.3f >= 0.67) and the swing still lands (dummy posture %.0f)" % [min_gap_lunge, dummy.posture], min_gap_lunge >= 0.68 - 0.01 and dummy.posture > posture_before)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	# dash
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.plane = dummy.plane + Vector2(-1.0, 0.0)
+	await step(2)
+	var dash_from := player.plane
+	Input.action_press("move_right")
+	player.press_dash()
+	Input.action_release("move_right")
+	var min_gap_dash := 99.0
+	for i in 20:
+		await physics_frame
+		min_gap_dash = minf(min_gap_dash, player.distance_to(dummy))
+	check("P9 bodies: a dash into the dummy stops at body contact (min gap %.3f >= 0.67; carried %.2f tiles of the free 2.88)" % [min_gap_dash, dash_from.distance_to(player.plane)], min_gap_dash >= 0.68 - 0.01 and dash_from.distance_to(player.plane) < 2.0)
+	# dead bodies are skipped: a corpse never pushes the living
+	dummy.execute_deathblow()
+	await step(2)
+	player.plane = dummy.plane
+	await step(2)
+	check("P9 bodies: a dead body is skipped by the resolver (player left standing on the corpse's plane %s)" % player.plane, dummy.dead and player.plane.is_equal_approx(dummy.plane))
+	await wait_until(func(): return not dummy.dead, 200)
+	await step(1)
+
+	# -- P10: moveset v1 (D10): mid-swing resolve, stab combo C, perilous sweep + lunge, Mikiri --
+	player.plane = Vector2(8.0, 8.0)
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.hp = dummy.max_hp
+	dummy.posture = 0.0
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
+	await step(2)
+	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.30 (gap 0.20), stab 0.34 (gap 0.24), heavy slash 0.50; A and B stay slashes", Cfg.DUMMY_COMBOS.size() == 3 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.30, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.34, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.50, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
+	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.55 / 0.16 / 1.1 / 22; lunge 0.50 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 4.0; picks 0.30 under 1.0, 0.35 in 2.4-3.4; resolve 45%)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.55 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.50 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 4.0 and Cfg.SWEEP_PICK_RANGE == 1.0 and Cfg.SWEEP_PICK_CHANCE == 0.30 and Cfg.LUNGE_PICK_MIN == 2.4 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.35 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
+	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
+	# strike flash spawns at that moment
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = dummy.plane + Vector2(1.4, 0.0)
+	dummy.facing_angle = 0.0
+	var hp_p := player.hp
+	dummy.state = TrainingDummy.State.STRIKE
+	check("P10 forced STRIKE deals no damage on entry (D10: the hit resolves mid-swing)", player.hp == hp_p and not dummy.strike_flash.visible and not dummy.swing_resolved)
+	await step(3)  # 0.05 s: before the 45% point (0.054 s)
+	check("P10 still no damage 0.05 s into STRIKE (before the 45% point)", player.hp == hp_p and not dummy.strike_flash.visible)
+	await step(1)  # 0.067 s: past the resolve point
+	check("P10 damage and the strike flash land at the 45%% point (hp %d -> %d, 18 light)" % [hp_p, player.hp], player.hp == hp_p - Cfg.ENEMY_DAMAGE_LIGHT and dummy.strike_flash.visible and dummy.swing_resolved)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	# combo C: the stab reaches 1.9 tiles in a 12-degree cone for light damage,
+	# telegraphing with the sword pointing at the player
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = dummy.plane + Vector2(1.85, 0.0)
+	var ok_c := dummy.start_combo(2)
+	await step(2)
+	check("P10 start_combo(2) loads combo C: WINDUP as a stab with a WHITE (non-perilous) sword telegraph and no perilous ring or line", ok_c and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "stab" and dummy.combo == Cfg.DUMMY_COMBOS[2] and dummy.sword.modulate == Color.WHITE and not dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	player.plane = dummy.plane + Vector2(1.85, 0.0)  # re-place at STRIKE entry: the windup drift would otherwise close the gap
+	check("P10 stab windup telegraph: the sword points at the player (offset %.1f deg)" % rad_to_deg(dummy.sword_offset), absf(dummy.sword_offset) < 0.05)
+	hp_p = player.hp
+	await step(2)  # 0.033 s: before the stab's 45% point (0.045 s)
+	check("P10 stab: no damage before its 45% point", player.hp == hp_p and not dummy.swing_resolved)
+	await wait_until(func(): return dummy.swing_resolved, 10)
+	check("P10 stab reaches 1.9 tiles for light damage (hp %d -> %d)" % [hp_p, player.hp], player.hp == hp_p - Cfg.ENEMY_DAMAGE_LIGHT)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	# the 12-degree cone: a target 20 deg off the line at 1.0 tiles is missed
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # drop the combo
+	dummy.plane = Vector2(8.0, 12.0)
+	ok_c = dummy.start_combo(2)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	dummy.facing_angle = 0.0  # STRIKE does not track: pin the stab line
+	player.plane = dummy.plane + Vector2.from_angle(deg_to_rad(20.0)) * 1.0
+	hp_p = player.hp
+	await step(6)  # past the 45% point of the 0.10 s active
+	check("P10 stab arc is 12 degrees: a target 20 deg off the line at 1.0 tiles is missed", ok_c and dummy.swing_resolved and player.hp == hp_p)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	# perilous sweep: red ring telegraph from windup start, 360 degrees at the
+	# resolve point, unblockable; the dash's i-frames dodge it
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(0.0, 0.9)
+	var ok_sweep := dummy.start_sweep()
+	await step(1)  # the telegraph nodes and the sword colour update in _update_visuals
+	check("P10 start_sweep -> WINDUP: red ring telegraph at the 1.1-tile radius, RED sword from windup start, cooldown armed (%.2f s)" % dummy.peril_cooldown, ok_sweep and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "sweep" and dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible and dummy.sword.modulate == TrainingDummy.TELEGRAPH_RED and dummy.peril_cooldown > Cfg.PERIL_COOLDOWN - 0.05)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	dummy.facing_angle = PI  # STRIKE does not track: face AWAY from the player (+y) to prove the 360 degrees
+	hp_p = player.hp
+	player.press_guard()  # deflect-timed (inside the window at the resolve): a normal swing would be deflected
+	await wait_until(func(): return dummy.swing_resolved, 10)
+	check("P10 sweep hits 360 degrees and ignores a deflect-timed guard: 22 damage, 'sweep' event, no posture to either side (hp %d -> %d, player posture %.0f, dummy posture %.0f)" % [hp_p, player.hp, player.posture, dummy.posture], player.hp == hp_p - Cfg.SWEEP_DAMAGE and last_kind == "sweep" and player.posture == 0.0 and dummy.posture == 0.0 and player.state == Player.State.HITSTUN)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	# a dash through the resolve point dodges it (i-frames)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(0.0, 0.9)
+	ok_sweep = dummy.start_sweep()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	hp_p = player.hp
+	await step(3)  # 0.05 s into STRIKE; the sweep resolves at 0.072 s
+	Input.action_press("move_left")  # dash direction: also out of the ring
+	player.press_dash()
+	Input.action_release("move_left")
+	check("P10 dash i-frames are live heading into the sweep's resolve point", ok_sweep and player.invulnerable and not dummy.swing_resolved)
+	await wait_until(func(): return dummy.swing_resolved, 10)
+	check("P10 a dash through the sweep's resolve point dodges it: 'miss', no damage (hp %d)" % player.hp, last_kind == "miss" and player.hp == hp_p)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	# perilous lunge: red line telegraph, facing locks at windup end, 2.2-tile
+	# dash, thrust at dash end
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(2.8, 0.0)
+	dummy.facing_angle = dummy.angle_to(player)  # settled facing: the windup's 6 rad/s tracking needs ~0.5 s from a cold start
+	var ok_lunge := dummy.start_lunge()
+	await step(1)
+	check("P10 start_lunge -> WINDUP: red line telegraph along the thrust path, RED sword, cooldown armed (%.2f s)" % dummy.peril_cooldown, ok_lunge and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "lunge" and dummy.lunge_telegraph.visible and not dummy.sweep_telegraph.visible and dummy.sword.modulate == TrainingDummy.TELEGRAPH_RED and dummy.peril_cooldown > Cfg.PERIL_COOLDOWN - 0.05)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	var locked := dummy.lunge_angle
+	var dash_from_d := dummy.plane
+	check("P10 lunge facing locks at windup end onto the player (angle err %.3f)" % absf(angle_difference(locked, dummy.angle_to(player))), absf(angle_difference(locked, dummy.angle_to(player))) < 0.05)
+	hp_p = player.hp
+	await wait_until(func(): return dummy.swing_resolved, 30)  # the thrust lands at dash end
+	check("P10 lunge hits a neutral player at dash end: 30 damage, 'hit' (hp %d -> %d); dummy dashed %.2f tiles and stopped at body contact (gap %.2f)" % [hp_p, player.hp, dash_from_d.distance_to(dummy.plane), player.distance_to(dummy)], player.hp == hp_p - Cfg.LUNGE_DAMAGE and last_kind == "hit" and dash_from_d.distance_to(dummy.plane) > 1.5 and player.distance_to(dummy) >= 0.68 - 0.01)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+	# ... and misses a side-dash: the locked line never re-tracks
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(2.8, 0.0)
+	dummy.facing_angle = dummy.angle_to(player)
+	ok_lunge = dummy.start_lunge()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	locked = dummy.lunge_angle
+	await step(2)
+	player.plane = dummy.plane + Vector2(1.0, 2.0)  # move the target off the line
+	Input.action_press("move_down")  # ... and dash sideways, perpendicular to the lunge
+	player.press_dash()
+	Input.action_release("move_down")
+	check("P10 lunge direction is locked (angle %.3f kept while the player moved %.3f rad off it)" % [dummy.lunge_angle, absf(angle_difference(dummy.lunge_angle, dummy.angle_to(player)))], is_equal_approx(dummy.lunge_angle, locked) and absf(angle_difference(dummy.lunge_angle, dummy.angle_to(player))) > 0.5)
+	hp_p = player.hp
+	var n_before := events.size()
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	check("P10 lunge misses a side-dash: no damage, no strike event at all (hp %d, events %d -> %d)" % [player.hp, n_before, events.size()], ok_lunge and player.hp == hp_p and events.size() == n_before)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	# ... Mikiri: a deflect-timed guard on the thrust. No damage or posture to
+	# the player; the dummy pays 40 posture, a 0.3-tile shove and a long recover.
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	dummy.posture = 0.0
+	player.posture = 0.0
+	player.plane = dummy.plane + Vector2(2.8, 0.0)
+	dummy.facing_angle = dummy.angle_to(player)
+	ok_lunge = dummy.start_lunge()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await step(6)  # 0.10 s into the 0.22 s dash: a guard pressed now is ~0.13 s old at dash end, inside the window
+	player.press_guard()
+	hp_p = player.hp
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	var shove_from := dummy.plane
+	var mikiri_frame := pframes()
+	check("P10 Mikiri: 'mikiri' outcome, no player damage or posture, dummy +40 posture, hitstop 0.12 s live, HUD MIKIRI (hp %d, player posture %.0f, dummy posture %.0f, remaining %.2f)" % [player.hp, player.posture, dummy.posture, Hitstop.remaining], ok_lunge and last_kind == "mikiri" and player.hp == hp_p and player.posture == 0.0 and is_equal_approx(dummy.posture, Cfg.MIKIRI_POSTURE) and Hitstop.active() and Hitstop.remaining > Cfg.HITSTOP_MIKIRI - 2.0 / FPS and hud.feedback_label.text == "MIKIRI")
+	check("P10 Mikiri: the player flashes white with a stomp ring at their feet, the dummy is committed to RECOVER + 0.4 s", player.body_flash_time > 0.0 and player.body.modulate == Player.BODY_FLASH_MODULATE and root.get_node_or_null("MikiriStomp") != null and dummy.state == TrainingDummy.State.RECOVER and is_equal_approx(dummy.recover_time, Cfg.DUMMY_RECOVER_TIME + Cfg.MIKIRI_EXTRA_RECOVER))
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)
+	check("P10 Mikiri shoves the dummy ~0.3 tiles back off its own lunge (%.3f, tol 0.06)" % shove_from.distance_to(dummy.plane), absf(shove_from.distance_to(dummy.plane) - Cfg.MIKIRI_SHOVE) < 0.06)
+	while dummy.state == TrainingDummy.State.RECOVER and pframes() - mikiri_frame < 200:
+		await physics_frame
+	var recover_frames := pframes() - mikiri_frame
+	check("P10 Mikiri recover runs the extended 1.5 s (%d frames = %.2f s from the stomp, incl. the frozen hitstop, then %s)" % [recover_frames, recover_frames / FPS, TrainingDummy.State.keys()[dummy.state]], recover_frames >= int(1.5 * FPS) - 2 and recover_frames < int(1.5 * FPS) + 12 and dummy.state == TrainingDummy.State.IDLE_GUARD)
+	# perilous cooldown: shared, 4.0 s, gates the public starters and the AI alike
+	player.hp = player.max_hp  # the forced swings above cost 88 HP; the idle AI gets its turn during the 4 s wait below and must not kill the player
+	var cd_sweep := dummy.start_sweep()
+	var cd_lunge := dummy.start_lunge()
+	check("P10 perilous cooldown refuses a second perilous attack while it runs (sweep %s / lunge %s, %.2f s left)" % [cd_sweep, cd_lunge, dummy.peril_cooldown], not cd_sweep and not cd_lunge and dummy.state != TrainingDummy.State.WINDUP)
+	await wait_until(func(): return dummy.peril_cooldown <= 0.0, 300)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	check("P10 the cooldown clears after 4.0 s: start_lunge accepted again", dummy.start_lunge() and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "lunge")
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	# AI gates: the roll never fires outside its range gates, fires inside the
+	# band / the ring, and a running cooldown silences it. Decisions are forced
+	# by fast-forwarding the idle gap (state_time), one physics frame each.
+	seed(20261215)
+	player.plane = Vector2(8.0, 8.0)
+	dummy.plane = Vector2(8.0, 9.5)  # 1.5 tiles: outside both gates
+	var perilous_oob := 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP and (dummy.attack_kind == "sweep" or dummy.attack_kind == "lunge"):
+			perilous_oob += 1
+	check("P10 AI never picks a perilous attack at 1.5 tiles (sweep needs < 1.0, lunge needs 2.4-3.4): %d of 12 decisions, combos instead" % perilous_oob, perilous_oob == 0 and dummy.state == TrainingDummy.State.WINDUP and (dummy.attack_kind == "slash" or dummy.attack_kind == "stab"))
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = Vector2(8.0, 9.2)  # 2.8 tiles: inside the lunge band
+	var lunges := 0
+	for i in 24:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "lunge":
+			lunges += 1
+	check("P10 AI lunge roll fires inside its band (2.8 tiles: %d of 24 decisions at 35%%)" % lunges, lunges >= 1 and lunges <= 23)
+	var silenced := 0
+	for i in 10:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.5  # still running
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP and (dummy.attack_kind == "sweep" or dummy.attack_kind == "lunge"):
+			silenced += 1
+	check("P10 AI: a running perilous cooldown silences the roll (%d of 10 decisions in the band)" % silenced, silenced == 0)
+	player.plane = Vector2(8.0, 12.9)  # 0.9 tiles: inside the sweep ring
+	var sweeps := 0
+	for i in 24:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "sweep":
+			sweeps += 1
+	check("P10 AI sweep roll fires inside its ring (0.9 tiles: %d of 24 decisions at 30%%)" % sweeps, sweeps >= 1 and sweeps <= 23)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+
+	# -- P11: deathblow lingering-hitbox regression + the HP-death path ------------------
+	# User report: after a deathblow the enemy's strike wedge stayed highlighted.
+	# Mechanism found: _respawn zeroed the fade timer but never the wedge node's
+	# `visible`, and _update_strike_flash left `visible` alone once the timer
+	# was 0. On the pristine code the wedge normally finishes its 0.25 s fade
+	# under the hidden corpse (the DEAD state keeps ticking _update_visuals), so
+	# the natural path only sticks when the fade is still live at respawn: any
+	# physics ticks skipped under DEAD (a hitstop overlapping the beat, a
+	# shortened respawn). Force exactly that: wedge up, deathblow mid-fade,
+	# respawn before the fade runs out.
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.hp = 30.0  # deathblow-ready (EXECUTE_HP_FRAC)
+	player.plane = dummy.plane + Vector2(-1.4, 0.0)
+	if player.lock_on_target != dummy:
+		player.toggle_lock_on()
+	await step(30)  # lock-on facing converges
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)  # the idle AI above may have hit the player; let the hitstun pass
+	dummy.facing_angle = 0.0  # set here: the idle facing tracker would otherwise turn it toward the player
+	dummy.state = TrainingDummy.State.STRIKE  # the swing misses (player behind the arc): nothing interrupts the deathblow
+	await wait_until(func(): return dummy.strike_flash.visible, 30)  # the resolve moment draws the wedge
+	var wedge_up := dummy.strike_flash.visible
+	player.press_attack()
+	ok = await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
+	await step(1)
+	check("P11 deathblow landed mid-fade with the wedge up (%s); the corpse hides the wedge at once (visible %s, in tree %s)" % [wedge_up, dummy.strike_flash.visible, dummy.strike_flash.is_visible_in_tree()], wedge_up and ok and dummy.dead and not dummy.strike_flash.visible and not dummy.strike_flash.is_visible_in_tree())
+	dummy.state_time = Cfg.DUMMY_RESPAWN_TIME  # respawn while the 0.25 s fade would still be live: the latent path
+	await step(1)
+	check("P11 respawn with the fade still live: no strike-flash polygon visible (visible %s, in tree %s, timer %.2f)" % [dummy.strike_flash.visible, dummy.strike_flash.is_visible_in_tree(), dummy.strike_flash_time], not dummy.dead and dummy.state == TrainingDummy.State.IDLE_GUARD and not dummy.strike_flash.visible and not dummy.strike_flash.is_visible_in_tree())
+	await step(30)
+	check("P11 nothing re-shows the wedge after the respawn (perilous telegraphs hidden too)", not dummy.strike_flash.visible and not dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	# HP death (Combatant.take_strike's open branch) must enter DEAD like a
+	# deathblow corpse: hide, stop fighting, respawn. (Unreachable through the
+	# player's own swings, since every hit on a <= 30% dummy is intercepted as a
+	# deathblow; reachable through any other damage source.)
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.RECOVER  # open
+	dummy.hp = 10.0
+	player.plane = dummy.plane + Vector2(1.5, 0.0)
+	hp_p = player.hp
+	var died_before := dummy_died
+	check("P11 HP death enters DEAD: dead flag set, hidden, died fired once more", dummy.take_strike(50.0, 0.0, player, false) == "hit" and dummy.dead and dummy.state == TrainingDummy.State.DEAD and not dummy.visible and dummy_died == died_before + 1)
+	await step(60)
+	check("P11 an HP-dead dummy does not fight back: still DEAD, hidden, no damage to the player", dummy.state == TrainingDummy.State.DEAD and not dummy.visible and player.hp == hp_p)
+	await wait_until(func(): return not dummy.dead, 200)
+	await step(1)
+	check("P11 an HP-dead dummy respawns like a deathblow corpse (hp 120, IDLE_GUARD, visible, at spawn)", dummy.hp == 120.0 and dummy.state == TrainingDummy.State.IDLE_GUARD and dummy.visible and dummy.plane == Vector2(8, 12))
+
+	# -- teardown -----------------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()  # headless mixes on wall-clock; stop voices so no playback outlives quit()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	OS.delay_msec(250)  # wall-clock breath for the dummy audio driver to drop the stopped playbacks
+	check("teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
+# -- FEEL PASS V2 (D12) ----------------------------------------------------------------------
+# Camera shake tiers and the deathblow zoom punch, hit / guard flashes, swing
+# ribbons, attacker-side whooshes (spied through Sfx.played), the input buffer,
+# the posture bar tween, floor marks and the deflect chain. Public APIs and
+# readable state only, like every other suite.
+func _run_feel_v2_suite() -> void:
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	enemy = StubEnemy.new()
+	root.add_child(enemy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	enemy.strike_resolved.connect(_on_strike)
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	place_enemy(1.5)
+	player.toggle_lock_on()
+	await step(30)
+	var shake := get_first_node_in_group("camera_shake") as CameraShake
+	var marks := get_first_node_in_group("floor_marks") as FloorMarks
+	var fired: Array = []
+	shake.fired.connect(func(amp: float, life: float): fired.append([amp, life]))
+	var whooshes := func() -> Array:
+		return sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh"))
+
+	# -- F0: Cfg mirrors the doc table (D4), owners in place -------------------------------
+	check("F0 Cfg mirrors the feel v2 table: shake 3/0.12 light, 5/0.16 heavy, 4/0.14 deflect, 6/0.18 mikiri, 8/0.25 break, 10/0.40 deathblow; zoom 1.5 -> 1.62; hit flash 0.08; guard flash 0.10; trail fade 0.15; input buffer 0.18; posture tween 0.12; marks 32 / 6.0 s; chain 1.2 s / +15% / cap 5", Cfg.SHAKE_LIGHT_PX == 3.0 and Cfg.SHAKE_LIGHT_TIME == 0.12 and Cfg.SHAKE_HEAVY_PX == 5.0 and Cfg.SHAKE_HEAVY_TIME == 0.16 and Cfg.SHAKE_DEFLECT_PX == 4.0 and Cfg.SHAKE_DEFLECT_TIME == 0.14 and Cfg.SHAKE_MIKIRI_PX == 6.0 and Cfg.SHAKE_MIKIRI_TIME == 0.18 and Cfg.SHAKE_BREAK_PX == 8.0 and Cfg.SHAKE_BREAK_TIME == 0.25 and Cfg.SHAKE_DEATHBLOW_PX == 10.0 and Cfg.SHAKE_DEATHBLOW_TIME == 0.40 and Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEATHBLOW == 1.62 and Cfg.HIT_FLASH_TIME == 0.08 and Cfg.GUARD_FLASH_TIME == 0.10 and Cfg.SWING_TRAIL_FADE == 0.15 and Cfg.INPUT_BUFFER == 0.18 and Cfg.POSTURE_TWEEN_TIME == 0.12 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 6.0 and Cfg.DEFLECT_CHAIN_WINDOW == 1.2 and Cfg.DEFLECT_CHAIN_STEP == 0.15 and Cfg.DEFLECT_CHAIN_CAP == 5)
+	check("F0 the shake node lives under the player's Camera2D, which carries Cfg's resting zoom (1.5)", shake != null and shake.get_parent() == player.cam and player.cam.zoom == Vector2.ONE * Cfg.CAMERA_ZOOM and not shake.is_shaking())
+	check("F0 the arena floor owns the floor marks node, empty at spawn", marks != null and marks.get_parent() == arena and marks.live_count() == 0)
+
+	# -- F1: camera shake tiers, each fired exactly once per resolution ----------------------
+	var o: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("F1 light hit fires the light shake tier once (3 px / 0.12 s)", o == "hit" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_LIGHT_PX and fired[0][1] == Cfg.SHAKE_LIGHT_TIME and shake.amplitude == Cfg.SHAKE_LIGHT_PX and shake.time_left == Cfg.SHAKE_LIGHT_TIME)
+	await step(2)
+	check("F1 the shake is frozen while hitstop is active: no decay, no offset yet (hit hitstop 0.05 s)", Hitstop.active() and shake.time_left == Cfg.SHAKE_LIGHT_TIME and shake.offset == Vector2.ZERO and player.cam.offset == Vector2.ZERO)
+	await wait_until(func(): return not Hitstop.active(), 10)
+	await step(1)
+	check("F1 the shake lands as the freeze releases: decaying, offset within the amplitude (%.2f px)" % shake.offset.length(), not Hitstop.active() and shake.time_left < Cfg.SHAKE_LIGHT_TIME and shake.offset.length() > 0.0 and shake.offset.length() <= Cfg.SHAKE_LIGHT_PX * sqrt(2.0) + 0.001 and player.cam.offset == shake.offset)
+	await wait_until(func(): return not shake.is_shaking(), 30)
+	check("F1 the shake ends at its tier's life: offset back to zero, camera still at rest", shake.time_left == 0.0 and shake.offset == Vector2.ZERO and player.cam.offset == Vector2.ZERO)
+	fired.clear()
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
+	check("F1 heavy hit fires the heavy shake tier once (5 px / 0.16 s)", o == "hit" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_HEAVY_PX and fired[0][1] == Cfg.SHAKE_HEAVY_TIME and shake.amplitude == Cfg.SHAKE_HEAVY_PX)
+	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
+	fired.clear()
+	o = player.take_strike(Cfg.SWEEP_DAMAGE, 0.0, enemy, false, "sweep")
+	check("F1 a landed sweep fires the heavy tier once (a perilous 22-damage hit: 5 px / 0.16 s)", o == "sweep" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_HEAVY_PX and shake.amplitude == Cfg.SHAKE_HEAVY_PX)
+	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
+	fired.clear()
+	player.press_guard()
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("F1 deflect fires the deflect tier once (4 px / 0.14 s)", o == "deflect" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_DEFLECT_PX and fired[0][1] == Cfg.SHAKE_DEFLECT_TIME and shake.amplitude == Cfg.SHAKE_DEFLECT_PX)
+	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
+	fired.clear()
+	player.press_guard()
+	o = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, enemy, true, "thrust")
+	check("F1 mikiri fires the mikiri tier once (6 px / 0.18 s)", o == "mikiri" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_MIKIRI_PX and fired[0][1] == Cfg.SHAKE_MIKIRI_TIME and shake.amplitude == Cfg.SHAKE_MIKIRI_PX)
+	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
+	fired.clear()
+	player.press_guard()
+	await step(11)
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("F1 a block fires no shake tier (the guard arc flash is a block's cue, not an impact)", o == "block" and fired.is_empty() and not shake.is_shaking())
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_dash()
+	await step(1)
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
+	check("F1 a missed strike (dash i-frames) fires no shake tier", o == "miss" and fired.is_empty() and not shake.is_shaking())
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	fired.clear()
+	player.apply_posture(1000.0)
+	check("F1 posture break fires the break tier once (8 px / 0.25 s)", player.broken and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_BREAK_PX and fired[0][1] == Cfg.SHAKE_BREAK_TIME and shake.amplitude == Cfg.SHAKE_BREAK_PX)
+	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 120)
+	fired.clear()
+	enemy.ready_flag = true
+	place_enemy(1.5)
+	player.press_attack()
+	var ok := await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 60)
+	check("F1 deathblow fires the deathblow tier once (10 px / 0.40 s), at the beat's owner", ok and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_DEATHBLOW_PX and fired[0][1] == Cfg.SHAKE_DEATHBLOW_TIME and shake.amplitude == Cfg.SHAKE_DEATHBLOW_PX and enemy.deathblows == 1)
+
+	# -- F2: deathblow zoom punch ---------------------------------------------------------------
+	var peak_zoom := 0.0
+	var beat_frames := 0
+	while player.state == Player.State.DEATHBLOW_EXEC and beat_frames < 60:
+		peak_zoom = maxf(peak_zoom, player.cam.zoom.x)
+		beat_frames += 1
+		await physics_frame
+	check("F2 deathblow zoom punch: 1.5 -> 1.62 across the beat (peak %.3f over %d frames, no global hitstop: remaining %.2f)" % [peak_zoom, beat_frames, Hitstop.remaining], is_equal_approx(peak_zoom, Cfg.CAMERA_ZOOM_DEATHBLOW) and peak_zoom <= Cfg.CAMERA_ZOOM_DEATHBLOW + 1e-6 and beat_frames >= 24 and beat_frames <= 36 and Hitstop.remaining <= 0.0)
+	await step(30)  # 0.5 s: longer than the ease-back
+	check("F2 the zoom eases back to the resting 1.5 after the beat (%.4f)" % player.cam.zoom.x, player.state == Player.State.IDLE and player.cam.zoom == Vector2.ONE * Cfg.CAMERA_ZOOM)
+	await wait_until(func(): return not shake.is_shaking(), 60)
+
+	# -- F3: attacker-side whoosh at active-phase entry (Sfx spy) -----------------------------
+	sfx_log.clear()
+	player.press_attack()
+	await step(8)  # 0.133 s: inside the 0.16 s windup
+	check("F3 no whoosh during the windup (the v1 windup-entry swing cue is gone)", player.state == Player.State.ATTACK and player.swing_time < Cfg.PLAYER_ATTACK_WINDUP[0] and whooshes.call().is_empty())
+	await wait_until(func(): return player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0], 10)
+	check("F3 whoosh_light plays at the active-phase entry of swing 0 (swing_time %.3f vs windup %.2f)" % [player.swing_time, Cfg.PLAYER_ATTACK_WINDUP[0]], whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_light")
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.20, 30)
+	player.press_attack()
+	await wait_until(func(): return player.swing == 1 and player.swing_time >= 0.20, 30)
+	player.press_attack()
+	ok = await wait_until(func(): return player.swing == 2, 30)
+	sfx_log.clear()
+	await wait_until(func(): return player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[2], 20)  # the heavy's windup is 0.22 s
+	check("F3 the heavy (swing 2) whooshes heavy at its own active entry", ok and whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_heavy")
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+
+	# -- F4: input buffer (Cfg.INPUT_BUFFER 0.18 s, recovery tails only) ---------------------
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.36, 40)  # 0.10 s before swing 0 ends (0.46 s)
+	player.press_attack()
+	await step(2)
+	check("F4 an attack press 0.10 s before the attack's end chains the combo (now swing %d)" % player.swing, player.state == Player.State.ATTACK and player.swing == 1)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.20, 30)
+	player.press_attack()
+	await wait_until(func(): return player.swing == 1 and player.swing_time >= 0.20, 30)
+	player.press_attack()
+	await wait_until(func(): return player.swing == 2 and player.swing_time >= 0.52, 40)  # heavy ends at 0.62 s: 0.10 s left
+	player.press_attack()
+	await step(1)
+	check("F4 a press in the heavy's recovery tail never cancels it (still swing 2, %.2f s in)" % player.swing_time, player.state == Player.State.ATTACK and player.swing == 2)
+	ok = await wait_until(func(): return player.state == Player.State.ATTACK and player.swing == 0, 20)
+	check("F4 ... but starts the next combo the tick the heavy ends (swing 0, swing_time %.3f)" % player.swing_time, ok and player.swing_time <= 2.0 / FPS)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.30, 40)  # 0.16 s left, inside the tail
+	player.press_guard()
+	await step(1)
+	check("F4 a guard press in the attack's recovery tail does not raise the guard early (fixed recover, not lengthened)", player.state == Player.State.ATTACK)
+	ok = await wait_until(func(): return player.state == Player.State.GUARD, 40)
+	check("F4 ... it raises the guard the tick the attack ends (guard_age %.3f)" % player.guard_age, ok and player.guard_age <= 2.0 / FPS)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_guard()
+	await step(11)  # guard_age 0.18: 0.16 s left, inside the tail
+	player.press_attack()
+	await step(1)
+	check("F4 an attack press in the guard's tail keeps the fixed guard up (not lengthened)", player.state == Player.State.GUARD and player.guard_age > 0.0)
+	ok = await wait_until(func(): return player.state == Player.State.ATTACK, 40)
+	check("F4 ... and attacks the tick the guard ends (swing %d, swing_time %.3f)" % [player.swing, player.swing_time], ok and player.swing == 0 and player.swing_time <= 2.0 / FPS)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_dash()
+	player.press_guard()  # the very first dash frame: the whole 0.18 s dash is recovery tail
+	await step(1)
+	check("F4 a guard press on the dash's first frame does not raise the guard early (still DASH, i-frames intact)", player.state == Player.State.DASH and player.invulnerable)
+	ok = await wait_until(func(): return player.state == Player.State.GUARD, 40)
+	check("F4 ... it raises the guard the tick the dash ends (guard_age %.3f)" % player.guard_age, ok and player.guard_age <= 2.0 / FPS)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+	player.press_dash()
+	player.press_attack()
+	ok = await wait_until(func(): return player.state == Player.State.ATTACK, 40)
+	check("F4 an attack press on the dash's first frame attacks the tick the dash ends (swing %d)" % player.swing, ok and player.swing == 0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	await wait_until(func(): return player.swing_time >= 0.25, 40)  # recover start: 0.21 s left, OUTSIDE the tail
+	player.press_guard()
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await step(2)
+	check("F4 a guard press early in the recovery (0.21 s left, outside the 0.18 s buffer) is not buffered: IDLE after the swing", player.state == Player.State.IDLE)
+	player.press_guard()
+	await step(5)  # guard_age 0.08: 0.26 s left, OUTSIDE the tail
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await step(2)
+	check("F4 an attack press early in the guard (0.26 s left) is not buffered: IDLE after the guard", player.state == Player.State.IDLE)
+
+	# -- F5: deflect chain escalation (stub attacks; Mikiri counts) ---------------------------
+	# The F1 deathblow left the stub dead, so lock-on auto-cleared and the facing
+	# drifted to the cursor rule: bring it back and re-lock so it sits in the
+	# guard's frontal cone again (the player's HP is also low: deflects cost none).
+	enemy.dead = false
+	enemy.hp = enemy.max_hp
+	enemy.ready_flag = false
+	place_enemy(1.5)
+	player.toggle_lock_on()
+	await step(30)
+	check("F5 setup: stub back, lock-on re-acquired, facing on it", player.lock_on_target == enemy and absf(angle_difference(player.facing_angle, player.angle_to(enemy))) < 0.05)
+	await step(75)  # past the 1.2 s chain window so the chain starts clean
+	var chain_rows: Array = []
+	for i in 6:
+		await wait_until(func(): return player.state == Player.State.IDLE, 60)
+		player.press_guard()
+		var kind: String = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, enemy, true, "thrust") if i == 1 else player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+		var spark := root.get_node_or_null("MikiriStomp" if i == 1 else "DeflectSpark") as Node2D
+		var pitch := 0.0
+		for e in sfx_log:
+			if e[0] == kind:
+				pitch = e[1]
+		sfx_log.clear()
+		chain_rows.append([kind, player.deflect_chain, spark.scale.x if spark != null else -1.0, pitch])
+		await wait_until(func(): return not Hitstop.active() and root.get_node_or_null("DeflectSpark") == null and root.get_node_or_null("MikiriStomp") == null, 60)
+		if player.state == Player.State.GUARD:
+			await wait_until(func(): return player.guard_age > Cfg.DEFLECT_WINDOW, 30)
+	var chain_ok := true
+	var expect_scale := [1.0, 1.15, 1.30, 1.45, 1.60, 1.60]
+	var expect_chain := [1, 2, 3, 4, 5, 5]
+	for i in 6:
+		var r: Array = chain_rows[i]
+		chain_ok = chain_ok and r[0] == ("mikiri" if i == 1 else "deflect") and r[1] == expect_chain[i] and is_equal_approx(r[2], expect_scale[i]) and is_equal_approx(r[3], expect_scale[i])
+	check("F5 deflect chain escalates +15%% per step on spark scale AND cue pitch, Mikiri counts, capped at 5 steps: %s" % str(chain_rows), chain_ok)
+	check("F5 HUD shows the chain count from step 2 (text '%s', visible %s)" % [hud_chain_text(), hud_chain_visible()], hud_chain_visible() and hud_chain_text() == "DEFLECT x5")
+	await step(80)  # 1.33 s without a deflect: past the 1.2 s window
+	check("F5 the chain resets after the 1.2 s gap (chain %d, time %.2f, HUD count hidden)" % [player.deflect_chain, player.deflect_chain_time], player.deflect_chain == 0 and not hud_chain_visible())
+	player.press_guard()
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	var spark2 := root.get_node_or_null("DeflectSpark") as Node2D
+	check("F5 the next deflect after the gap starts a new chain at step 1 (scale %.2f, pitch %.2f)" % [spark2.scale.x if spark2 != null else -1.0, sfx_log[-1][1]], o == "deflect" and player.deflect_chain == 1 and spark2 != null and spark2.scale == Vector2.ONE and sfx_log[-1][0] == "deflect" and sfx_log[-1][1] == 1.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+
+	# -- swap the stub for the real dummy (the HUD rebinds enemies on node_added) ---------
+	enemy.queue_free()
+	await step(2)
+	player.hp = player.max_hp  # fixture: F1 worked the player down to 32 HP; the rest of this suite reads bars and posture, not HP
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	dummy.plane = player.plane + Vector2(1.4, 0.0)
+	dummy.strike_resolved.connect(_on_strike)
+	player.toggle_lock_on()
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # restart the idle gap so no AI combo interleaves the facing convergence
+	await step(30)
+	await wait_until(func(): return hud.bound_enemy_ids.has(dummy.get_instance_id()), 10)
+
+	# -- F6: hit flash through the freeze, guard ring on a block ------------------------------
+	dummy.state = TrainingDummy.State.RECOVER  # an open state
+	var hp0 := dummy.hp
+	var at := dummy.plane
+	var marks_before := marks.live_count()
+	o = dummy.take_strike(12.0, 8.0, player, false)
+	check("F6 open hit on the dummy: 0.08 s white body flash (Cfg.HIT_FLASH_TIME), applied at the resolve", o == "hit" and dummy.body_flash_time == Cfg.HIT_FLASH_TIME and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.hp == hp0 - 12.0)
+	await step(2)
+	check("F6 the dummy's white body shows THROUGH the hitstop freeze (not from the next unfrozen tick)", Hitstop.active() and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.body_flash_time == Cfg.HIT_FLASH_TIME)
+	check("F6 the open hit left one floor mark at the resolve point (%.2f, %.2f), cut across the hit direction" % [at.x, at.y], marks.live_count() == marks_before + 1 and marks.marks[marks.marks.size() - 1].plane == at)
+	await wait_until(func(): return dummy.body_flash_time <= 0.0 and not Hitstop.active(), 30)
+	check("F6 the hit flash ends at 0.08 s of unfrozen time: body back to white", dummy.body.modulate == Color.WHITE)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.RECOVER, 60)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	o = dummy.take_strike(12.0, 8.0, player, false)
+	check("F6 a blocked strike flashes the guard ring red (Cfg.GUARD_FLASH_TIME 0.10 s) and does NOT also flash the body", o == "block" and dummy.guard_flash_time == Cfg.GUARD_FLASH_TIME and dummy.guard_ring.visible and dummy.guard_ring.default_color.r >= 0.9 and dummy.guard_ring.default_color.g <= 0.4 and dummy.body.modulate == Color.WHITE)
+	await wait_until(func(): return dummy.guard_flash_time <= 0.0, 30)
+	check("F6 the guard ring flash lasts its 0.10 s, then hides", not dummy.guard_ring.visible)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_guard()
+	o = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	check("F6 a deflect of the dummy's attack keeps the v1 white body flash (26 posture charge) and shows no guard ring", o == "deflect" and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.body_flash_time == TrainingDummy.BODY_FLASH_TIME and not dummy.guard_ring.visible)
+	await wait_until(func(): return player.state == Player.State.IDLE and dummy.body_flash_time <= 0.0, 60)
+
+	# -- F7: swing ribbons + whooshes by weight (real dummy) ----------------------------------
+	# Visual truth: each ribbon is drawn from the SAME Cfg range / arc the hit
+	# test uses, so the completed ribbon's geometry is checked against Cfg.
+	# The dummy has chased the player into a corner by now, so it is the one that moves:
+	# ~13 tiles of open floor between them, out of every reach even after the windup
+	# drift and the lunge's dash, so no swing lands: no hit, no hitstop in the way.
+	dummy.plane = Vector2(12.5, 12.5)
+	await step(2)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	sfx_log.clear()
+	check("F7 start_combo(0) accepted", dummy.start_combo(0))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await step(1)
+	var w := _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
+	check("F7 slash: whoosh_light at STRIKE entry; a WHITE ribbon at the real strike radius growing along the arc (span %.1f of 120 deg, r %.1f = 1.7 tiles)" % [w.x, w.y], whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_light" and dummy.swing_trail.visible and dummy.swing_trail.color == SwingTrail.NORMAL_COLOR and absf(w.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and w.x > 0.0 and w.x < rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
+	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
+	check("F7 the completed slash ribbon spans the real hitbox arc (span %.1f = 120 deg, r %.1f) at full alpha, fading next" % [w.x, w.y], dummy.swing_trail.visible and absf(w.x - rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and is_equal_approx(dummy.swing_trail.color.a, SwingTrail.NORMAL_COLOR.a))
+	await step(int(ceil(Cfg.SWING_TRAIL_FADE * FPS)) + 2)
+	check("F7 the ribbon fades over Cfg.SWING_TRAIL_FADE (0.15 s) and hides", not dummy.swing_trail.visible)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.peril_cooldown = 0.0
+	sfx_log.clear()
+	check("F7 start_sweep accepted", dummy.start_sweep())
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	check("F7 sweep: whoosh_perilous at STRIKE entry; the ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.visible and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
+	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
+	check("F7 the completed sweep ribbon is the full ring at the real 1.1-tile radius (span %.1f deg of 360, r %.1f)" % [w.x, w.y], w.x >= 335.0 and w.x <= 360.0 and absf(w.y - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5)  # a 16-segment ring never samples exactly +180 deg (it wraps to -180), so it measures 337.5
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.peril_cooldown = 0.0
+	sfx_log.clear()
+	check("F7 start_lunge accepted", dummy.start_lunge())
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	check("F7 lunge: whoosh_perilous at STRIKE entry; the thrust ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
+	w = _wedge_span(dummy.swing_trail.polygon, dummy.lunge_angle)
+	check("F7 the completed lunge ribbon is the thrust's real reach x arc along the locked direction (span %.1f = 60 deg, r %.1f = 0.9 tiles)" % [w.x, w.y], absf(w.x - rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX) < 0.5)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	sfx_log.clear()
+	check("F7 start_combo(2) accepted (combo C opens with a stab)", dummy.start_combo(2))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	check("F7 stab: whoosh_stab at STRIKE entry; the thrust ribbon is WHITE (an ordinary swing)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_stab" and dummy.attack_kind == "stab" and dummy.swing_trail.base_color == SwingTrail.NORMAL_COLOR)
+	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
+	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
+	check("F7 the completed stab ribbon is the stab's real reach x cone (span %.1f = 24 deg, r %.1f = 1.9 tiles)" % [w.x, w.y], absf(w.x - rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.DUMMY_STAB_RANGE * Cfg.TILE_PX) < 0.5)
+
+	# -- F8: the dummy's floating posture bar eases (needs the dummy; done here so --
+	# --     the long fade wait below runs with no AI left in the tree) --------------
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.posture = 0.0
+	dummy.apply_posture(20.0)
+	await step(1)
+	check("F8 dummy floating posture bar: true value immediate (0.20), the visual eases (shown %.3f)" % dummy.bars.posture_shown, is_equal_approx(dummy.bars.posture_frac_true(), 0.2) and dummy.bars.posture_shown > 0.0 and dummy.bars.posture_shown < 0.2)
+	await step(10)
+	check("F8 ... and settles at 0.20 within 0.12 s", is_equal_approx(dummy.bars.posture_shown, 0.2))
+	dummy.apply_posture(100.0)
+	await step(1)
+	check("F8 a posture break flashes the dummy's floating posture bar white (0.25 s)", dummy.broken and dummy.bars.break_flash_time > 0.0 and dummy.state == TrainingDummy.State.STAGGERED)
+	dummy.queue_free()
+	await step(3)
+
+	# -- F9: floor marks: cap, pause, fade ------------------------------------------------------
+	var before := marks.live_count()
+	for i in 40:
+		FloorMarks.spawn(self, Vector2(5.0 + 0.1 * i, 5.0), 0.0)  # 40 new marks in a row; oldest before them
+	var oldest_x: float = marks.marks[0].plane.x if marks.live_count() > 0 else -1.0
+	check("F9 floor marks cap at 32 live (40 spawned on top of %d): the oldest went first (oldest live is new spawn #8 at x 5.8, newest #39 at x 8.9)" % before, marks.live_count() == Cfg.FLOOR_MARK_CAP and absf(oldest_x - 5.8) < 1e-4 and absf(marks.marks[31].plane.x - 8.9) < 1e-4)
+	var age0: float = marks.marks[0].age
+	paused = true
+	await step(10)
+	paused = false
+	check("F9 floor marks persist through a pause (scenery frozen with the tree: age %.3f unchanged)" % age0, is_equal_approx(marks.marks[0].age, age0) and marks.live_count() == Cfg.FLOOR_MARK_CAP)
+	ok = await wait_until(func(): return marks.live_count() == 0, 420)  # 6.0 s fade = 360 frames, plus margin
+	check("F9 floor marks fade out over Cfg.FLOOR_MARK_FADE (6 s): none live after (frame %d)" % pframes(), ok and marks.live_count() == 0)
+
+	# -- F10: the HUD posture bar eases, break flash ------------------------------------------
+	player.posture = 0.0
+	player.apply_posture(50.0)
+	await step(1)
+	check("F10 HUD posture bar: true value immediate (0.50), the visual eases (shown %.3f, %.1f px of 80)" % [hud.posture_shown, hud.posture_fill.size.x], is_equal_approx(hud.posture_frac_true, 0.5) and hud.posture_shown > 0.0 and hud.posture_shown < 0.5 and hud.posture_fill.size.x < 80.0)
+	await step(10)  # 0.17 s > Cfg.POSTURE_TWEEN_TIME
+	check("F10 ... and settles within 0.12 s (80 px at frac %.2f, warn colour off below 80%%)" % hud.posture_frac_true, absf(hud.posture_fill.size.x - 80.0) < 0.01 and is_equal_approx(hud.posture_shown, 0.5) and hud.posture_fill.modulate == Color.WHITE)
+	player.apply_posture(100.0)
+	await step(1)
+	check("F10 a posture break flashes the HUD posture bar white (0.25 s)", player.broken and hud.posture_flash_time > 0.0 and hud.posture_fill.modulate == Color.WHITE)
+	await step(20)
+	check("F10 ... then the warn colour returns (frac %.2f past 80%%)" % hud.posture_frac_true, hud.posture_flash_time == 0.0 and hud.posture_fill.modulate == CombatHud.POSTURE_WARN_MODULATE)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- teardown -----------------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()  # headless mixes on wall-clock; stop voices so no playback outlives quit()
+	player.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	OS.delay_msec(250)
+	check("teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
+func hud_chain_visible() -> bool:
+	return hud != null and hud.chain_label.visible
+
+
+func hud_chain_text() -> String:
+	return hud.chain_label.text if hud != null else ""
+
+
+# -- GAMEPAD (D3) ---------------------------------------------------------------------------
+# Crafted InputEventJoypadMotion / InputEventJoypadButton on PAD_DEVICE, fed through
+# Input.parse_input_event + Input.flush_buffered_events: the path a real pad's
+# events take, so the InputMap, the action states and the raw Input.get_joy_axis
+# slots are all exercised headless. InputMap joypad bindings are ALL_DEVICES
+# (device -1), so slot 0 is just "the pad". Two engine facts pin this suite:
+# - Headless cannot register a pad (Input.joy_connection_changed is a signal, not
+#   a callable) and parse_input_event never touches get_connected_joypads(), so
+#   Player._pad_aim scans the device slots instead of gating on a connection:
+#   the suite must not depend on a paired controller.
+# - A press injected from a physics_frame callback registers as
+#   is_action_just_pressed on the FOLLOWING physics tick, so every injection
+#   waits two steps before the player state is asserted.
+func _run_gamepad_suite() -> void:
+	# -- InputMap content: the D3 mapping written by tools/setup_input.gd -----------
+	var buttons_ok := true
+	for action: String in PAD_BUTTONS:
+		buttons_ok = buttons_ok and _pad_button_binding(action, PAD_BUTTONS[action]) != null
+	check("GAMEPAD InputMap buttons per D3 + D11, all on ALL_DEVICES (X=attack, B=dash, RB=lock_on, A=jump, D-pad up=heal, View/Back=pause, Start=reset; Start no longer pauses)", buttons_ok and _pad_button_binding("pause", JOY_BUTTON_START) == null)
+	var axes_ok := true
+	for action: String in PAD_AXES:
+		var spec: Array = PAD_AXES[action]
+		axes_ok = axes_ok and _pad_axis_binding(action, spec[0], spec[1]) != null
+	var deadzones_ok := is_equal_approx(InputMap.action_get_deadzone("move_right"), 0.2) and is_equal_approx(InputMap.action_get_deadzone("aim_right"), 0.25) and is_equal_approx(InputMap.action_get_deadzone("deflect"), 0.5)
+	check("GAMEPAD InputMap axes per D3, all on ALL_DEVICES (left stick move +-1, right stick aim +-1, RT deflect at 0.5; deadzones 0.2 / 0.25 / 0.5)", axes_ok and deadzones_ok)
+
+	# -- fixtures: a player plus a stub 3 tiles below (inside lock-on range 12.5,
+	# outside attack range 1.6, so swings never land) ---------------------------------
+	arena = ARENA_SCENE.instantiate()
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	enemy = StubEnemy.new()
+	root.add_child(enemy)
+	enemy.plane = Vector2(8.0, 11.0)
+	await step(2)
+	_pad_reset()
+
+	# -- the injection reaches the engine headless ------------------------------------
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.8)
+	_pad_axis(JOY_AXIS_RIGHT_Y, 0.6)
+	var raw_ok := is_equal_approx(Input.get_joy_axis(PAD_DEVICE, JOY_AXIS_RIGHT_X), 0.8) and is_equal_approx(Input.get_joy_axis(PAD_DEVICE, JOY_AXIS_RIGHT_Y), 0.6)
+	var actions_ok := is_equal_approx(Input.get_action_strength("aim_right"), (0.8 - 0.25) / 0.75) and is_equal_approx(Input.get_action_strength("aim_down"), (0.6 - 0.25) / 0.75) and is_equal_approx(Input.get_action_strength("aim_left"), 0.0)
+	check("GAMEPAD injection: a crafted device-0 InputEventJoypadMotion reaches Input.get_joy_axis (0.8, 0.6) and the aim_* actions headless (0.8 raw -> 0.733 after the 0.25 deadzone: the angle bend _pad_aim avoids)", raw_ok and actions_ok)
+	_pad_reset()
+	await step(2)
+
+	# -- aim ownership: raw stick angle, threshold, hold, hand-back --------------------
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.2)  # under the 0.25 threshold: no claim
+	await step(2)
+	var cursor_rule := _cursor_rule_angle()
+	check("GAMEPAD a sub-threshold tilt (0.2, 0) never takes the aim from the cursor (aim_device CURSOR, facing %.3f on the cursor rule, not the tilt's 0.000)" % cursor_rule, player.aim_device == Player.AimDevice.CURSOR and absf(angle_difference(player.facing_angle, cursor_rule)) < 0.001)
+	_pad_reset()
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.8)
+	_pad_axis(JOY_AXIS_RIGHT_Y, 0.6)
+	await step(2)
+	var stick_angle := Vector2(0.8, 0.6).angle()
+	var bent_angle := Vector2(Input.get_action_strength("aim_right"), Input.get_action_strength("aim_down")).angle()
+	check("GAMEPAD the right stick past 0.25 sets the facing to the exact raw stick angle (0.8, 0.6 -> %.3f rad, aim_device PAD; the action-strength angle would be %.3f)" % [stick_angle, bent_angle], player.aim_device == Player.AimDevice.PAD and absf(angle_difference(player.facing_angle, stick_angle)) < 0.01)
+	_pad_reset()
+	await step(3)
+	check("GAMEPAD a centred stick holds its last angle (no snap-back to the cursor until the mouse moves)", player.aim_device == Player.AimDevice.PAD and absf(angle_difference(player.facing_angle, stick_angle)) < 0.001)
+	var mm := InputEventMouseMotion.new()
+	mm.position = player.position + Vector2(0.0, -300.0)
+	mm.global_position = mm.position
+	Input.parse_input_event(mm)
+	Input.flush_buffered_events()
+	await step(2)
+	cursor_rule = _cursor_rule_angle()
+	check("GAMEPAD mouse motion hands the aim back to the cursor (aim_device -> CURSOR, facing %.3f off the stick angle %.3f onto the cursor rule)" % [player.facing_angle, stick_angle], player.aim_device == Player.AimDevice.CURSOR and absf(angle_difference(player.facing_angle, cursor_rule)) < 0.001 and absf(angle_difference(player.facing_angle, stick_angle)) > 0.01)
+
+	# -- lock-on (RB) overrides the stick ------------------------------------------------
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	await step(2)
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	var locked := player.lock_on_target == enemy
+	_pad_axis(JOY_AXIS_RIGHT_X, 0.8)
+	_pad_axis(JOY_AXIS_RIGHT_Y, 0.6)
+	await step(40)  # LOCKON_TURN_RATE 12 rad/s converges in ~0.3 s
+	var face_locked := player.facing_angle
+	var overridden := absf(angle_difference(face_locked, player.angle_to(enemy))) < 0.05 and absf(angle_difference(face_locked, stick_angle)) > 0.1
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	await step(2)
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	_pad_reset()
+	await step(2)
+	check("GAMEPAD RB toggles lock-on through the real polling path (on %s / off %s); lock-on overrides the stick (facing %.3f -> target %.3f, not the stick's %.3f)" % [locked, player.lock_on_target == null, face_locked, player.angle_to(enemy), stick_angle], locked and overridden and player.lock_on_target == null)
+
+	# -- pad buttons drive the polling path ----------------------------------------------
+	_pad_button(JOY_BUTTON_X, true)
+	await step(2)
+	var x_state: Player.State = player.state
+	_pad_button(JOY_BUTTON_X, false)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.7)  # past the 0.5 deadzone: deflect pressed
+	await step(2)
+	var rt_state: Player.State = player.state
+	_pad_axis(JOY_AXIS_TRIGGER_RIGHT, 0.3)  # under the deadzone: released
+	await step(2)
+	var rt_off_state: Player.State = player.state  # D10: the release edge is ignored, the fixed guard stays up
+	_pad_reset()
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 60)  # the guard ends on its 0.34 s timer
+	_pad_axis(JOY_AXIS_LEFT_X, 1.0)
+	_pad_button(JOY_BUTTON_B, true)
+	await step(2)
+	var b_state: Player.State = player.state
+	_pad_reset()
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 60)
+	check("GAMEPAD pad buttons drive the real polling path (crafted device-0 events): X -> %s, RT 0.7 -> %s, RT 0.3 -> %s (D10: the guard is a fixed 0.34 s press, the release edge is ignored), B -> %s" % [x_state, rt_state, rt_off_state, b_state], x_state == Player.State.ATTACK and rt_state == Player.State.GUARD and rt_off_state == Player.State.GUARD and b_state == Player.State.DASH)
+
+	# -- movement path: analog tilt and keyboard diagonals --------------------------------
+	# Back to the centre: the attack lunge and the dash above have pushed the
+	# player east, and the arena clamp would truncate the keyboard diagonal.
+	player.plane = Vector2(8.0, 8.0)
+	var start := player.plane
+	_pad_axis(JOY_AXIS_LEFT_X, 0.5)
+	await step(30)
+	var analog_frac := (player.plane - start).length() * FPS / (30.0 * Cfg.PLAYER_MOVE_SPEED)
+	var analog_expected := (0.5 - 0.2) / (1.0 - 0.2)  # 0.375 after the 0.2 deadzone remap
+	_pad_reset()
+	start = player.plane
+	Input.action_press("move_right")
+	Input.action_press("move_down")
+	await step(30)
+	var diag_frac := (player.plane - start).length() * FPS / (30.0 * Cfg.PLAYER_MOVE_SPEED)
+	Input.action_release("move_right")
+	Input.action_release("move_down")
+	check("GAMEPAD movement path: a left-stick half tilt walks at %.3f of 8 tiles/s (0.5 raw -> 0.375 after the 0.2 deadzone, untouched), a keyboard diagonal normalizes to %.3f" % [analog_frac, diag_frac], absf(analog_frac - analog_expected) < 0.02 and absf(diag_frac - 1.0) < 0.001)
+
+	# -- teardown -------------------------------------------------------------------------
+	_pad_reset()
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()  # headless mixes on wall-clock; stop voices so no playback outlives quit()
+	player.queue_free()
+	enemy.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("GAMEPAD teardown: no combatant left in the tree, no pad axis or button held", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and Input.get_joy_axis(PAD_DEVICE, JOY_AXIS_LEFT_X) == 0.0 and Input.get_joy_axis(PAD_DEVICE, JOY_AXIS_RIGHT_X) == 0.0 and not Input.is_action_pressed("attack") and not Input.is_action_pressed("deflect") and not Input.is_action_pressed("move_right"))
+
+
+# -- PAUSE + RESET (D11) -------------------------------------------------------------------
+# The real main scene as the current scene, so reset() takes the production
+# path (SceneTree.reload_current_scene). The overlay reads input in _input,
+# which Input.action_press never reaches, so the suite injects real
+# InputEventKey / InputEventJoypadButton objects through the engine's dispatch.
+func _run_pause_suite() -> void:
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	current_scene = main  # what reload_current_scene() reloads and frees
+	await step(3)
+	var overlay: PauseOverlay = main.get_node("HUD/Root/PauseOverlay")
+	var p: Player = get_first_node_in_group("player")
+	var d: TrainingDummy = get_first_node_in_group("enemies")
+	check("PAUSE the HUD owns a PauseOverlay that keeps processing while the tree is paused (PROCESS_MODE_ALWAYS), hidden at start", overlay != null and overlay.process_mode == Node.PROCESS_MODE_ALWAYS and not overlay.visible and not paused)
+	check("PAUSE InputMap per D11: pause = Esc + View/Select (JOY_BUTTON_BACK; the Start binding is gone), reset = R + JOY_BUTTON_START", _key_binding("pause", KEY_ESCAPE) != null and _pad_button_binding("pause", JOY_BUTTON_BACK) != null and _pad_button_binding("pause", JOY_BUTTON_START) == null and _key_binding("reset", KEY_R) != null and _pad_button_binding("reset", JOY_BUTTON_START) != null)
+	check("PAUSE the overlay carries PAUSED and the control hints", overlay.title.text == "PAUSED" and overlay.hints.text.contains(CombatHud.INSTRUCTIONS_TEXT) and overlay.hints.text.contains("R / Start: reset"))
+	# give reset something to undo: damage + displacement on both combatants
+	p.plane = Vector2(3.0, 3.0)
+	p.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, d, false)
+	d.plane = Vector2(12.0, 12.0)
+	d.apply_posture(20.0)
+	await step(20)
+	var hp_damaged := p.hp
+	# Esc pauses: tree paused, overlay up, gameplay frozen
+	_key(KEY_ESCAPE, true)
+	await step(2)
+	_key(KEY_ESCAPE, false)
+	check("PAUSE Esc pauses the tree and shows the dim overlay (player hp %d, posture %.0f, dummy posture %.0f to be reset)" % [hp_damaged, p.posture, d.posture], hp_damaged < 100.0 and paused and overlay.visible and overlay.dim.visible)
+	var p_at := p.plane
+	var d_state: int = d.state
+	var d_time := d.state_time
+	Input.action_press("move_right")
+	await step(10)
+	Input.action_release("move_right")
+	check("PAUSE gameplay input stops while paused (player plane unchanged, dummy state_time frozen at %.3f)" % d_time, p.plane == p_at and d.state == d_state and is_equal_approx(d.state_time, d_time))
+	# pad View resumes
+	_pad_button(JOY_BUTTON_BACK, true)
+	await step(2)
+	_pad_button(JOY_BUTTON_BACK, false)
+	await step(1)
+	check("PAUSE pad View resumes: tree unpaused, overlay hidden, gameplay ticks again", not paused and not overlay.visible and not is_equal_approx(d.state_time, d_time))
+	Input.action_press("move_right")
+	await step(5)
+	Input.action_release("move_right")
+	check("PAUSE gameplay input resumes after unpause (player moved %.2f tiles)" % p_at.distance_to(p.plane), p.plane.distance_to(p_at) > 0.1)
+	# pad Start resets: the scene reloads to its start state
+	var old_p := p
+	_pad_button(JOY_BUTTON_START, true)
+	await step(2)
+	_pad_button(JOY_BUTTON_START, false)
+	await step(3)
+	var p2: Player = get_first_node_in_group("player")
+	var d2: TrainingDummy = get_first_node_in_group("enemies")
+	check("PAUSE pad Start resets to the start state: fresh scene, player at (8, 8) 100 HP / 0 posture, dummy at (8, 12) 120 HP / 0 posture, unpaused (%s)" % ("new nodes" if p2 != old_p else "SAME nodes"), p2 != null and p2 != old_p and not paused and p2.plane == Vector2(8, 8) and p2.hp == 100.0 and p2.posture == 0.0 and d2 != null and d2.plane == Vector2(8, 12) and d2.hp == 120.0 and d2.posture == 0.0)
+	# reset works from the paused screen too (R)
+	p2.plane = Vector2(2.0, 2.0)
+	p2.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, d2, false)
+	await step(20)
+	_key(KEY_ESCAPE, true)
+	await step(2)
+	_key(KEY_ESCAPE, false)
+	check("PAUSE Esc pauses again", paused)
+	_key(KEY_R, true)
+	await step(2)
+	_key(KEY_R, false)
+	await step(3)
+	var p3: Player = get_first_node_in_group("player")
+	check("PAUSE R resets from the paused screen: unpaused + fresh player at spawn with full HP", not paused and p3 != null and p3 != p2 and p3.plane == Vector2(8, 8) and p3.hp == 100.0)
+	# teardown
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	if current_scene != null:
+		current_scene.queue_free()
+	current_scene = null
+	await step(3)
+	OS.delay_msec(250)
+	check("PAUSE teardown: main scene freed, no combatant or Sfx left", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and get_nodes_in_group("sfx").is_empty())
+
+
+# -- helpers -----------------------------------------------------------------------------
+func _on_strike(kind: String, attacker, defender) -> void:
+	last_kind = kind
+	events.append([kind, attacker, defender, defender.hp, Engine.get_physics_frames()])
+	if kind == "deflect" and defender == enemy:  # the enemy deflected the player's attack
+		deflect_posture = player.posture
+		deflect_pause = player.posture_pause
+		deflect_state = player.state
+
+func count_events(kind: String, defender: Combatant) -> int:
+	var n := 0
+	for e in events:
+		if e[0] == kind and e[2] == defender:
+			n += 1
+	return n
+
+func pframes() -> int:
+	return Engine.get_physics_frames()
+
+## Screen-space geometry of a wedge polygon (guard arc / swing trail / strike
+## flash): x = angular span in degrees around `center_angle`, y = outer radius px.
+## Projection-dependent by nature, so only the PROJECTION block calls it.
+func _wedge_span(pts: PackedVector2Array, center_angle: float) -> Vector2:
+	var r_max := 0.0
+	var a_min := 999.0
+	var a_max := -999.0
+	for p in pts:
+		r_max = maxf(r_max, p.length())
+		var a := rad_to_deg(angle_difference(center_angle, p.angle()))
+		a_min = minf(a_min, a)
+		a_max = maxf(a_max, a)
+	return Vector2(a_max - a_min, r_max)
+
+func place_enemy(dist: float, behind := false) -> void:
+	var sign_v := -1.0 if behind else 1.0
+	enemy.plane = player.plane + Vector2.from_angle(player.facing_angle) * dist * sign_v
+
+## D10: keeps the guard up for `frames` physics frames by re-pressing after each
+## deflect window (a press is accepted once guard_age > DEFLECT_WINDOW); 18-frame
+## slices sit past the 0.16 s window and inside the 0.34 s total. A guard still
+## inside its window from an earlier call is waited out first, since that press
+## would be ignored and the old guard would lapse mid-slice.
+func hold_guard(frames: int) -> void:
+	if player.state == Player.State.GUARD and player.guard_age <= Cfg.DEFLECT_WINDOW:
+		await step(int(ceil((Cfg.DEFLECT_WINDOW - player.guard_age) * FPS)) + 1)
+	var left := frames
+	while left > 0:
+		player.press_guard()
+		var n: int = mini(18, left)
+		await step(n)
+		left -= n
+
+## Synthetic keyboard event through the engine's dispatch (the pause overlay
+## listens in _input, which Input.action_press never reaches).
+func _key(code: Key, pressed: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+## The InputMap's physical key for `action`, or null when unbound.
+func _key_binding(action: String, key: Key) -> InputEventKey:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey and e.physical_keycode == key:
+			return e
+	return null
+
+## Longest point radius of a polygon / polyline in local px (PROJECTION block).
+func _max_len(pts: PackedVector2Array) -> float:
+	var m := 0.0
+	for p in pts:
+		m = maxf(m, p.length())
+	return m
+
+func step(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func wait_until(pred: Callable, max_frames: int) -> bool:
+	var f := 0
+	while f < max_frames:
+		if pred.call():
+			return true
+		f += 1
+		await physics_frame
+	return pred.call()
+
+## Waits for the next strike_resolved on `defender` (emitted after this call).
+func next_event(defender: Combatant, max_frames: int) -> Variant:
+	var n := events.size()
+	var f := 0
+	while f < max_frames:
+		for e in events.slice(n):
+			if e[2] == defender:
+				return e
+		f += 1
+		await physics_frame
+	return null
+
+func check(label: String, ok: bool) -> void:
+	if ok:
+		passed += 1
+		print("PASS: ", label)
+	else:
+		failed += 1
+		print("FAIL: ", label)
+
+func _finish() -> void:
+	print("SUMMARY: %d passed, %d failed" % [passed, failed])
+	# Headless audio mixes on wall-clock: a voice stopped by Sfx.stop_all() is only
+	# reaped by the audio thread, so quitting right after the teardown still reports
+	# a leaked AudioStreamPlaybackWAV (probe-verified). Give it real time first.
+	OS.delay_msec(200)
+	quit(1 if failed > 0 else 0)
+
+
+# -- gamepad helpers ------------------------------------------------------------------------
+## The InputMap's joypad button for `action` per the D3 mapping, or null when the
+## binding is missing or pinned to a single slot (it must be ALL_DEVICES, -1).
+func _pad_button_binding(action: String, button: int) -> InputEventJoypadButton:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventJoypadButton and e.button_index == button and e.device == -1:
+			return e
+	return null
+
+## Same for an axis binding: `value` is the bound sign (-1 / +1) or the trigger's
+## actuation value (0.5).
+func _pad_axis_binding(action: String, axis: int, value: float) -> InputEventJoypadMotion:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventJoypadMotion and e.axis == axis and is_equal_approx(e.axis_value, value) and e.device == -1:
+			return e
+	return null
+
+## Synthetic pad input: the event classes a real pad produces, on PAD_DEVICE,
+## through the engine's own dispatch (parse_input_event + flush), so the InputMap,
+## the action states and Input.get_joy_axis all see them.
+func _pad_axis(axis: int, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.device = PAD_DEVICE
+	ev.axis = axis
+	ev.axis_value = value
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+func _pad_button(button: int, pressed: bool) -> void:
+	var ev := InputEventJoypadButton.new()
+	ev.device = PAD_DEVICE
+	ev.button_index = button
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+## Recentres both sticks and the trigger and releases every D3 button, so no pad
+## state leaks from one check (or suite) into the next.
+func _pad_reset() -> void:
+	for axis: int in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, JOY_AXIS_TRIGGER_RIGHT]:
+		_pad_axis(axis, 0.0)
+	for button: int in PAD_BUTTONS.values():
+		_pad_button(button, false)
+
+## The cursor rule exactly as Player._update_facing applies it (plane angle to
+## the mouse cursor): what the facing must be whenever the stick has NOT taken over.
+func _cursor_rule_angle() -> float:
+	return (Iso.to_plane(player.get_global_mouse_position()) - player.plane).angle()

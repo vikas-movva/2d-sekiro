@@ -1,0 +1,244 @@
+class_name Combatant
+extends Node2D
+## Shared combat entity. `plane` is the authoritative position in tile units;
+## `position` is only its top-down projection (D9). Subclasses override the virtuals
+## at the bottom (guard resolution, posture break reaction, decay rates).
+
+signal hp_changed(hp: float, max_hp: float)
+signal posture_changed(posture: float, max_posture: float, broken: bool)
+signal posture_broken
+## Fired by subclasses when a posture break ends (posture reset to 40%).
+@warning_ignore("unused_signal")
+signal unbroken
+signal died
+
+## kind is one of "deflect", "block", "hit", "miss", plus moveset v1's "mikiri"
+## (the defender stomped a thrust) and "sweep" (an unblockable sweep landing).
+## Emitted on the defender.
+signal strike_resolved(kind: String, attacker, defender)
+
+var plane := Vector2.ZERO
+var facing_angle := 0.0
+var hp := 0.0
+var max_hp := 0.0
+var posture := 0.0
+var max_posture := 0.0
+var posture_pause := 0.0
+var broken := false
+var dead := false
+var invulnerable := false
+## Knockback slide in tiles per s (feel pass v1). Set through apply_knockback()
+## and integrated in _physics_process; linear decay stops it exactly where the
+## requested displacement has been covered.
+var knock_velocity := Vector2.ZERO
+## Solid body (D10): circle radius in plane tiles (0 = no body, the default) and
+## the share of an overlap this combatant absorbs when BodyCollision separates
+## it from another body.
+var body_radius := 0.0
+var body_share := 0.5
+
+
+func _ready() -> void:
+	add_to_group("combatants")  # D10: BodyCollision separates every living member
+	position = Iso.to_screen(plane)
+	# Feel pass v1: contact sounds ride the existing signals instead of call sites.
+	strike_resolved.connect(_on_strike_sfx)
+	posture_broken.connect(_on_posture_broken_sfx)
+	# Feel pass v2: the posture break shakes the camera (its own tier).
+	posture_broken.connect(_on_posture_broken_shake)
+
+
+func _physics_process(delta: float) -> void:
+	if Hitstop.active():
+		return  # hitstop freezes knockback too: freeze on contact, THEN shove
+	_integrate_knockback(delta)
+	position = Iso.to_screen(plane)
+	posture_pause -= delta
+	if posture_pause <= 0.0 and not broken and not is_guarding():
+		var decayed := maxf(0.0, posture - _posture_decay_rate() * delta)
+		if not is_equal_approx(decayed, posture):
+			posture = decayed
+			posture_changed.emit(posture, max_posture, broken)
+
+
+func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_heavy: bool, kind: String = "slash") -> String:
+	# posture_damage: the guard cost the defender pays on a "block" (0 = the
+	# generic Cfg.BLOCK_POSTURE cost, e.g. enemy strikes). Open hits never fill
+	# posture.
+	# kind (moveset v1): "slash" | "stab" | "sweep" | "thrust". The sweep is
+	# unblockable and undeflectable: whatever _resolve_guard answers, it resolves
+	# "none". The thrust lets a deflect-timed guard answer "mikiri" (Player).
+	var attacker_bearing := angle_to(attacker)
+	if invulnerable:
+		strike_resolved.emit("miss", attacker, self)
+		return "miss"
+	var outcome := _resolve_guard(attacker_bearing, attacker, kind)
+	if kind == "sweep":
+		outcome = "none"
+	match outcome:
+		"deflect":
+			attacker.apply_posture(Cfg.DEFLECT_POSTURE_HEAVY if is_heavy else Cfg.DEFLECT_POSTURE)
+			# The shove is the one thing that moves a guarding enemy, even mid-swing.
+			attacker.apply_knockback(Cfg.DEFLECT_SHOVE, plane)
+			Hitstop.trigger(Cfg.HITSTOP_DEFLECT)
+			# Feel pass v2: each branch is the ONE place its event resolves, so
+			# the camera shake fires its tier exactly once per resolution here.
+			CameraShake.shake(get_tree(), "deflect")
+			strike_resolved.emit("deflect", attacker, self)
+			return "deflect"
+		"mikiri":
+			# The stomp: no damage or posture here, the attacker pays instead and
+			# commits to its extended recover (_on_mikiri).
+			attacker.apply_posture(Cfg.MIKIRI_POSTURE)
+			attacker.apply_knockback(Cfg.MIKIRI_SHOVE, plane)
+			attacker._on_mikiri()
+			Hitstop.trigger(Cfg.HITSTOP_MIKIRI)
+			CameraShake.shake(get_tree(), "mikiri")
+			strike_resolved.emit("mikiri", attacker, self)
+			return "mikiri"
+		"block":
+			apply_posture(posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE))
+			apply_knockback(Cfg.BLOCK_PUSH, attacker.plane)
+			strike_resolved.emit("block", attacker, self)
+			return "block"
+		_:
+			var new_hp := maxf(hp - damage, 0.0)  # never report a negative HP
+			var just_died := new_hp <= 0.0 and not dead
+			if just_died:
+				dead = true
+			if not is_equal_approx(new_hp, hp):  # hp_changed fires exactly once per change
+				hp = new_hp
+				hp_changed.emit(hp, max_hp)
+			if just_died:
+				died.emit()
+			_on_hit(damage)
+			# Only the open branch reaches here, so guarding (hyper-armor) states
+			# never take hit knockback; apply_knockback ignores a corpse.
+			apply_knockback(Cfg.KNOCKBACK_HIT_HEAVY if is_heavy else Cfg.KNOCKBACK_HIT, attacker.plane)
+			Hitstop.trigger(Cfg.HITSTOP_HIT)
+			# Feel pass v2: the open hit leaves a slash decal on the floor at this
+			# resolve point (before the knockback carries the victim away), cut
+			# across the hit direction, and shakes by weight. A landed sweep is
+			# a perilous 22-damage hit, so it takes the heavy tier.
+			FloorMarks.spawn(get_tree(), plane, attacker_bearing + PI)
+			CameraShake.shake(get_tree(), "heavy" if (is_heavy or kind == "sweep") else "light")
+			# A sweep that lands keeps its own kind so Sfx / HUD can ride it.
+			var resolved := "sweep" if kind == "sweep" else "hit"
+			strike_resolved.emit(resolved, attacker, self)
+			return resolved
+
+
+## Shoves this combatant `dist` tiles away from `from_position` (plane space).
+## v0 = sqrt(2 * KNOCK_DECAY * dist) so the linear decay covers exactly `dist`.
+func apply_knockback(dist: float, from_position: Vector2) -> void:
+	if dead or dist <= 0.0:
+		return
+	var dir := plane - from_position
+	dir = dir.normalized() if dir.length() > 0.001 else Vector2.ZERO
+	knock_velocity += dir * sqrt(2.0 * Cfg.KNOCK_DECAY * dist)
+
+
+func _integrate_knockback(delta: float) -> void:
+	if knock_velocity == Vector2.ZERO:
+		return
+	var next := knock_velocity.move_toward(Vector2.ZERO, Cfg.KNOCK_DECAY * delta)
+	# Trapezoidal step (average of the frame's start/end speed): the realized
+	# displacement equals the requested distance instead of overshooting by
+	# half a frame at the initial speed.
+	plane += (knock_velocity + next) * (0.5 * delta)
+	knock_velocity = next
+
+
+func _on_strike_sfx(kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+	# Emitted on the defender, so these are the defender-side contact sounds.
+	# Moveset v1: a landed sweep sounds like the hit it is; the Mikiri stomp
+	# has its own cue. Feel pass v2: the defender may step a cue's pitch (the
+	# player's deflect chain); every other cue plays as synthesized.
+	match kind:
+		"deflect", "block", "hit":
+			Sfx.play_from(get_tree(), kind, _cue_pitch(kind))
+		"sweep":
+			Sfx.play_from(get_tree(), "hit", _cue_pitch(kind))
+		"mikiri":
+			Sfx.play_from(get_tree(), "mikiri", _cue_pitch(kind))
+
+
+func _on_posture_broken_sfx() -> void:
+	Sfx.play_from(get_tree(), "stagger")
+
+
+## Feel pass v2: the posture break is its own shake tier, fired once per break
+## (apply_posture emits posture_broken only on the transition into broken).
+func _on_posture_broken_shake() -> void:
+	CameraShake.shake(get_tree(), "break")
+
+
+func apply_posture(amount: float) -> void:
+	if dead:
+		return  # a corpse has no posture events: nothing may break it out of DEAD
+	posture = clampf(posture + amount, 0.0, max_posture)
+	posture_pause = _posture_pause_time()
+	posture_changed.emit(posture, max_posture, broken)
+	if posture >= max_posture and not broken:
+		broken = true
+		posture_broken.emit()
+		_on_posture_break()
+
+
+func distance_to(other: Combatant) -> float:
+	return plane.distance_to(other.plane)
+
+
+func angle_to(other: Combatant) -> float:
+	return (other.plane - plane).angle()
+
+
+# -- virtuals: subclasses override these -------------------------------------
+
+## kind is the strike's kind (see take_strike): the Player answers "mikiri" to
+## a "thrust" inside its deflect window; "sweep" never reaches here as a guard
+## result (take_strike forces it to "none").
+func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: String) -> String:
+	return "none"
+
+
+func is_guarding() -> bool:
+	return false
+
+
+func is_deathblow_ready() -> bool:
+	return false
+
+
+func execute_deathblow() -> void:
+	pass
+
+
+## Moveset v1: called on the attacker of a thrust that was Mikiri-countered,
+## after its posture charge and shove. The base does nothing; the dummy commits
+## to its extended recover here.
+func _on_mikiri() -> void:
+	pass
+
+
+func _on_posture_break() -> void:
+	pass
+
+
+func _on_hit(_damage: float) -> void:
+	pass
+
+
+## Feel pass v2: pitch scale for the defender-side cue of a resolved strike.
+## The base plays everything as synthesized; Player steps its deflect / mikiri
+## cues up along the deflect chain.
+func _cue_pitch(_kind: String) -> float:
+	return 1.0
+
+
+func _posture_decay_rate() -> float:
+	return 0.0
+
+
+func _posture_pause_time() -> float:
+	return 1.0

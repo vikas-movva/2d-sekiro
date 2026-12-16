@@ -1,0 +1,186 @@
+[gd_scene load_steps=3 format=3 uid="uid://ddbp5k6asswxh"]
+
+[ext_resource type="Script" uid="uid://c9rma3p4hyfae" path="res://scripts/ui/combat_hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/ui/pause_overlay.gd" id="2_pause"]
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PlayerBars" type="Control" parent="Root"]
+layout_mode = 1
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 176.0
+offset_bottom = 44.0
+mouse_filter = 2
+
+[node name="HpBack" type="ColorRect" parent="Root/PlayerBars"]
+layout_mode = 0
+offset_right = 160.0
+offset_bottom = 14.0
+mouse_filter = 2
+color = Color(0.08, 0.08, 0.1, 0.85)
+
+[node name="HpFill" type="ColorRect" parent="Root/PlayerBars"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 160.0
+offset_bottom = 14.0
+mouse_filter = 2
+color = Color(0.9, 0.2, 0.2, 1)
+
+[node name="PostureBack" type="ColorRect" parent="Root/PlayerBars"]
+layout_mode = 0
+offset_top = 18.0
+offset_right = 160.0
+offset_bottom = 26.0
+mouse_filter = 2
+color = Color(0.08, 0.08, 0.1, 0.85)
+
+[node name="PostureFill" type="ColorRect" parent="Root/PlayerBars"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 18.0
+offset_right = 160.0
+offset_bottom = 26.0
+mouse_filter = 2
+color = Color(1, 0.85, 0.2, 1)
+
+[node name="Locked" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+offset_left = 182.0
+offset_top = 16.0
+offset_right = 260.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 13
+text = "LOCKED"
+
+[node name="Feedback" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.3
+anchor_right = 0.5
+anchor_bottom = 0.3
+offset_left = -300.0
+offset_top = -40.0
+offset_right = 300.0
+offset_bottom = 40.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 40
+text = "DEFLECT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Chain" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.3
+anchor_right = 0.5
+anchor_bottom = 0.3
+offset_left = -300.0
+offset_top = 44.0
+offset_right = 300.0
+offset_bottom = 72.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 20
+text = "DEFLECT x2"
+horizontal_alignment = 1
+vertical_alignment = 1
+visible = false
+
+[node name="Instructions" type="Label" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -40.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.85, 0.87, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 14
+text = "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
+horizontal_alignment = 1
+
+[node name="PauseOverlay" type="Control" parent="Root"]
+process_mode = 3
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_pause")
+
+[node name="Dim" type="ColorRect" parent="Root/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 0.6)
+
+[node name="Panel" type="VBoxContainer" parent="Root/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -420.0
+offset_top = -110.0
+offset_right = 420.0
+offset_bottom = 110.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="Title" type="Label" parent="Root/PauseOverlay/Panel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 10
+theme_override_font_sizes/font_size = 56
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="PauseHints" type="Label" parent="Root/PauseOverlay/Panel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.87, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+text = "Esc / View: resume      R / Start: reset"
+horizontal_alignment = 1

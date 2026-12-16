@@ -1,30 +1,118 @@
-# Combat System Spec (Sekiro-like, 2D)
+# Combat System Spec (Sekiro-like, top-down 2D)
 
-Status: PROPOSAL. Nothing here is implemented until SETTLED in decisions.md. The input actions below already exist in game/tools/setup_input.gd.
+Status: SETTLED for the combat prototype (M1-2 merged) 2026-12-12 via decisions D4, D8, D9. D7's projection was superseded by D9 (top-down) on 2026-12-13; its flat-plane combat model is retained. Numbers are prototype v1 and live in one place: the table below, mirrored as game/scripts/combat/combat_config.gd (class Cfg). Retuning changes both together. Feel pass v1 (2026-12-13, user playtest feedback) retuned ranges, knockback and deflect feel under D4; the table below is the current truth.
+
+## Presentation (D9)
+
+- Top-down (bird's-eye) projection. Combat logic runs on a flat plane in tile units; plane (x, y) renders to screen as (x * T, y * T), square tiles with T = 48 px at prototype zoom. The cursor maps back through the trivial inverse (screen position divided by T).
+- Movement is 8-way on the plane (A/D = plane x, W/S = plane y, normalized diagonals); on a gamepad the left stick moves with full analog magnitude (deadzone 0.2, walk and run by tilt). No gravity, no jump in the prototype; jump defers until sweep attacks exist.
+- One arena room with plane-space boundary clamps. Entities y-sort by screen y so overlaps read correctly.
+
+## Facing and aiming (D8)
+
+- Default: cursor-anchored facing. Body and weapon face the cursor, full 360 degrees, in plane space.
+- Q / MMB toggles lock-on: facing lerps to the tracked enemy instead. Deflects against the locked target always count as frontal.
+- Gamepad: the right stick replaces the cursor as the aim device (deflection past 0.25 sets the facing angle; the most recently used device wins between stick and cursor; lock-on overrides both). Left stick moves with full analog magnitude; X attacks, RT deflects, B dashes, RB toggles lock-on (D3 gamepad addendum, 2026-12-14).
+- Guard checks use a generous frontal arc (75 degrees either side of facing); attacks lunge forward with the facing. Design intent: the skill lives in timing, not geometry. Aiming misses should feel nearly impossible; timing misses are the game.
 
 ## Resources
 
-- HP. Player and enemies. Player death at 0 triggers the resurrection decision.
-- Posture. Second bar on both sides. Fills when taking blocked hits, when guarding, and on the attacker's side when its attack is deflected. At max: posture break, which opens a deathblow.
+- HP. Player and enemies. Dummy respawns for iteration; player death is a stub reset in the prototype.
+- Posture. Second bar on both sides. Fills on blocked hits and on the attacker when its attack is deflected. At max: posture break. Posture decays only after a pause since the last posture event; the player decays faster than enemies.
 
-## Core verbs
+## The one-button deflect (core rule)
 
-| Action | Input | Intent |
-|---|---|---|
-| attack | J / LMB | deal damage, build enemy posture on block |
-| deflect | K / RMB | timed parry; nullifies damage, spikes the attacker's posture |
-| dash | L / Shift | repositioning step with brief invulnerability; limited charges |
-| jump | Space / Up | vertical escape; jump kick beats sweep attacks |
-| lock_on | Q / MMB | soft camera and facing lock on the duel target |
-| heal | F | consumes a limited gourd charge during a slow animation |
-| resurrect | R | once per death, at a cost |
-| interact | E | grapple points, items, NPCs |
+Pressing deflect raises guard for a FIXED duration: 0.34 s total, never dependent on how long the button or trigger is held. The first 0.16 s of that state is the deflect window; a strike landing inside it deflects (no HP loss, no self posture, attacker's posture spikes, attacker shoved). A strike landing after the window but within the 0.34 s is a block: no HP loss, self posture fills. No guard: hit. The state ends on its own timer and returns to idle; releasing early changes nothing. A new press is accepted once the current press's deflect window has expired, so spam-deflecting restarts the window at up to ~3 Hz. Deflect does not interrupt an enemy combo; only posture break does. Blocking the heavy finisher costs more than deflecting it.
 
-## Rules to settle (each becomes a SETTLED decision with numbers)
+Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited guard on button release, but a release that lands during a deflect's hitstop is swallowed (combatants skip input polling while frozen), leaving the player stuck in guard with no timeout. The fixed-duration state removes the release edge entirely; the timer always ends the guard.
 
-1. Deflect timing window in frames, and the reward shape (posture spike versus damage).
-2. Posture fill and decay rates for player and enemies; the guard drain curve.
-3. Deathblow conditions: posture break only, or also an HP execute threshold.
-4. Resurrection: charges per life, cost (half posture, lost healing), enemy repositioning on revive.
-5. Enemy archetypes v1: sword grunt (deflect tutorial), spear user (anti block), shield brute (posture sponge), and one named mini-boss duel.
+## Numbers (prototype v1)
+
+| Value | Number |
+|---|---|
+| Deflect window | 0.16 s from press |
+| Guard total duration | 0.34 s fixed per press (window + follow-through block); re-press accepted after the window expires |
+| Guard arc | 75 degrees either side of facing (auto vs locked target) |
+| Player HP / posture | 100 / 100 |
+| Player posture decay | 12 per s after 1.1 s pause |
+| Player move speed | 8 tiles per s (40% while guarding) |
+| Player attack damage (combo 1, 2, 3) | 12, 12, 20 (third is heavy) |
+| Player attack vs guard: posture per hit | 8, 8, 12 |
+| Player attack timings (windup / active / recover) | 0.16 / 0.08 / 0.22; 0.16 / 0.08 / 0.22; 0.22 / 0.10 / 0.30 |
+| Player attack range / arc / lunge | 1.6 tiles / 55 degrees / lunge 0.55, 0.55, 0.70 tiles per swing, eased (fast start, still by end of active) |
+| Combo input buffer | 0.35 s |
+| Deflect: attacker posture spike | 26 light, 34 heavy |
+| Block: self posture | 14 light, 20 heavy |
+| Enemy strike damage | 18 light, 28 heavy |
+| Enemy strike range / arc | 1.7 tiles / 60 degrees |
+| Dash | 0.18 s, 0.15 s i-frames, speed 16 tiles per s, cooldown 0.8 |
+| Hitstun on unblocked hit | 0.25 s |
+| Strike resolve point | 45% into the active phase, both player and dummy (damage lands mid-swing, never at animation start) |
+| Body collision | solid circles, radii player 0.30 / dummy 0.38 tiles; overlap split 75% player / 25% dummy; skipped for dead bodies; applies during dash and lunges (bodies never overlap) |
+| Knockback on open hit | victim 0.35 tiles light, 0.45 heavy, ease-out |
+| Deflect shove | attacker 0.5 tiles, applies even mid-swing (the one thing that moves a guarding dummy) |
+| Block push | blocker 0.12 tiles |
+| Knockback decay | 22 tiles per s squared; frozen while hitstop is active; no hit knockback on guarding dummy states |
+| Posture break stagger | player 1.0 s (posture resets to 40%), dummy 2.5 s |
+| Deathblow | range 2.5 tiles; available on posture break or enemy HP at or below 30% |
+| Dummy HP / posture / decay | 120 / 100 / 6 per s after 1.4 s pause |
+| Dummy move speed | 3.75 tiles per s |
+| Dummy windup drift | 1.5 tiles per s toward the player during windup, stopping at 1.2 tiles separation |
+| Approach slack | 0.5 tiles beyond strike range |
+| Dummy combos | A: 3 slashes (windup 0.42, 0.36, 0.50; gaps 0.25, 0.22; third heavy). B: 2 slashes (0.45, 0.55; gap 0.30; second heavy). C: stab, stab, heavy slash (windup 0.30, 0.34, 0.50; gaps 0.20, 0.24) |
+| Stab swing | windup 0.30 / active 0.10 / range 1.9 tiles / arc 12 degrees; light damage; telegraph is the sword pointing at the player |
+| Sweep (perilous) | windup 0.55 (red ring telegraph at the 1.1 tile radius), active 0.16, resolves at 45%; hits everything within 1.1 tiles in 360 degrees; damage 22; unblockable and undeflectable (guard does nothing; dash out or eat it) |
+| Lunge (perilous) | chosen from 2.4 to 3.4 tiles separation; windup 0.50 with a red line telegraph, facing locks at windup end; dash 2.2 tiles over 0.22 s; hit at dash end if within 0.9 tiles and 30 degrees of the lunge direction; damage 30; guard does nothing (Mikiri or dash only) |
+| Mikiri counter | a lunge thrust landing while the player is inside the deflect window: no damage or posture to the player; dummy takes 40 posture, is shoved 0.3 tiles and forced into recover for RECOVER + 0.4 s; 0.12 s hitstop; white stomp flash and its own sound cue |
+| Perilous cooldown | at least 4.0 s between perilous attacks; sweep picked 30% of the time when separation is under 1.0 tiles; lunge picked 35% of the time in its band; otherwise normal combos |
+| Hitstop | deflect 0.09 s, hit 0.05 s, mikiri 0.12 s, deathblow 0.45 s |
+| Camera shake (amplitude / duration) | light hit 3 px / 0.12 s; heavy hit 5 px / 0.16 s; deflect 4 px / 0.14 s; mikiri 6 px / 0.18 s; posture break 8 px / 0.25 s; deathblow 10 px / 0.40 s; frozen while hitstop is active |
+| Deathblow zoom punch | 1.5 to 1.62 across the deathblow beat, eased back after |
+| Hit flash | victim white tint 0.08 s on HP damage; guarding dummy's arc red 0.10 s on posture landing |
+| Swing trail | ribbon along the swing arc for the active phase, 0.15 s fade; white, perilous red |
+| Swing whoosh | attacker-side cue at active entry, pitch and duration by weight (light, heavy, stab, perilous) |
+| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer) |
+| Posture bar tween | 0.12 s ease-out on fill and drain; posture break flashes the bar |
+| Floor marks | slash decal per open-hit resolve point, cap 32, 6 s fade |
+| Deflect chain | within 1.2 s: spark scale and cue pitch +15% per step, cap 5 steps |
+| Lock-on | range 12.5 tiles, turn rate 12 rad per s |
+| Arena | 16 x 16 tiles, playable plane 1..15, camera follows the player |
+
+## Training dummy pattern
+
+States: advance, guard, attack combo, recover, posture-broken, dead. Guard is the default: player attacks into guard cost the dummy posture, no HP. Combos are telegraphed (weapon white on windup, red on the active swing) with distinct beat timings so the deflect rhythm is learnable. The dummy has hyper-armor during its swings. After each combo it is open for 1.1 s: attacks land full damage. The dummy respawns 2 s after death.
+
+Moveset v1 (2026-12-15): the bread and butter is combos A/B (slashes) and C (stabs, longer reach, faster windup, narrow arc). Two Sekiro-style perilous attacks join the rotation, both telegraphed with red from windup start (the normal windup telegraph stays white so the two read differently at a glance): the sweep (360 degrees around the dummy; guard is useless, the answer is dashing out of the ring) and the lunge (a committed forward thrust from range; the answer is dashing it or Mikiri-countering it: deflect-timed guard turns the thrust into a stomp that costs the dummy 40 posture and a long recover). The AI picks from separation and the 4 s perilous cooldown: under 1.0 tiles it mixes in sweeps to punish crowding, in the 2.4 to 3.4 band it lunges, otherwise it plays combos. Solid body collision (radii above) means standing inside the dummy to dodge its arc is no longer possible.
+
+## Feel pass v1 (D4 addendum, 2026-12-13)
+
+Visual truth: every resolution draws its actual hit area. The player's swing trail, the dummy's strike flash and the guard arc are drawn from the same Cfg range/arc constants the logic checks use, so on-screen hitboxes cannot drift from logic. Blades are lengthened (player 60 px, dummy 56 px) and ranges tightened to match blade reach. Open hits knock the victim back; a deflected attacker is shoved even mid-swing; blocks push slightly. Deflects get a contact spark, 0.09 s hitstop and a 0.16 s window; guarding without lock-on softly tracks the nearest frontal threat. The player body flashes on hits like the dummy does, and procedural sound cues (synthesized at runtime, no assets) cover swing, deflect, hit, block, stagger and deathblow.
+
+## Feel pass v2 (D12, 2026-12-15)
+
+Grounded in Swink's game-feel model (fix input and response, then amplify with polish) and the combat-impact canon (shake and hit-lighting sell weight; trails show where the blade went; whoosh on the attacker side is half of feel). Every item below keeps the visual-truth rule of v1: effects draw from the same Cfg constants the logic uses.
+
+- Camera shake: screen-space offset noise on the camera, exponential decay, per event tier (amplitudes in the table). Shake is frozen while hitstop is active so the shake lands as the freeze releases, stacking the two into one readable impact.
+- Hit flash: the victim's body tint flashes white on HP damage; a guarding dummy flashes its guard arc red when posture lands through it. Distinct from the deflect spark, which stays a separate event.
+- Swing trails: a fading ribbon drawn along the actual swing arc for the active phase (player and dummy white, perilous swings red), so the eye can track every blade.
+- Swing whoosh: attacker-side whoosh cue at active-phase entry, pitched and sized by weight (light, heavy, stab, perilous). Impact cues stay on the defender side.
+- Input buffer: attack and deflect presses landing inside the final 0.18 s of an action's recovery buffer into the next action (attack chains, guard raises, dash cancels). Feel forgiveness only, no new mechanics.
+- Posture bars tween: fill and drain animate over 0.12 s ease-out instead of snapping; a posture break flashes its bar.
+- Floor marks: a slash decal at each open-hit resolve point (cap 32, fades over 6 s), so consequence stays perceivable on the arena.
+- Deflect chain escalation: consecutive deflects within 1.2 s escalate the spark scale and cue pitch by +15% per chain step (cap 5), rewarding the Sekiro deflect rhythm.
+- Deathblow camera: zoom punch 1.5 to 1.62 across the deathblow beat, easing back after, on top of the existing 0.45 s freeze.
+
+## Deferred (unchanged proposals)
+
+- Resurrection, healing, enemy archetypes beyond the dummy, damage baseline tuning for grunts and the mini-boss. Perilous attacks and the Mikiri counter are no longer deferred: moveset v1 (2026-12-15) implements sweep and lunge for the dummy. Jump (the sweep counter in Sekiro proper) stays deferred; the prototype's sweep answer is the dash.
+
+## Pause and reset (D11, 2026-12-15)
+
+Pause toggles with Esc on keyboard or View (Select) on the controller; a dim overlay with "PAUSED" and the control hints covers the arena, the scene tree pauses, and gameplay input stops. Reset returns the whole demo to its start state (positions, HP, posture, bars, cooldowns) with R on keyboard or Menu (Start) on the controller, and also works while paused (it unpauses). Reset re-uses the scene reload path so nothing can drift from the initial state.
+
+## Rules kept open for later milestones
+
+3. Deathblow conditions beyond the prototype (posture break only, or HP execute threshold; the prototype uses both).
+4. Resurrection: charges per life, cost, enemy repositioning on revive.
+5. Enemy archetypes v1: sword grunt (deflect tutorial), spear user (anti block), shield brute (posture sponge), one named mini-boss duel.
 6. Damage baseline: 2 to 3 hits to kill a grunt; a mini-boss takes 2 to 3 deathblows.

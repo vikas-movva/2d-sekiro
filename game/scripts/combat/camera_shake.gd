@@ -1,0 +1,94 @@
+class_name CameraShake
+extends Node
+## Feel pass v2 (D12): per-event camera shake. Lives under the player's Camera2D
+## (its parent) and drives that camera's screen-space offset with per-frame
+## noise under an exponential decay, one tier per combat event with the
+## amplitudes and lives from Cfg (the doc table's mirror).
+##
+## The shake is FROZEN while Hitstop is active: nothing decays and the offset
+## holds, so the shake starts the moment the freeze releases and the two read
+## as one impact instead of the shake being eaten by the freeze.
+##
+## Call sites reach it through the "camera_shake" group with CameraShake.shake(),
+## the same lookup Sfx.play_from() uses, so a resolution anywhere in the tree
+## fires its tier exactly once (Combatant.take_strike branches, the posture
+## break, the player's deathblow entry).
+
+## Emitted on every trigger, before the stronger-shake rule below, so a spy
+## sees each event's tier whether or not it replaced the running shake.
+signal fired(amplitude_px: float, life_s: float)
+
+## tier -> [amplitude px, life s]; every value is a Cfg constant.
+const TIERS := {
+	"light": [Cfg.SHAKE_LIGHT_PX, Cfg.SHAKE_LIGHT_TIME],
+	"heavy": [Cfg.SHAKE_HEAVY_PX, Cfg.SHAKE_HEAVY_TIME],
+	"deflect": [Cfg.SHAKE_DEFLECT_PX, Cfg.SHAKE_DEFLECT_TIME],
+	"mikiri": [Cfg.SHAKE_MIKIRI_PX, Cfg.SHAKE_MIKIRI_TIME],
+	"break": [Cfg.SHAKE_BREAK_PX, Cfg.SHAKE_BREAK_TIME],
+	"deathblow": [Cfg.SHAKE_DEATHBLOW_PX, Cfg.SHAKE_DEATHBLOW_TIME],
+}
+## Exponential decay over the tier's life: amplitude * exp(-DECAY * progress).
+## 4.0 leaves ~2% of the amplitude at the end of the life, so the table's life
+## is the perceptible length of the shake.
+const DECAY := 4.0
+
+## The live shake: peak amplitude (px), its life and the time left (seconds).
+var amplitude := 0.0
+var duration := 0.0
+var time_left := 0.0
+## Last offset written to the camera (Vector2.ZERO once the shake is over).
+var offset := Vector2.ZERO
+
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	add_to_group("camera_shake")
+	_rng.seed = 0x5A4E  # deterministic noise; the amplitudes are the spec, not the sequence
+
+
+func _process(delta: float) -> void:
+	var cam := get_parent() as Camera2D
+	if cam == null:
+		return
+	if Hitstop.active():
+		return  # frozen: the shake lands as the freeze releases
+	if time_left <= 0.0:
+		if offset != Vector2.ZERO:
+			offset = Vector2.ZERO
+			cam.offset = offset
+		return
+	time_left = maxf(0.0, time_left - delta)
+	var progress := 1.0 - time_left / duration
+	var amp_now := amplitude * exp(-DECAY * progress)
+	if time_left <= 0.0:
+		offset = Vector2.ZERO
+	else:
+		offset = Vector2(_rng.randf_range(-amp_now, amp_now), _rng.randf_range(-amp_now, amp_now))
+	cam.offset = offset
+
+
+func is_shaking() -> bool:
+	return time_left > 0.0
+
+
+## A weaker shake never shortens or softens a stronger one already running: it
+## is absorbed into it. Equal or stronger replaces it (so a posture break on
+## top of a hit reads as the break's 8 px, not the hit's 3).
+func add_shake(amplitude_px: float, life_s: float) -> void:
+	fired.emit(amplitude_px, life_s)
+	if time_left > 0.0 and amplitude_px < amplitude:
+		return
+	amplitude = amplitude_px
+	duration = life_s
+	time_left = life_s
+
+
+## Entry point for combat code. Safe without a tree, an unknown tier or before
+## any player exists (no shake node yet).
+static func shake(tree: SceneTree, tier: String) -> void:
+	if tree == null or not TIERS.has(tier):
+		return
+	var node := tree.get_first_node_in_group("camera_shake") as CameraShake
+	if node != null:
+		node.add_shake(TIERS[tier][0], TIERS[tier][1])

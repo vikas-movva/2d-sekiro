@@ -1,26 +1,756 @@
-extends CharacterBody2D
-## Minimal player controller: run + jump. The combat layer (attack, deflect,
-## dash) hangs off these same input actions; see docs/combat-system.md.
+class_name Player
+extends Combatant
+## Player controller: plane-space movement, cursor / right-stick 360 facing
+## (D8, D3 gamepad), lock-on, 3-hit attack combo, one-button guard/deflect,
+## dash, stagger and deathblow execution. Input polling forwards to the public
+## press_*/release_*/toggle_* methods so tests can drive the exact same code path.
+## Feel pass v2 (D12): owns the camera shake node and the deathblow zoom punch
+## (both under its Camera2D), the swing ribbon + whoosh, the 0.18 s input
+## buffer and the deflect chain counter.
 
-const SPEED := 300.0
-const JUMP_VELOCITY := -420.0
+enum State { IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD }
+## D3 gamepad: which device last aimed. A deflected right stick owns the facing
+## (raw stick axes, read in _pad_aim); any mouse motion hands it back to the
+## cursor (_input). When both are idle the last device keeps it: a centred
+## stick holds its angle instead of snapping to wherever the cursor sits.
+enum AimDevice { CURSOR, PAD }
 
-var gravity: float = ProjectSettings.get_setting("physics/2d/default_gravity")
+## Length of the deathblow beat. The player's DEATHBLOW_EXEC state is the ONE
+## timer for it: the victim only dies and plays its flash, it must not also
+## trigger a global hitstop, because Combatants skip _physics_process while
+## Hitstop is active, which would stall this state and double the freeze.
+const DEATHBLOW_EXEC_TIME := Cfg.HITSTOP_DEATHBLOW
+const GUARD_MOVE_FRAC := 0.4
+## Feel pass v2: the deathblow zoom punch reaches its peak over this fraction of
+## the beat (fast in, then held to the beat's end) and eases back over roughly
+## ZOOM_EASE_BACK seconds once the beat is over.
+const ZOOM_PUNCH_FRAC := 0.35
+const ZOOM_EASE_BACK := 0.3
+# Top-down presentation (D9): the body sits centered on the plane point and
+# the sword is a ray from that point along facing_angle. Radii are screen px
+# (one tile = Cfg.TILE_PX).
+const SWORD_PIVOT := Vector2.ZERO
+# Feel pass v1: a 60 px blade plus the ~18 px body reaches the 1.6-tile attack
+# range, so a landed hit always looks like the blades touched.
+const SWORD_LENGTH := 60.0
+const GUARD_ARC_RADIUS := 30.0
+# Honest guard cone: derived from the logic constant, never a second number.
+const GUARD_ARC_HALF_SPAN_DEG := rad_to_deg(Cfg.GUARD_ARC_RAD)
+const GUARD_DIM_COLOR := Color(1.0, 0.85, 0.2, 0.55)
+const DEATHBLOW_ARC_OUTER := 70.0
+const DEATHBLOW_ARC_INNER := 40.0
+const DEATHBLOW_ARC_HALF_SPAN_DEG := 70.0
+const ARC_STEPS := 16
+# Feel pass v1: body flash on a DEFLECT / MIKIRI (0.1 s, the contact flash);
+# feel pass v2 keeps it distinct from the HP-damage hit flash (Cfg.HIT_FLASH_TIME).
+const BODY_FLASH_TIME := 0.1
+## Over-bright body modulate during the flash: body (0.18, 0.22, 0.42) * this clamps to white.
+const BODY_FLASH_MODULATE := Color(5.5, 4.6, 2.4)
+const DEAD_BODY_MODULATE := Color(0.45, 0.45, 0.5)
+## While guarding without lock-on, facing eases toward the nearest living enemy
+## within this range (tiles) and bearing cone, so mouse jitter cannot spin the
+## deflect cone. The cursor rules everywhere else; Q lock-on covers the locked case.
+const GUARD_THREAT_RANGE := 4.0
+const GUARD_THREAT_ARC_RAD := deg_to_rad(100.0)
+const GUARD_TRACK_RATE := 6.0
+## Godot's JOYPADS_MAX (joypad device slots); the engine exposes no constant.
+const PAD_SLOTS := 16
+
+@export var spawn_plane := Vector2(8, 8)
+
+var state: State = State.IDLE
+var state_time := 0.0
+var swing := 0
+var swing_time := 0.0
+var swing_resolved := false
+var combo_buffer := 0.0
+var guard_age := 0.0
+var dash_cooldown := 0.0
+var dash_dir := Vector2.ZERO
+var lock_on_target: Combatant = null
+# D3 gamepad: last device that aimed (see AimDevice).
+var aim_device: AimDevice = AimDevice.CURSOR
+## Feel pass v1: normalized active-window progress at the previous lunge step,
+## body flash countdown (seconds).
+var lunge_t := 0.0
+var body_flash_time := 0.0
+## Feel pass v2: one whoosh per swing, at active-phase entry; the ribbon is
+## completed once on the first recover frame (see _tick_attack).
+var swing_whooshed := false
+var trail_capped := false
+## Feel pass v2: the input buffer. A press landing inside the final
+## Cfg.INPUT_BUFFER of an attack / guard / dash sets its timer; the timer is
+## consumed the tick that state ends (see _consume_input_buffers) and decays
+## every other tick, so a press is forgiven exactly that far ahead and never
+## lengthens a committed state.
+var attack_buffer := 0.0
+var guard_buffer := 0.0
+## Feel pass v2: deathblow zoom punch, 0 (resting zoom) .. 1 (peak).
+var zoom_t := 0.0
+## Feel pass v2: the deflect chain. deflect_chain counts consecutive deflects
+## (Mikiri counts) within Cfg.DEFLECT_CHAIN_WINDOW of each other, capped at
+## Cfg.DEFLECT_CHAIN_CAP; deflect_chain_time is the gap since the last one.
+var deflect_chain := 0
+var deflect_chain_time := 0.0
+## Reused every swing: the v2 ribbon along the swing arc, drawn from the real
+## hitbox's range x arc (Cfg) over the active phase.
+var swing_trail: SwingTrail
+
+@onready var body: Polygon2D = $Body
+@onready var sword: Line2D = $Sword
+@onready var guard_arc: Line2D = $GuardArc
+@onready var deathblow_arc: Polygon2D = $DeathblowArc
+@onready var cam: Camera2D = $Camera2D
+
 
 func _ready() -> void:
-	print("2D Sekiro player ready (speed=%d, jump=%d)" % [SPEED, JUMP_VELOCITY])
+	add_to_group("player")
+	body_radius = Cfg.PLAYER_BODY_RADIUS  # D10 solid body
+	body_share = Cfg.BODY_SPLIT_PLAYER
+	strike_resolved.connect(_on_strike_resolved)
+	plane = spawn_plane
+	max_hp = Cfg.PLAYER_MAX_HP
+	hp = max_hp
+	max_posture = Cfg.PLAYER_MAX_POSTURE
+	posture = 0.0
+	print("2D Sekiro player ready (top-down combat)")
+	# D3 gamepad: visible confirmation in the log when a pad pairs (or drops).
+	var pads := Input.get_connected_joypads()
+	print("2D Sekiro gamepads connected: ", pads.size())
+	for device in pads:
+		print("  gamepad ", device, ": ", Input.get_joy_name(device))
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	# Feel pass v2: the swing trail is a ribbon revealed along the arc over the
+	# active phase (was the v1 hitbox wedge at the resolve moment).
+	swing_trail = SwingTrail.new()
+	swing_trail.name = "SwingTrail"
+	swing_trail.visible = false
+	add_child(swing_trail)
+	move_child(swing_trail, 0)  # beneath Body and Sword
+	# Feel pass v2: the camera shake lives under the camera it drives, and the
+	# resting zoom comes from Cfg (the scene file carries the same preview value).
+	var shake := CameraShake.new()
+	shake.name = "CameraShake"
+	cam.add_child(shake)
+	cam.zoom = Vector2.ONE * Cfg.CAMERA_ZOOM
+	super._ready()
+	cam.reset_smoothing()  # feel pass v1: no glide-in from the origin on spawn
+
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y += gravity * delta
+	if Hitstop.active():
+		return
+	_poll_input()
+	_tick_state(delta)
+	super._physics_process(delta)
+	_update_visuals(delta)
 
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = JUMP_VELOCITY
 
-	var direction := Input.get_axis("move_left", "move_right")
-	if direction:
-		velocity.x = direction * SPEED
+# -- input: polling only, every decision lives in a public method -----------
+
+func _poll_input() -> void:
+	if Input.is_action_just_pressed("attack"):
+		press_attack()
+	if Input.is_action_just_pressed("deflect"):
+		press_guard()  # D10: a fixed-duration press; there is no release edge to poll
+	if Input.is_action_just_pressed("dash"):
+		press_dash()
+	if Input.is_action_just_pressed("lock_on"):
+		toggle_lock_on()
+
+
+## D3 gamepad: mouse motion makes the cursor the active aim device again. The
+## deflected right stick re-claims it in _update_facing, so last device wins.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		aim_device = AimDevice.CURSOR
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if connected:
+		print("2D Sekiro gamepad %d connected: %s" % [device, Input.get_joy_name(device)])
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, SPEED)
+		print("2D Sekiro gamepad %d disconnected" % device)
 
-	move_and_slide()
+
+## Keyboard keys give 0/1 strengths; the left stick (0.2 action deadzone, D3)
+## gives its analog tilt. So the length is only ever above 1 for a keyboard
+## diagonal, and a half tilt walks at roughly half speed untouched.
+func _move_input() -> Vector2:
+	var dir := Vector2(
+		Input.get_action_strength("move_right") - Input.get_action_strength("move_left"),
+		Input.get_action_strength("move_down") - Input.get_action_strength("move_up"),
+	)
+	if dir.length() > 1.0:
+		dir = dir.normalized()
+	return dir
+
+
+## D3 gamepad: the right stick as an aim vector, from the RAW joypad axes
+## (JOY_AXIS_RIGHT_X / RIGHT_Y), never the aim_* action strengths: the
+## per-axis action deadzone remap bends the aim angle by up to ~15 degrees,
+## and the exact stick angle is the whole point. Zero below the 0.25
+## deflection threshold (D3), so a resting stick never claims the facing.
+## The deflected stick is its own device list: an empty or idle slot reads
+## as zero, so the first deflected right stick wins. (Input offers no way to
+## register a pad from script, so gating on get_connected_joypads() would
+## tie the headless suite to a real controller.)
+func _pad_aim() -> Vector2:
+	for device in PAD_SLOTS:
+		var v := Vector2(
+			Input.get_joy_axis(device, JOY_AXIS_RIGHT_X),
+			Input.get_joy_axis(device, JOY_AXIS_RIGHT_Y)
+		)
+		if v.length() > 0.25:
+			return v
+	return Vector2.ZERO
+
+
+# -- public actions (also the test API) ---------------------------------------
+
+func press_attack() -> void:
+	match state:
+		State.IDLE:
+			_start_swing(0)
+		State.ATTACK:
+			combo_buffer = Cfg.COMBO_BUFFER
+			# Feel pass v2: a press in the recovery tail also buffers a fresh
+			# combo for when this swing ends, so the heavy (no chain partner)
+			# forgives an early next-attack press too. For swings 0 / 1 the chain
+			# below consumes the combo buffer first and this one decays.
+			if _attack_time_left() <= Cfg.INPUT_BUFFER:
+				attack_buffer = Cfg.INPUT_BUFFER
+		State.GUARD, State.DASH:
+			# Feel pass v2: only presses inside the state's recovery tail count
+			# (the whole 0.18 s dash is tail); the attack starts when it ends.
+			if _state_time_left() <= Cfg.INPUT_BUFFER:
+				attack_buffer = Cfg.INPUT_BUFFER
+
+
+func press_guard() -> void:
+	# D10: a fixed-duration press. From IDLE it starts one; from GUARD it is
+	# accepted only once the current press's deflect window has expired, and
+	# then restarts window and timer (spam-deflecting restarts at up to ~3 Hz).
+	if state == State.IDLE or (state == State.GUARD and guard_age > Cfg.DEFLECT_WINDOW):
+		guard_age = 0.0
+		_enter(State.GUARD)
+		return
+	# Feel pass v2: a press inside an attack's recovery tail, or during the
+	# dash, buffers into a guard raised the moment that state ends.
+	if state == State.DASH or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
+		guard_buffer = Cfg.INPUT_BUFFER
+
+
+## Seconds until the current swing ends (windup + active + recover), read
+## before this frame's tick like every poll.
+func _attack_time_left() -> float:
+	var times := _swing_phase_times()
+	return times.x + times.y + times.z - swing_time
+
+
+## Seconds until the committed guard / dash ends (the input buffer's tail).
+func _state_time_left() -> float:
+	match state:
+		State.GUARD:
+			return Cfg.GUARD_TOTAL - guard_age
+		State.DASH:
+			return Cfg.DASH_TIME - state_time
+	return INF
+
+
+## Feel pass v2: swing 0 from IDLE or from a buffered press.
+func _start_swing(index: int) -> void:
+	swing = index
+	swing_time = 0.0
+	swing_resolved = false
+	swing_whooshed = false
+	trail_capped = false
+	lunge_t = 0.0
+	combo_buffer = 0.0
+	_enter(State.ATTACK)
+
+
+## Feel pass v2: called the tick a committed state ends. A live attack buffer
+## starts the next attack (it wins a tie with a guard buffer); a live guard
+## buffer raises the guard. Nothing else changes: no state ran longer.
+func _consume_input_buffers() -> void:
+	if attack_buffer > 0.0:
+		attack_buffer = 0.0
+		guard_buffer = 0.0
+		_start_swing(0)
+	elif guard_buffer > 0.0:
+		guard_buffer = 0.0
+		guard_age = 0.0
+		_enter(State.GUARD)
+
+
+## The timer exit of a committed state (guard, dash, attack): back to IDLE,
+## then a buffered press takes over at once.
+func _end_action() -> void:
+	_enter(State.IDLE)
+	_consume_input_buffers()
+
+
+## D10: the guard ends on its own timer (see _tick_state), so the release edge
+## is deliberately ignored. A release swallowed by a deflect's hitstop used to
+## leave the player stuck in GUARD forever. Kept as the API twin of press_guard;
+## it does nothing.
+func release_guard() -> void:
+	pass
+
+
+func press_dash() -> void:
+	if state != State.IDLE or dash_cooldown > 0.0:
+		return
+	var dir := _move_input()
+	if dir == Vector2.ZERO:
+		dir = _facing_dir()
+	dash_dir = dir
+	dash_cooldown = Cfg.DASH_COOLDOWN
+	invulnerable = true
+	_enter(State.DASH)
+
+
+func toggle_lock_on() -> void:
+	if lock_on_target != null and is_instance_valid(lock_on_target) and not lock_on_target.dead:
+		lock_on_target = null
+		return
+	lock_on_target = _nearest_enemy(Cfg.LOCKON_RANGE)
+
+
+# -- state machine ------------------------------------------------------------
+
+func _enter(next: State) -> void:
+	state = next
+	state_time = 0.0
+	if next != State.DASH:
+		invulnerable = false  # i-frames belong to DASH alone; never leak into another state
+	if next == State.DEAD:
+		body.modulate = DEAD_BODY_MODULATE
+
+
+func _tick_state(delta: float) -> void:
+	state_time += delta
+	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if combo_buffer > 0.0:
+		combo_buffer = maxf(0.0, combo_buffer - delta)
+	if lock_on_target != null and (not is_instance_valid(lock_on_target) or lock_on_target.dead):
+		lock_on_target = null
+	_tick_deflect_chain(delta)
+	match state:
+		State.IDLE:
+			_update_facing(delta)
+			plane += _move_input() * Cfg.PLAYER_MOVE_SPEED * delta
+			_clamp_to_arena()
+		State.GUARD:
+			guard_age += delta
+			_update_facing(delta)
+			plane += _move_input() * Cfg.PLAYER_MOVE_SPEED * GUARD_MOVE_FRAC * delta
+			_clamp_to_arena()
+			if guard_age >= Cfg.GUARD_TOTAL:
+				_end_action()  # D10: the one exit of the fixed-duration guard
+		State.ATTACK:
+			_tick_attack(delta)
+		State.DASH:
+			invulnerable = state_time < Cfg.DASH_IFRAME
+			plane += dash_dir * Cfg.DASH_SPEED * delta
+			_clamp_to_arena()
+			if state_time >= Cfg.DASH_TIME:
+				invulnerable = false
+				_end_action()
+		State.HITSTUN:
+			if state_time >= Cfg.HITSTUN:
+				_enter(State.IDLE)
+		State.STAGGERED:
+			if state_time >= Cfg.PLAYER_BREAK_STAGGER:
+				posture = Cfg.POSTURE_BREAK_RESET_FRAC * max_posture
+				broken = false
+				posture_changed.emit(posture, max_posture, broken)
+				unbroken.emit()
+				_enter(State.IDLE)
+		State.DEATHBLOW_EXEC:
+			if state_time >= DEATHBLOW_EXEC_TIME:
+				_enter(State.IDLE)
+		State.DEAD:
+			pass
+	# Feel pass v2: the input buffers decay AFTER the state logic, so a press
+	# that landed in a recovery tail is still live on the very tick its state
+	# ends (the dash is exactly INPUT_BUFFER long; decaying first would drop a
+	# press made on its first frame by one tick).
+	attack_buffer = maxf(0.0, attack_buffer - delta)
+	guard_buffer = maxf(0.0, guard_buffer - delta)
+
+
+## Feel pass v2: the deflect chain window. The counter survives a gap of up to
+## Cfg.DEFLECT_CHAIN_WINDOW since the last deflect, then resets.
+func _tick_deflect_chain(delta: float) -> void:
+	if deflect_chain <= 0:
+		return
+	deflect_chain_time += delta
+	if deflect_chain_time > Cfg.DEFLECT_CHAIN_WINDOW:
+		deflect_chain = 0
+		deflect_chain_time = 0.0
+
+
+## Spark scale and cue pitch of the current deflect chain step: 1.0 on the
+## first deflect, +Cfg.DEFLECT_CHAIN_STEP per further step, capped at
+## Cfg.DEFLECT_CHAIN_CAP steps.
+func deflect_chain_scale() -> float:
+	if deflect_chain <= 0:
+		return 1.0
+	return 1.0 + Cfg.DEFLECT_CHAIN_STEP * float(deflect_chain - 1)
+
+
+func _update_facing(delta: float) -> void:
+	if lock_on_target != null and is_instance_valid(lock_on_target) and not lock_on_target.dead:
+		facing_angle = lerp_angle(facing_angle, angle_to(lock_on_target), clampf(Cfg.LOCKON_TURN_RATE * delta, 0.0, 1.0))
+		return
+	if state == State.GUARD:
+		# Feel pass v1: soft threat tracking while guarding (see GUARD_THREAT_*).
+		var threat := _guard_threat()
+		if threat != null:
+			facing_angle = lerp_angle(facing_angle, angle_to(threat), clampf(GUARD_TRACK_RATE * delta, 0.0, 1.0))
+			return
+	# D3 gamepad: a deflected right stick owns the facing, snapped to the stick
+	# angle (atan2) the way the cursor aims instantly. Mouse motion flips
+	# aim_device back to CURSOR in _input; a centred stick then keeps its last
+	# angle until the cursor moves again.
+	var aim := _pad_aim()
+	if aim != Vector2.ZERO:
+		aim_device = AimDevice.PAD
+		facing_angle = aim.angle()
+		return
+	if aim_device == AimDevice.PAD:
+		return
+	facing_angle = (Iso.to_plane(get_global_mouse_position()) - plane).angle()
+
+
+func _tick_attack(delta: float) -> void:
+	_update_facing(delta)
+	swing_time += delta
+	var times := _swing_phase_times()
+	if swing_time < times.x:
+		return  # windup
+	if swing_time < times.x + times.y:
+		if not swing_whooshed:
+			swing_whooshed = true
+			# Feel pass v2: the attacker-side whoosh lands at active-phase entry
+			# (was at windup entry), pitched and sized by the swing's weight.
+			Sfx.play_from(get_tree(), "whoosh_heavy" if swing == 2 else "whoosh_light")
+		var t := clampf((swing_time - times.x) / times.y, 0.0, 1.0)
+		if not swing_resolved and t >= Cfg.STRIKE_RESOLVE_FRAC:
+			# D10: the hit lands mid-swing, 45% into the active phase (never at
+			# animation start).
+			swing_resolved = true
+			_resolve_swing()
+		if state == State.ATTACK:
+			_show_swing_trail(t)  # the deathblow path draws its own arc instead
+			# Feel pass v1: eased lunge. d(t) = total * (1 - (1 - t)^2), i.e. the
+			# speed 2 * total * (1 - t) / active starts high and is exactly 0 at
+			# the end of the window. Stepped as the exact integral over this
+			# frame so the total lands on PLAYER_ATTACK_LUNGE_DIST[swing] at any
+			# frame rate (the raw per-frame velocity undershoots by up to 10%).
+			var speed := float(Cfg.PLAYER_ATTACK_LUNGE_DIST[swing]) * (_lunge_ease_out(t) - _lunge_ease_out(lunge_t)) / delta
+			plane += _facing_dir() * speed * delta
+			lunge_t = t
+			_clamp_to_arena()
+		return
+	# Recover: committed until the swing's full length (spec recover time). A
+	# buffered press chains the next swing (cancels the recovery); otherwise
+	# the attack ends once the recover time has elapsed.
+	if not trail_capped:
+		# Feel pass v2: the active phase ends between ticks (its last frame lands
+		# at t < 1), so finish the sweep here: the ribbon's final shape is the
+		# whole real hitbox arc, and its fade starts from full on the next tick.
+		trail_capped = true
+		_show_swing_trail(1.0)
+	if combo_buffer > 0.0 and swing < 2:
+		swing += 1
+		swing_time = 0.0
+		swing_resolved = false
+		swing_whooshed = false
+		trail_capped = false
+		lunge_t = 0.0
+		combo_buffer = 0.0
+	elif swing_time >= times.x + times.y + times.z:
+		_end_action()
+
+
+func _resolve_swing() -> void:
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Combatant
+		if enemy == null or enemy.dead:
+			continue
+		var dist := distance_to(enemy)
+		if dist > Cfg.PLAYER_ATTACK_RANGE:
+			continue
+		if absf(angle_difference(facing_angle, angle_to(enemy))) > Cfg.PLAYER_ATTACK_ARC_RAD:
+			continue
+		if enemy.is_deathblow_ready() and dist <= Cfg.DEATHBLOW_RANGE:
+			# Feel pass v2: the deathblow shake tier fires once, here, at the
+			# beat's owner (the DEATHBLOW_EXEC timer below); the zoom punch
+			# rides the same state in _update_camera_zoom.
+			CameraShake.shake(get_tree(), "deathblow")
+			_build_deathblow_arc()
+			_enter(State.DEATHBLOW_EXEC)
+			enemy.execute_deathblow()
+			return
+		enemy.take_strike(Cfg.PLAYER_ATTACK_DAMAGE[swing], Cfg.PLAYER_ATTACK_GUARD_POSTURE[swing], self, swing == 2)
+		return
+
+
+# -- Combatant overrides ------------------------------------------------------
+
+func _resolve_guard(attacker_bearing: float, attacker: Combatant, kind: String) -> String:
+	if state != State.GUARD:
+		return "none"
+	if kind == "thrust":
+		# Moveset v1: a lunge thrust is Mikiri-countered by a deflect-timed guard;
+		# a late guard does nothing at all (no block, the thrust goes through).
+		return "mikiri" if guard_age <= Cfg.DEFLECT_WINDOW else "none"
+	if kind == "sweep":
+		return "none"  # unblockable and undeflectable (Combatant.take_strike forces this too)
+	var frontal := absf(angle_difference(facing_angle, attacker_bearing)) <= Cfg.GUARD_ARC_RAD
+	if not frontal and attacker != null:
+		frontal = attacker == lock_on_target
+	if not frontal:
+		return "none"
+	if guard_age <= Cfg.DEFLECT_WINDOW:
+		return "deflect"
+	return "block"
+
+
+func is_guarding() -> bool:
+	return state == State.GUARD
+
+
+func _on_posture_break() -> void:
+	_enter(State.STAGGERED)
+
+
+func _on_hit(_damage: float) -> void:
+	# Feel pass v2: the HP-damage hit flash is Cfg.HIT_FLASH_TIME (0.08 s, was
+	# the 0.1 s contact flash of deflects); applied at once because hitstop
+	# skips _physics_process, so the white body shows through the freeze.
+	body_flash_time = Cfg.HIT_FLASH_TIME
+	_apply_body_flash()
+	if dead:
+		_enter(State.DEAD)
+	elif state == State.STAGGERED:
+		pass  # a staggered guard stays broken until the stagger runs out
+	else:
+		_enter(State.HITSTUN)
+
+
+func _posture_decay_rate() -> float:
+	return Cfg.PLAYER_POSTURE_DECAY
+
+
+func _posture_pause_time() -> float:
+	return Cfg.PLAYER_POSTURE_PAUSE
+
+
+## Feel pass v2: the deflect and mikiri cues step up along the deflect chain.
+func _cue_pitch(kind: String) -> float:
+	if kind == "deflect" or kind == "mikiri":
+		return deflect_chain_scale()
+	return 1.0
+
+
+# -- helpers ------------------------------------------------------------------
+
+func _swing_phase_times() -> Vector3:
+	return Vector3(Cfg.PLAYER_ATTACK_WINDUP[swing], Cfg.PLAYER_ATTACK_ACTIVE[swing], Cfg.PLAYER_ATTACK_RECOVER[swing])
+
+
+func _facing_dir() -> Vector2:
+	return Vector2(cos(facing_angle), sin(facing_angle))
+
+
+func _clamp_to_arena() -> void:
+	plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+
+## Ease-out lunge displacement curve, normalized to 1 at t = 1.
+static func _lunge_ease_out(t: float) -> float:
+	return 1.0 - (1.0 - t) * (1.0 - t)
+
+
+## Nearest living enemy inside GUARD_THREAT_RANGE whose bearing lies within
+## GUARD_THREAT_ARC_RAD of the current facing, or null (cursor keeps control).
+func _guard_threat() -> Combatant:
+	var best: Combatant = null
+	var best_dist := GUARD_THREAT_RANGE
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Combatant
+		if enemy == null or enemy.dead:
+			continue
+		var dist := distance_to(enemy)
+		if dist > best_dist:
+			continue
+		if absf(angle_difference(facing_angle, angle_to(enemy))) > GUARD_THREAT_ARC_RAD:
+			continue
+		best_dist = dist
+		best = enemy
+	return best
+
+
+func _nearest_enemy(max_range: float) -> Combatant:
+	var best: Combatant = null
+	var best_dist := max_range
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Combatant
+		if enemy == null or enemy.dead:
+			continue
+		var dist := distance_to(enemy)
+		if dist <= best_dist:
+			best_dist = dist
+			best = enemy
+	return best
+
+
+func _arc_points(center_angle: float, half_span_deg: float, radius: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for k in ARC_STEPS + 1:
+		var a := center_angle + deg_to_rad(lerpf(-half_span_deg, half_span_deg, float(k) / float(ARC_STEPS)))
+		pts.append(Iso.project_dir(a) * radius)
+	return pts
+
+
+# -- presentation -------------------------------------------------------------
+
+func _update_visuals(delta: float) -> void:
+	sword.points = PackedVector2Array([SWORD_PIVOT, SWORD_PIVOT + Iso.project_dir(_sword_angle()) * SWORD_LENGTH])
+	_update_body_flash(delta)
+	_update_swing_trail(delta)
+	_update_guard_arc()
+	_update_deathblow_arc()
+	_update_camera_zoom(delta)
+
+
+## Feel pass v2: the deathblow zoom punch. The DEATHBLOW_EXEC state timer owns
+## the beat (no global hitstop): the zoom eases from Cfg.CAMERA_ZOOM up to
+## Cfg.CAMERA_ZOOM_DEATHBLOW over the first ZOOM_PUNCH_FRAC of the beat and
+## holds there until the beat ends, then eases back (a rate that shrinks with
+## the remaining punch, so it leaves fast and settles) and lands exactly on
+## the resting zoom.
+func _update_camera_zoom(delta: float) -> void:
+	if state == State.DEATHBLOW_EXEC:
+		var t := clampf(state_time / (DEATHBLOW_EXEC_TIME * ZOOM_PUNCH_FRAC), 0.0, 1.0)
+		zoom_t = _lunge_ease_out(t)
+	elif zoom_t > 0.0:
+		zoom_t = maxf(0.0, zoom_t - delta * (0.5 + zoom_t) / ZOOM_EASE_BACK)
+	cam.zoom = Vector2.ONE * lerpf(Cfg.CAMERA_ZOOM, Cfg.CAMERA_ZOOM_DEATHBLOW, zoom_t)
+
+
+func _sword_angle() -> float:
+	if state != State.ATTACK:
+		return facing_angle
+	var times := _swing_phase_times()
+	var offset_deg := 0.0
+	if swing_time < times.x:
+		offset_deg = lerpf(0.0, -40.0, swing_time / times.x)
+	elif swing_time < times.x + times.y:
+		offset_deg = lerpf(-40.0, 50.0, (swing_time - times.x) / times.y)
+	else:
+		offset_deg = lerpf(50.0, 0.0, clampf((swing_time - times.x - times.y) / times.z, 0.0, 1.0))
+	return facing_angle + deg_to_rad(offset_deg)
+
+
+func _update_body_flash(delta: float) -> void:
+	body_flash_time = maxf(0.0, body_flash_time - delta)
+	_apply_body_flash()
+
+## Pushes the flash state onto the body immediately. The hit handlers call this
+## too: hitstop skips _physics_process and the player ticks before the dummy,
+## so a strike landing on the player would otherwise not show its flash until
+## the freeze ends.
+func _apply_body_flash() -> void:
+	if dead:
+		body.modulate = DEAD_BODY_MODULATE
+	elif body_flash_time > 0.0:
+		body.modulate = BODY_FLASH_MODULATE
+	else:
+		body.modulate = Color.WHITE
+
+## Visual truth (feel pass v2): the ribbon along the swing arc, revealed from
+## the swing's start edge toward its end edge as the active phase progresses
+## (t = 0..1). A full t is exactly the real hitbox: PLAYER_ATTACK_RANGE x
+## PLAYER_ATTACK_ARC_RAD around the facing, as a band along the blade tip.
+func _show_swing_trail(t: float) -> void:
+	var outer := Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX
+	swing_trail.reveal_arc(facing_angle, Cfg.PLAYER_ATTACK_ARC_RAD, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, SwingTrail.NORMAL_COLOR)
+
+
+func _update_swing_trail(delta: float) -> void:
+	swing_trail.tick(delta)  # holds while revealed this frame, then fades over Cfg.SWING_TRAIL_FADE
+
+## Contact spark at the screen-space midpoint between the deflecting player
+## and the shoved attacker. One short-lived node per deflect, scaled by the
+## deflect chain step (feel pass v2).
+func _spawn_deflect_spark(attacker: Combatant) -> void:
+	var host := get_parent()
+	if host == null or attacker == null or not is_instance_valid(attacker):
+		return
+	var spark := DeflectSpark.new()
+	spark.name = "DeflectSpark"
+	spark.scale = Vector2.ONE * deflect_chain_scale()
+	host.add_child(spark)
+	spark.global_position = (global_position + attacker.global_position) * 0.5
+
+
+func _update_guard_arc() -> void:
+	guard_arc.visible = state == State.GUARD
+	if not guard_arc.visible:
+		return
+	guard_arc.points = _arc_points(facing_angle, GUARD_ARC_HALF_SPAN_DEG, GUARD_ARC_RADIUS)
+	# Bright white while inside the deflect window, dim yellow once the press has aged into a block.
+	guard_arc.modulate = Color.WHITE if guard_age <= Cfg.DEFLECT_WINDOW else GUARD_DIM_COLOR
+
+
+func _build_deathblow_arc() -> void:
+	var pts := _arc_points(facing_angle, DEATHBLOW_ARC_HALF_SPAN_DEG, DEATHBLOW_ARC_OUTER)
+	pts.append_array(_arc_points(facing_angle, -DEATHBLOW_ARC_HALF_SPAN_DEG, DEATHBLOW_ARC_INNER))
+	deathblow_arc.polygon = pts
+
+
+func _update_deathblow_arc() -> void:
+	deathblow_arc.visible = state == State.DEATHBLOW_EXEC
+	if deathblow_arc.visible:
+		deathblow_arc.modulate = Color(1.0, 1.0, 1.0, clampf(1.0 - state_time / DEATHBLOW_EXEC_TIME, 0.0, 1.0))
+
+
+func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant) -> void:
+	# Feel pass v2: the camera shake is fired per tier from Combatant.take_strike
+	# (every resolution, whoever the defender), not from here.
+	if kind == "deflect" or kind == "mikiri":
+		# Feel pass v2: the deflect chain. This handler runs before the base
+		# class's cue (connected first in _ready), so the pitch below already
+		# reads the stepped-up chain. Mikiri counts as a deflect for the chain.
+		if deflect_chain > 0 and deflect_chain_time <= Cfg.DEFLECT_CHAIN_WINDOW:
+			deflect_chain = mini(deflect_chain + 1, Cfg.DEFLECT_CHAIN_CAP)
+		else:
+			deflect_chain = 1
+		deflect_chain_time = 0.0
+	if kind == "deflect":
+		body_flash_time = BODY_FLASH_TIME  # feel pass v1: the deflect flashes and sparks at the contact point
+		_apply_body_flash()
+		_spawn_deflect_spark(attacker)
+	if kind == "mikiri":
+		# Moveset v1: the stomp flashes the player white and bursts a ring at their feet.
+		body_flash_time = BODY_FLASH_TIME
+		_apply_body_flash()
+		_spawn_stomp_flash()
+
+
+## Mikiri stomp flash (moveset v1): the same short-lived white ring as the
+## deflect spark, at the player's own feet, scaled by the deflect chain.
+func _spawn_stomp_flash() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var spark := DeflectSpark.new()
+	spark.name = "MikiriStomp"
+	spark.scale = Vector2.ONE * deflect_chain_scale()
+	host.add_child(spark)
+	spark.global_position = global_position
