@@ -21,6 +21,13 @@
 - Do not put design docs or notes inside game/ (they are not res:// resources).
 - Do not hand-edit game/project.godot for input actions; edit game/tools/setup_input.gd and re-run it so Godot re-serializes the map itself.
 
+## Combat-feel loop
+
+- Standing task: iterate combat feel through passes until a fresh critic rates it >= 9.5/10. The session running the loop is the ORCHESTRATOR only; it does not code the passes itself.
+- Each pass: the orchestrator dispatches a CODER subagent (GLM 5.4) to implement, and afterwards a FRESH CRITIC subagent (GLM 5.4) that has seen no design discussion and judges the repo only, scoring /10. Loop until the critic score is >= 9.5.
+- The orchestrator independently verifies every pass before dispatching the critic: full test suite green (run it several times - presentation must be deterministic) and a clean headless gate.
+- Every pass is docs-first: new decisions land in docs/decisions.md as SETTLED with a date, the numbers table in docs/combat-system.md and combat_config.gd are updated together (D4), then code, then tests, then one commit per pass.
+
 ## Downlinks
 
 - game/AGENTS.md for engine conventions and the folder map.
