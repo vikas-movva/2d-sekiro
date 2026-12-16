@@ -13,7 +13,7 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
-const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous"]
+const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
 ## light = short and high (cutoff sweeps up), heavy = longer and lower (sweeps
@@ -25,6 +25,9 @@ const WHOOSHES := {
 	"whoosh_heavy": {"duration": 0.18, "volume": 0.32, "lo": 2200.0, "hi": 500.0, "hp": 250.0, "pow": 1.0, "seed": 0x5E1C6},
 	"whoosh_stab": {"duration": 0.08, "volume": 0.26, "lo": 1800.0, "hi": 5200.0, "hp": 900.0, "pow": 0.5, "seed": 0x5E1C7},
 	"whoosh_perilous": {"duration": 0.26, "volume": 0.38, "lo": 1600.0, "hi": 350.0, "hp": 180.0, "pow": 1.3, "seed": 0x5E1C8},
+	# Feel pass v3 (D13): the dash, the answer to the sweep, sounds like motion
+	# now instead of a teleport.
+	"whoosh_dash": {"duration": 0.12, "volume": 0.2, "lo": 900.0, "hi": 300.0, "hp": 150.0, "pow": 1.0, "seed": 0x5E1C9},
 }
 
 ## cue name -> Array[AudioStreamPlayer]; voices are stolen oldest-first.
@@ -41,6 +44,7 @@ func _ready() -> void:
 	_voices["mikiri"] = _make_voices("Mikiri", _build_mikiri())
 	for cue: String in WHOOSHES:
 		_voices[cue] = _make_voices(cue.capitalize(), _build_whoosh(WHOOSHES[cue]))
+	_voices["perilous_warn"] = _make_voices("PerilousWarn", _build_perilous_warn())
 
 
 ## Plays a cue at `pitch` (1.0 = as synthesized); a no-op for an unknown cue
@@ -275,4 +279,26 @@ func _build_mikiri() -> AudioStreamWAV:
 		var ping := (sin(TAU * 1480.0 * t) * 0.5 + sin(TAU * 2220.0 * t) * 0.25) * exp(-t / 0.05)
 		var click := rng.randf_range(-1.0, 1.0) * 0.3 * exp(-t / 0.003)
 		bytes.encode_s16(i * 2, _pcm16((thump + ping * 0.6 + click) * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Perilous warn (feel pass v3, D13): a short metallic tick sweeping 600 -> 900
+## Hz, played at the windup entry of a sweep / lunge so the danger mark and the
+## telegraph get a sound the instant the attack commits.
+func _build_perilous_warn() -> AudioStreamWAV:
+	const DURATION := 0.12
+	const VOLUME := 0.3
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5E1CA
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(600.0, 900.0, u) / RATE
+		var tick := sin(phase) + sin(2.0 * phase) * 0.3
+		var click := rng.randf_range(-1.0, 1.0) * 0.2 * exp(-t / 0.004)
+		bytes.encode_s16(i * 2, _pcm16((tick * exp(-t / 0.05) + click) * VOLUME * _tail(t, DURATION)))
 	return _wav(bytes)

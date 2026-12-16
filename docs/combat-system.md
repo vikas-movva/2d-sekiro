@@ -45,7 +45,7 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Block: self posture | 14 light, 20 heavy |
 | Enemy strike damage | 18 light, 28 heavy |
 | Enemy strike range / arc | 1.7 tiles / 60 degrees |
-| Dash | 0.18 s, 0.15 s i-frames, speed 16 tiles per s, cooldown 0.8 |
+| Dash | 0.18 s, 0.15 s i-frames, speed 16 tiles per s, cooldown 0.8; ease-out over the final 0.06 s (total 2.88 tiles preserved); buffered 0.18 s from guard, an attack's recovery tail or hitstun; 3 body afterimages at 0.03 s intervals fading over 0.15 s; whoosh_dash cue |
 | Hitstun on unblocked hit | 0.25 s |
 | Strike resolve point | 45% into the active phase, both player and dummy (damage lands mid-swing, never at animation start) |
 | Body collision | solid circles, radii player 0.30 / dummy 0.38 tiles; overlap split 75% player / 25% dummy; skipped for dead bodies; applies during dash and lunges (bodies never overlap) |
@@ -56,25 +56,31 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Posture break stagger | player 1.0 s (posture resets to 40%), dummy 2.5 s |
 | Deathblow | range 2.5 tiles; available on posture break or enemy HP at or below 30% |
 | Dummy HP / posture / decay | 120 / 100 / 6 per s after 1.4 s pause |
-| Dummy move speed | 3.75 tiles per s |
+| Dummy move speed | 5.0 tiles per s while advancing |
 | Dummy windup drift | 1.5 tiles per s toward the player during windup, stopping at 1.2 tiles separation |
+| Dummy windup facing rate | 9 rad per s while winding up (locks at STRIKE), so circling the arc is not free |
 | Approach slack | 0.5 tiles beyond strike range |
-| Dummy combos | A: 3 slashes (windup 0.42, 0.36, 0.50; gaps 0.25, 0.22; third heavy). B: 2 slashes (0.45, 0.55; gap 0.30; second heavy). C: stab, stab, heavy slash (windup 0.30, 0.34, 0.50; gaps 0.20, 0.24) |
-| Stab swing | windup 0.30 / active 0.10 / range 1.9 tiles / arc 12 degrees; light damage; telegraph is the sword pointing at the player |
-| Sweep (perilous) | windup 0.55 (red ring telegraph at the 1.1 tile radius), active 0.16, resolves at 45%; hits everything within 1.1 tiles in 360 degrees; damage 22; unblockable and undeflectable (guard does nothing; dash out or eat it) |
-| Lunge (perilous) | chosen from 2.4 to 3.4 tiles separation; windup 0.50 with a red line telegraph, facing locks at windup end; dash 2.2 tiles over 0.22 s; hit at dash end if within 0.9 tiles and 30 degrees of the lunge direction; damage 30; guard does nothing (Mikiri or dash only) |
+| Dummy combos | A: 3 slashes (windup 0.55, 0.48, 0.62; gaps 0.25, 0.22; third heavy). B: 2 slashes (0.58, 0.68; gap 0.30; second heavy). C: stab, stab, heavy slash (windup 0.55, 0.60, 0.62; gaps 0.20, 0.24) |
+| Stab swing | windup 0.55 / active 0.10 / range 1.9 tiles / arc 12 degrees; light damage; telegraph is the sword pointing at the player through the draw-back hold |
+| Sweep (perilous) | windup 0.65 (red ring telegraph at the 1.1 tile radius), active 0.16, resolves at 45%; hits everything within 1.1 tiles in 360 degrees; damage 22; unblockable and undeflectable (guard does nothing; dash out or eat it) |
+| Lunge (perilous) | chosen from 1.8 to 3.4 tiles separation; windup 0.62 with a red line telegraph, facing locks at windup end; dash 2.2 tiles over 0.22 s; hit at dash end if within 0.9 tiles and 30 degrees of the lunge direction; damage 30; guard does nothing (Mikiri or dash only) |
 | Mikiri counter | a lunge thrust landing while the player is inside the deflect window: no damage or posture to the player; dummy takes 40 posture, is shoved 0.3 tiles and forced into recover for RECOVER + 0.4 s; 0.12 s hitstop; white stomp flash and its own sound cue |
-| Perilous cooldown | at least 4.0 s between perilous attacks; sweep picked 30% of the time when separation is under 1.0 tiles; lunge picked 35% of the time in its band; otherwise normal combos |
-| Hitstop | deflect 0.09 s, hit 0.05 s, mikiri 0.12 s, deathblow 0.45 s |
-| Camera shake (amplitude / duration) | light hit 3 px / 0.12 s; heavy hit 5 px / 0.16 s; deflect 4 px / 0.14 s; mikiri 6 px / 0.18 s; posture break 8 px / 0.25 s; deathblow 10 px / 0.40 s; frozen while hitstop is active |
-| Deathblow zoom punch | 1.5 to 1.62 across the deathblow beat, eased back after |
+| Perilous cooldown | at least 3.5 s between perilous attacks; sweep picked 35% of the time when separation is under 1.2 tiles; lunge picked 45% of the time in its band; otherwise normal combos |
+| Blade anticipation easing | windup eases out to the cocked angle over its first 70% and holds the last 30% (the draw-back read); strike eases out; recover eases in-out; both fighters, endpoints and resolve point unchanged |
+| Attack indicators | perilous warn sting at windup entry; telegraph alpha pulses 0.4 to 0.9 at 6 Hz; red danger mark above the dummy during a perilous windup/strike |
+| Hitstop | deflect 0.09 s, hit 0.05 s, mikiri 0.12 s, block 0.03 s, deathblow 0.45 s |
+| Camera shake (amplitude / duration) | light hit 3 px / 0.12 s; heavy hit 5 px / 0.16 s; deflect 4 px / 0.14 s with a 3 px directional kick along attacker-to-defender; mikiri 6 px / 0.18 s; block 2 px / 0.10 s; posture break 8 px / 0.25 s; deathblow 10 px / 0.40 s with a +/-1.5 degree rotation; px are screen px (offset applied divided by the camera zoom); frozen while hitstop is active |
+| Camera zoom | deathblow punch 1.5 to 1.62 across the beat; deflect kick 1.5 to 1.515 (rise 0.05 s, ease back 0.12 s) |
+| Block feedback | 0.03 s hitstop, 2 px / 0.10 s shake, 0.6-scale warm-white spark at the blade midpoint, floating-bar flash on any posture rise >= 4 (0.06 s; rises >= 26 keep 0.10 s) |
 | Hit flash | victim white tint 0.08 s on HP damage; guarding dummy's arc red 0.10 s on posture landing |
 | Swing trail | ribbon along the swing arc for the active phase, 0.15 s fade; white, perilous red |
-| Swing whoosh | attacker-side cue at active entry, pitch and duration by weight (light, heavy, stab, perilous) |
-| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer) |
+| Swing whoosh | attacker-side cue at active entry, pitch and duration by weight (light, heavy, stab, perilous); dash has its own whoosh_dash at dash start |
+| Deathblow impact frame | 2-frame over-bright white silhouette before the corpse hides; slash line wipes in over 0.08 s; 2-frame 0.6-alpha screen flash; deflect ping layered at pitch 0.7 under the boom |
+| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer); an attack press lands through the whole guard (buffer = max(0.18, remaining guard)); attack / guard / dash presses during hitstun buffer at the remaining time |
 | Posture bar tween | 0.12 s ease-out on fill and drain; posture break flashes the bar |
 | Floor marks | slash decal per open-hit resolve point, cap 32, 6 s fade |
 | Deflect chain | within 1.2 s: spark scale and cue pitch +15% per step, cap 5 steps |
+| HP damage ghost | dark-red trailing bar on the HUD holds 0.15 s then eases to the true HP over 0.35 s |
 | Lock-on | range 12.5 tiles, turn rate 12 rad per s |
 | Arena | 16 x 16 tiles, playable plane 1..15, camera follows the player |
 
@@ -101,6 +107,21 @@ Grounded in Swink's game-feel model (fix input and response, then amplify with p
 - Floor marks: a slash decal at each open-hit resolve point (cap 32, fades over 6 s), so consequence stays perceivable on the arena.
 - Deflect chain escalation: consecutive deflects within 1.2 s escalate the spark scale and cue pitch by +15% per chain step (cap 5), rewarding the Sekiro deflect rhythm.
 - Deathblow camera: zoom punch 1.5 to 1.62 across the deathblow beat, easing back after, on top of the existing 0.45 s freeze.
+
+## Feel pass v3 (D13, 2026-12-15)
+
+Driven by a user-relayed playtest plus the pass v2 Critic verdict. The playtest found the duel readable-but-unfair the other way: enemy attacks arrive too fast to react to (stabs and thrusts worst), attacks lack a legible "about to strike" beat, and circling plus poke-spacing is risk-free, so the deflect loop never engages. Fixes, all under the visual-truth rule:
+
+- Readable windups: every dummy windup lengthened (table), and every blade (both fighters) now eases out to its cocked angle over the first 70% of the windup and HOLDS it for the rest. The hold is the draw-back beat the playtester asked for: the stab visibly points at you before it shoots, the slash visibly coils before it sweeps. Strike eases out, recover eases in-out; hitbox timings and endpoints are untouched.
+- Attack indicators: a short metallic warn sting plays at the windup entry of each perilous attack, the red ring / line telegraph pulses its alpha 0.4 to 0.9 at 6 Hz instead of sitting static, and a red danger mark appears above the dummy's head for the whole perilous windup + strike (the screen-symbol read).
+- Anti-kite pressure: the dummy advances at 5.0 tiles per s, tracks the player at 9 rad per s through its windup (the old 6 let a running orbit out-turn the arc), the perilous cooldown drops to 3.5 s, the sweep roll widens to under 1.2 tiles, and the lunge band widens to 1.8-3.4 tiles at 45% - the comfortable orbit ring now sits inside lunge range, and the crowding ring inside sweep range. Circle-and-poke now feeds the exact mechanics (dash, Mikiri, deflect) the loop was skipping.
+- Blocks hit back: a blocked strike costs the blocker 0.03 s hitstop, a 2 px shake tier, a 0.6-scale warm-white spark at the blade midpoint and a floating-bar flash on any posture rise >= 4, so steel-on-steel reads as contact instead of the sword passing through.
+- Dash: buffered 0.18 s from guard / attack tail / hitstun, an ease-out over the final 0.06 s (total displacement preserved), three fading body afterimages, and its own whoosh.
+- Buffer completeness: attack presses accepted through the whole guard (a press right after a successful deflect is no longer dropped), and attack / guard presses during hitstun buffer at the remaining time.
+- Deathblow impact frame: the victim holds a 2-frame white silhouette, the slash line wipes in over 0.08 s, a 2-frame screen flash fires at 0.6 alpha, and a deflect ping layered at pitch 0.7 sits under the boom - the climax lands instead of the enemy popping out of existence.
+- Camera answers the core verb: a deflect zoom kick (1.5 to 1.515, rise 0.05 s, ease back 0.12 s) and a 3 px directional kick along attacker-to-defender that lands as the freeze releases; the deathblow shake tier rotates up to +/-1.5 degrees; shake offsets are applied divided by the camera zoom so the table's px are true screen px.
+- HUD: the HP bar gains a dark-red damage-lag ghost (holds 0.15 s, eases to the true value over 0.35 s) so hit sizes read during a flurry.
+
 
 ## Deferred (unchanged proposals)
 

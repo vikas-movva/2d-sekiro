@@ -76,6 +76,17 @@ const DASH_TIME := 0.18
 const DASH_IFRAME := 0.15
 const DASH_SPEED := 16.0
 const DASH_COOLDOWN := 0.8
+## Feel pass v3 (D13) dash feel: the whole 2.88-tile run is preserved but the
+## final DASH_EASE_TIME seconds ease out (the stop is no longer a wall); the
+## dash leaves DASH_GHOSTS body afterimages, one every DASH_GHOST_INTERVAL
+## seconds, each fading over DASH_GHOST_FADE; presses from guard, an attack's
+## recovery tail or hitstun buffer for DASH_BUFFER (consumed when the state
+## ends, below the attack and guard buffers).
+const DASH_BUFFER := 0.18
+const DASH_EASE_TIME := 0.06
+const DASH_GHOSTS := 3
+const DASH_GHOST_INTERVAL := 0.03
+const DASH_GHOST_FADE := 0.15
 const HITSTUN := 0.25
 
 const PLAYER_BREAK_STAGGER := 1.0
@@ -87,12 +98,16 @@ const DUMMY_MAX_POSTURE := 100.0
 const DUMMY_POSTURE_DECAY := 6.0
 const DUMMY_POSTURE_PAUSE := 1.4
 const DUMMY_BREAK_STAGGER := 2.5
-const DUMMY_MOVE_SPEED := 3.75
+## Feel pass v3 (D13): 5.0 (was 3.75) - the dummy closes on a spacing player
+## before the next poke lands, so retreating stops being free.
+const DUMMY_MOVE_SPEED := 5.0
 
 const EXECUTE_HP_FRAC := 0.30
 
 const HITSTOP_DEFLECT := 0.09
 const HITSTOP_HIT := 0.05
+## Feel pass v3 (D13): a blocked strike is an impact now, not a pass-through.
+const HITSTOP_BLOCK := 0.03
 ## Mikiri counter (moveset v1): the stomp freezes longer than a deflect.
 const HITSTOP_MIKIRI := 0.12
 ## Deathblow beat. NOT a global Hitstop: it is the length of the player's
@@ -116,16 +131,29 @@ const SHAKE_DEFLECT_PX := 4.0
 const SHAKE_DEFLECT_TIME := 0.14
 const SHAKE_MIKIRI_PX := 6.0
 const SHAKE_MIKIRI_TIME := 0.18
+## Feel pass v3 (D13): a blocked strike shakes its own small tier.
+const SHAKE_BLOCK_PX := 2.0
+const SHAKE_BLOCK_TIME := 0.10
 const SHAKE_BREAK_PX := 8.0
 const SHAKE_BREAK_TIME := 0.25
 const SHAKE_DEATHBLOW_PX := 10.0
 const SHAKE_DEATHBLOW_TIME := 0.40
+## Feel pass v3: the deflect tier also kicks 3 px along attacker -> defender as
+## its first offset when the freeze releases, and the deathblow tier rotates
+## the camera up to +/- this many degrees so the big shake reads as a kick.
+const SHAKE_KICK_PX := 3.0
+const SHAKE_DEATHBLOW_ROT := 1.5
 ## Deathblow zoom punch: the camera's resting zoom and the peak it reaches
 ## across the deathblow beat (owned by the player's DEATHBLOW_EXEC timer),
 ## easing back after. The player's Camera2D carries CAMERA_ZOOM in the scene
 ## file too; _ready re-applies it from here so Cfg stays the one truth.
 const CAMERA_ZOOM := 1.5
 const CAMERA_ZOOM_DEATHBLOW := 1.62
+## Feel pass v3: the deflect zoom kick - the core verb gets its own small zoom
+## pulse, rising over ZOOM_KICK_RISE and easing back over ZOOM_KICK_FALL.
+const CAMERA_ZOOM_DEFLECT := 1.515
+const ZOOM_KICK_RISE := 0.05
+const ZOOM_KICK_FALL := 0.12
 ## Victim hit flash (white body tint) on HP damage, and the red guard-arc flash
 ## when posture lands through a block.
 const HIT_FLASH_TIME := 0.08
@@ -151,25 +179,65 @@ const DEFLECT_CHAIN_WINDOW := 1.2
 const DEFLECT_CHAIN_STEP := 0.15
 const DEFLECT_CHAIN_CAP := 5
 
+## Feel pass v3 (D13): readable attacks, real impacts. Every constant below is
+## mirrored from the doc table like everything above.
+## Blade anticipation: the windup eases out to the cocked angle over this
+## fraction of its time and HOLDS the rest (the draw-back read); strike eases
+## out; recover eases in-out. Endpoints and the resolve point are unchanged.
+const WINDUP_HOLD_FRAC := 0.7
+## Block feedback beyond the hitstop/shake above: the block spark's scale and
+## warm-white tint, and the floating-bar flash any posture rise of at least
+## BLOCK_BAR_FLASH_MIN earns (BLOCK_BAR_FLASH_TIME; a deflect-tier rise of
+## DEFLECT_POSTURE or more keeps the longer DEFLECT_BAR_FLASH_TIME).
+const BLOCK_SPARK_SCALE := 0.6
+const BLOCK_SPARK_TINT := Color(1.0, 0.9, 0.7)
+const BLOCK_BAR_FLASH_MIN := 4.0
+const BLOCK_BAR_FLASH_TIME := 0.06
+const DEFLECT_BAR_FLASH_TIME := 0.10
+## Perilous attack indicators: the warn sting cue at windup entry, the
+## telegraph's alpha pulse, and the red danger mark above the dummy.
+const TELEGRAPH_PULSE_MIN := 0.4
+const TELEGRAPH_PULSE_MAX := 0.9
+const TELEGRAPH_PULSE_HZ := 6.0
+const DANGER_MARK_Y := -60.0
+const DANGER_MARK_HZ := 6.0
+## Deathblow impact frame: the victim holds a white silhouette for this many
+## 60-fps frames before hiding (0.033 s), the slash line wipes in over
+## DEATHBLOW_SLASH_WIPE, the HUD flashes the screen at DEATHBLOW_FLASH_ALPHA
+## for the same 2 frames, and the layered ping sits DEATHBLOW_PING_PITCH under
+## the boom.
+const DEATHBLOW_SILHOUETTE_FRAMES := 2
+const DEATHBLOW_SLASH_WIPE := 0.08
+const DEATHBLOW_FLASH_ALPHA := 0.6
+const DEATHBLOW_PING_PITCH := 0.7
+## HUD HP damage ghost: a dark-red trailing bar holds this long, then eases to
+## the true HP over HUD_GHOST_EASE.
+const HUD_GHOST_HOLD := 0.15
+const HUD_GHOST_EASE := 0.35
+
 ## Dummy combo patterns, one dict per swing: type ("slash" or "stab", moveset
 ## v1), windup seconds before the active frames, gap seconds before the next
 ## swing, heavy swings deal heavy damage.
 const DUMMY_COMBOS: Array = [
 	[
-		{"type": "slash", "windup": 0.42, "gap": 0.25, "heavy": false},
-		{"type": "slash", "windup": 0.36, "gap": 0.22, "heavy": false},
-		{"type": "slash", "windup": 0.50, "gap": 0.0, "heavy": true},
+		# Feel pass v3 (D13): windups lengthened across the board - the playtest
+		# found every attack too fast to react to; the windup hold (see
+		# WINDUP_HOLD_FRAC) is the readable draw-back beat.
+		{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
+		{"type": "slash", "windup": 0.48, "gap": 0.22, "heavy": false},
+		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
 	],
 	[
-		{"type": "slash", "windup": 0.45, "gap": 0.30, "heavy": false},
-		{"type": "slash", "windup": 0.55, "gap": 0.0, "heavy": true},
+		{"type": "slash", "windup": 0.58, "gap": 0.30, "heavy": false},
+		{"type": "slash", "windup": 0.68, "gap": 0.0, "heavy": true},
 	],
-	# Moveset v1 (D10): combo C, the stab chain. Longest reach, fastest windup,
-	# narrowest arc; its telegraph is the sword pointing at the player.
+	# Moveset v1 (D10): combo C, the stab chain. Longest reach, narrowest arc;
+	# its telegraph is the sword pointing at the player through the draw-back
+	# hold (windup v3: 0.55 / 0.60 - the playtest called the fast stabs unfair).
 	[
-		{"type": "stab", "windup": 0.30, "gap": 0.20, "heavy": false},
-		{"type": "stab", "windup": 0.34, "gap": 0.24, "heavy": false},
-		{"type": "slash", "windup": 0.50, "gap": 0.0, "heavy": true},
+		{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false},
+		{"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false},
+		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
 	],
 ]
 
@@ -191,7 +259,8 @@ const DUMMY_STAB_ARC_RAD := deg_to_rad(12.0)
 
 ## Perilous sweep: 360 degrees around the dummy at the resolve point, damage
 ## SWEEP_DAMAGE, unblockable and undeflectable (the answer is dashing out).
-const SWEEP_WINDUP := 0.55
+## Feel pass v3 (D13): windup 0.65 (was 0.55) so the ring is readable.
+const SWEEP_WINDUP := 0.65
 const SWEEP_ACTIVE := 0.16
 const SWEEP_RADIUS := 1.1
 const SWEEP_DAMAGE := 22.0
@@ -199,7 +268,8 @@ const SWEEP_DAMAGE := 22.0
 ## Perilous lunge: a committed thrust along the facing locked at windup end.
 ## The hit test runs at dash end (within LUNGE_HIT_RANGE tiles and
 ## LUNGE_HIT_ARC_RAD of the lunge direction); guard does nothing, Mikiri does.
-const LUNGE_WINDUP := 0.50
+## Feel pass v3 (D13): windup 0.62 (was 0.50) so the draw-back reads.
+const LUNGE_WINDUP := 0.62
 const LUNGE_DASH_DIST := 2.2
 const LUNGE_DASH_TIME := 0.22
 const LUNGE_HIT_RANGE := 0.9
@@ -215,9 +285,13 @@ const MIKIRI_EXTRA_RECOVER := 0.4
 
 ## Perilous AI: one cooldown shared by sweep and lunge; the sweep roll only
 ## inside the ring, the lunge roll only inside its separation band (tiles).
-const PERIL_COOLDOWN := 4.0
-const SWEEP_PICK_RANGE := 1.0
-const SWEEP_PICK_CHANCE := 0.30
-const LUNGE_PICK_MIN := 2.4
+## Feel pass v3 (D13): cooldown 3.5 (was 4.0), sweep pick widened to under
+## 1.2 tiles at 35%, lunge band widened 2.4-3.4 to 1.8-3.4 at 45% - the
+## circle-and-poke orbit ring now sits inside lunge range, so spacing feeds
+## the perilous answers instead of skipping them.
+const PERIL_COOLDOWN := 3.5
+const SWEEP_PICK_RANGE := 1.2
+const SWEEP_PICK_CHANCE := 0.35
+const LUNGE_PICK_MIN := 1.8
 const LUNGE_PICK_MAX := 3.4
-const LUNGE_PICK_CHANCE := 0.35
+const LUNGE_PICK_CHANCE := 0.45

@@ -3,9 +3,12 @@ extends Node2D
 ## Contact spark for a deflect (feel pass v1): a small white ring that expands
 ## plus radial ticks, spawned at the screen-space midpoint between the two
 ## combatants and freed after LIFE seconds. One node per deflect (rare), no
-## per-frame allocation in _draw.
+## per-frame allocation in _draw. Feel pass v3 (D13): `tint` lets a blocked
+## strike reuse it as the smaller, warm-white contact spark.
 
 const LIFE := 0.2
+## The ring and ticks draw in this color; WHITE is the deflect default.
+var tint := Color.WHITE
 const RING_INNER := 7.0
 const RING_OUTER := 20.0
 const RING_SEGMENTS := 24
@@ -28,7 +31,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var t := clampf(age / LIFE, 0.0, 1.0)
 	var radius := lerpf(RING_INNER, RING_OUTER, t)
-	var color := Color.WHITE
+	var color := tint
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, RING_SEGMENTS, color, 2.0, true)
 	var tick_len := TICK_LEN * (1.0 - t * 0.5)
 	for k in TICKS:

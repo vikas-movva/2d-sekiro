@@ -20,10 +20,17 @@ extends Combatant
 ## weight's whoosh at STRIKE entry; an HP hit flashes the body white
 ## (Cfg.HIT_FLASH_TIME), a blocked strike flashes the red guard ring, and the
 ## floating posture bar eases toward the true value and flashes on a break.
+## Feel pass v3 (D13): readable attacks (the windup eases out to the cocked
+## angle and HOLDS it, windup facing 9 rad/s, longer windups in Cfg), a
+## perilous warn sting + pulsing telegraphs + a red danger mark, a 2-frame
+## white silhouette at the deathblow's impact frame, and a block that sparks.
 
 enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD }
 
-const FACE_TURN_RATE := 6.0            # rad/s lerp weight toward the player while guarding
+## Feel pass v3 (D13): 9.0 rad/s (was 6.0) toward the player while guarding and
+## winding up - the playtest circled the dummy faster than the old arc could
+## turn, so the orbit was free. The facing still LOCKS at STRIKE.
+const FACE_TURN_RATE := 9.0
 # Feel pass v1: 0.5 (was 1.5) so combos start close enough for the 56 px blade to reach.
 const APPROACH_SLACK := 0.5            # tiles beyond strike range that trigger ADVANCE
 # Top-down presentation (D9): the body sits centered on the plane point and
@@ -115,6 +122,11 @@ var recover_time := Cfg.DUMMY_RECOVER_TIME  # RECOVER length; a Mikiri extends i
 var was_in_lunge_band := false         # one lunge roll per entry into the band while advancing
 var sweep_telegraph: Line2D
 var lunge_telegraph: Line2D
+## Feel pass v3 (D13): the deathblow impact frame - the corpse holds as a white
+## silhouette for DEATHBLOW_SILHOUETTE_FRAMES before it hides - and the red
+## danger mark shown above the dummy during a perilous windup/strike.
+var silhouette_time := 0.0
+var danger_mark: Node2D
 
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
@@ -179,6 +191,26 @@ func _ready() -> void:
 	lunge_telegraph.visible = false
 	add_child(lunge_telegraph)
 	move_child(lunge_telegraph, 0)
+	# Feel pass v3 (D13): the danger mark - a red exclamation above the dummy,
+	# the screen-symbol read the playtest asked for, up for the whole perilous
+	# windup + strike.
+	danger_mark = Node2D.new()
+	danger_mark.name = "DangerMark"
+	var bar := Polygon2D.new()
+	bar.polygon = PackedVector2Array([
+		Vector2(-4, -14), Vector2(4, -14), Vector2(3, 0), Vector2(-3, 0),
+	])
+	bar.color = TELEGRAPH_RED
+	danger_mark.add_child(bar)
+	var dot := Polygon2D.new()
+	dot.polygon = PackedVector2Array([
+		Vector2(-3.5, 4), Vector2(3.5, 4), Vector2(3.5, 11), Vector2(-3.5, 11),
+	])
+	dot.color = TELEGRAPH_RED
+	danger_mark.add_child(dot)
+	danger_mark.position = Vector2(0, Cfg.DANGER_MARK_Y)
+	danger_mark.visible = false
+	add_child(danger_mark)
 	bars = DummyBars.new()
 	bars.name = "Bars"
 	bars.dummy = self
@@ -212,6 +244,13 @@ func _on_enter_state(next: State) -> void:
 				lunge_angle = facing_angle  # the facing LOCKS at windup end
 			# Feel pass v2: the attacker-side whoosh at active-phase entry, by weight.
 			Sfx.play_from(get_tree(), _whoosh_cue())
+		State.WINDUP:
+			# Feel pass v3 (D13): the perilous attack announces itself the
+			# instant it commits - the warn sting rides the danger mark and the
+			# pulsing telegraph (different cue from the STRIKE whoosh, so the
+			# "no whoosh during windup" rule still holds).
+			if _is_perilous():
+				Sfx.play_from(get_tree(), "perilous_warn")
 		State.ADVANCE:
 			was_in_lunge_band = false  # one lunge roll per entry into the band
 		State.RECOVER:
@@ -249,6 +288,16 @@ func _tick_state(delta: float) -> void:
 			if state_time >= Cfg.DUMMY_BREAK_STAGGER:
 				_exit_stagger()
 		State.DEAD:
+			# Feel pass v3 (D13): the deathblow impact frame - the corpse holds
+			# as a white silhouette for DEATHBLOW_SILHOUETTE_FRAMES before it
+			# hides (set in _enter_dead), so the enemy is cut, not deleted.
+			if silhouette_time > 0.0:
+				silhouette_time = maxf(0.0, silhouette_time - delta)
+				if silhouette_time <= 0.0:
+					body.visible = false
+					sword.visible = false
+					dropped_sword.visible = false
+					visible = false
 			if state_time >= Cfg.DUMMY_RESPAWN_TIME:
 				_respawn()
 
@@ -508,6 +557,14 @@ func _enter_dead(from_deathblow: bool) -> void:
 		# Hitstop on top would stall that state (Combatants skip
 		# _physics_process while frozen) and double the beat to ~0.9 s.
 		_spawn_death_flash()
+		# Feel pass v3 (D13): the impact frame - the corpse holds as an
+		# over-bright white silhouette for DEATHBLOW_SILHOUETTE_FRAMES (0.033 s)
+		# before it hides, so the enemy is cut rather than popping out of
+		# existence. The DEAD branch in _tick_state does the hiding.
+		silhouette_time = float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0
+		body_flash_time = silhouette_time  # the body flash drives the white modulate
+		_apply_body_flash()
+		return
 	body.visible = false
 	sword.visible = false
 	dropped_sword.visible = false
@@ -527,6 +584,8 @@ func _respawn() -> void:
 	swing_resolved = false
 	recover_time = Cfg.DUMMY_RECOVER_TIME
 	peril_cooldown = 0.0
+	silhouette_time = 0.0  # feel pass v3: never respawn into a pending hide
+	danger_mark.visible = false
 	sword_offset = 0.0
 	body_flash_time = 0.0
 	strike_flash_time = 0.0
@@ -577,6 +636,11 @@ func execute_deathblow() -> void:
 	hp = 0.0
 	hp_changed.emit(hp, max_hp)
 	died.emit()
+	# Feel pass v3 (D13): the impact frame - a 2-frame 0.6-alpha screen flash
+	# and the deflect ping layered at pitch 0.7 under the boom (_on_died_sfx
+	# plays the boom above), so the climax hits like the rest of the game.
+	CombatHud.flash_screen(get_tree(), Cfg.DEATHBLOW_FLASH_ALPHA, float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0)
+	Sfx.play_from(get_tree(), "deflect", Cfg.DEATHBLOW_PING_PITCH)
 	_enter_dead(true)
 
 func _on_posture_break() -> void:
@@ -643,11 +707,29 @@ func _on_died_sfx() -> void:
 ## strike_resolved "block" event is emitted on this defender exactly once per
 ## blocked strike: the guard ring flashes red (Cfg.GUARD_FLASH_TIME) and the
 ## body does NOT also flash white, so one outcome reads as one cue (deflect =
-## white body + white bars + spark; block = the red ring).
-func _on_strike_resolved(kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+## white body + white bars + spark; block = the red ring + its own contact spark).
+func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant) -> void:
 	if kind == "block" and is_guarding():
 		guard_flash_time = Cfg.GUARD_FLASH_TIME
 		_update_guard_ring()
+		# Feel pass v3 (D13): the block contact spark - the deflect ring, 0.6
+		# scale and warm-white, at the blade midpoint, so steel-on-steel reads
+		# as contact instead of the sword passing through.
+		_spawn_block_spark(attacker)
+
+
+## Feel pass v3 (D13): the block spark, spawned on the parent like every other
+## flash so it survives the dummy's presentation changes.
+func _spawn_block_spark(attacker: Combatant) -> void:
+	var host := get_parent()
+	if host == null or attacker == null or not is_instance_valid(attacker):
+		return
+	var spark := DeflectSpark.new()
+	spark.name = "BlockSpark"
+	spark.tint = Cfg.BLOCK_SPARK_TINT
+	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
+	host.add_child(spark)
+	spark.global_position = (global_position + attacker.global_position) * 0.5
 
 
 func _on_posture_changed(new_posture: float, _max_posture: float, _is_broken: bool) -> void:
@@ -659,7 +741,13 @@ func _on_posture_changed(new_posture: float, _max_posture: float, _is_broken: bo
 		# the block now reads as the red guard ring, see _on_strike_resolved.)
 		body_flash_time = BODY_FLASH_TIME
 		_apply_body_flash()
-		bars.flash_time = DummyBars.FLASH_TIME
+		bars.flash_time = Cfg.DEFLECT_BAR_FLASH_TIME
+	elif rise >= Cfg.BLOCK_BAR_FLASH_MIN:
+		# Feel pass v3 (D13): a BLOCKED strike lands 8-12 posture - the bar
+		# flash used to fire only at 26+, so blocks never lit the bar. Any
+		# rise of at least BLOCK_BAR_FLASH_MIN now flashes it briefly; a
+		# deflect-tier rise keeps the longer flash above.
+		bars.flash_time = Cfg.BLOCK_BAR_FLASH_TIME
 	bars.on_posture_changed()  # feel pass v2: the visual bar eases toward the new value
 
 
@@ -777,26 +865,55 @@ func _update_strike_flash(delta: float) -> void:
 ## Moveset v1 telegraphs: the sweep's red ring at its real 1.1-tile radius and
 ## the lunge's red line along the thrust path (following the facing through the
 ## windup, locked from windup end). Both live for the attack's WINDUP + STRIKE.
+## Feel pass v3 (D13): the telegraph's alpha PULSES (0.4 to 0.9 at 6 Hz)
+## instead of sitting static, and the red danger mark rides above the dummy
+## for the whole perilous windup + strike - the screen-symbol read.
 func _update_telegraphs() -> void:
 	var winding := state == State.WINDUP or state == State.STRIKE
 	sweep_telegraph.visible = winding and attack_kind == "sweep"
 	lunge_telegraph.visible = winding and attack_kind == "lunge"
+	danger_mark.visible = winding and _is_perilous()
+	var pulse_color := TELEGRAPH_COLOR
+	if sweep_telegraph.visible or lunge_telegraph.visible:
+		var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * Cfg.TELEGRAPH_PULSE_HZ)
+		pulse_color.a = lerpf(Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, pulse)
+		var mark_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * Cfg.DANGER_MARK_HZ)
+		danger_mark.scale = Vector2.ONE * lerpf(0.9, 1.25, mark_pulse)
+	sweep_telegraph.default_color = pulse_color
+	lunge_telegraph.default_color = pulse_color
 	if lunge_telegraph.visible:
 		var dir := Iso.project_dir(lunge_angle if state == State.STRIKE else facing_angle)
 		lunge_telegraph.points = PackedVector2Array([Vector2.ZERO, dir * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX])
+
+## Feel pass v3 (D13): blade anticipation, same shape as the player's - the
+## windup eases OUT to the cocked angle over the first WINDUP_HOLD_FRAC and
+## HOLDS it for the rest (the draw-back read), the strike eases out, the
+## recover eases in-out. Endpoints unchanged, so every cue anchored to a phase
+## boundary lands where it did before.
+
+static func _ease_out(t: float) -> float:
+	return 1.0 - (1.0 - t) * (1.0 - t)
+
+
+static func _ease_in_out(t: float) -> float:
+	return 0.5 - 0.5 * cos(PI * t)
+
 
 func _update_sword(delta: float) -> void:
 	var active := _swing_active()
 	match state:
 		State.WINDUP:
 			var wind := clampf(state_time / _windup_time(), 0.0, 1.0)
-			sword_offset = lerpf(entry_sword_offset, deg_to_rad(_windup_sword_deg()), wind)
+			if wind <= Cfg.WINDUP_HOLD_FRAC:
+				sword_offset = lerpf(entry_sword_offset, deg_to_rad(_windup_sword_deg()), _ease_out(wind / Cfg.WINDUP_HOLD_FRAC))
+			else:
+				sword_offset = deg_to_rad(_windup_sword_deg())  # the hold
 		State.STRIKE:
 			var sweep := clampf(state_time / active, 0.0, 1.0)
-			sword_offset = lerpf(deg_to_rad(_windup_sword_deg()), deg_to_rad(_strike_sword_deg()), sweep)
+			sword_offset = lerpf(deg_to_rad(_windup_sword_deg()), deg_to_rad(_strike_sword_deg()), _ease_out(sweep))
 		State.RECOVER:
 			var lower := clampf(state_time / recover_time, 0.0, 1.0)
-			sword_offset = lerpf(entry_sword_offset, deg_to_rad(RECOVER_SWORD_DEG), lower)
+			sword_offset = lerpf(entry_sword_offset, deg_to_rad(RECOVER_SWORD_DEG), _ease_in_out(lower))
 		_:
 			sword_offset = move_toward(sword_offset, 0.0, deg_to_rad(SWORD_RETURN_RATE_DEG) * delta)
 	var tip := SWORD_PIVOT + Iso.project_dir(facing_angle + sword_offset) * _sword_length(active)
@@ -849,6 +966,9 @@ func _update_marker() -> void:
 ## Big red arc + slash line at the dummy's position; holds through the
 ## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on
 ## the parent so it survives the dummy being hidden.
+## Feel pass v3 (D13): the slash line WIPES in over DEATHBLOW_SLASH_WIPE from
+## its start corner instead of appearing whole, inside the same hold-then-fade
+## tween (wipe -> hold -> fade).
 func _spawn_death_flash() -> void:
 	var host := get_parent()
 	if host == null:
@@ -862,13 +982,19 @@ func _spawn_death_flash() -> void:
 	arc.color = Color(1.0, 0.12, 0.1, 0.9)
 	flash.add_child(arc)
 	var slash := Line2D.new()
-	slash.points = PackedVector2Array([Vector2(-34, -24), Vector2(34, 24)])
+	var slash_start := Vector2(-34, -24)
+	var slash_end := Vector2(34, 24)
+	slash.points = PackedVector2Array([slash_start, slash_start])
 	slash.width = 4.0
 	slash.default_color = Color(1.0, 0.92, 0.85)
 	flash.add_child(slash)
 	host.add_child(flash)
 	flash.global_position = global_position
 	var tween := flash.create_tween()
+	# Feel pass v3: the slash wipes in first, THEN holds through the beat.
+	tween.tween_method(func(u: float) -> void:
+		slash.points = PackedVector2Array([slash_start, slash_start.lerp(slash_end, u)]),
+		0.0, 1.0, Cfg.DEATHBLOW_SLASH_WIPE)
 	tween.tween_interval(Cfg.HITSTOP_DEATHBLOW)  # hold through the deathblow beat
 	tween.tween_property(flash, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(flash.queue_free)

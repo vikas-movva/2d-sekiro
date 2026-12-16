@@ -129,6 +129,7 @@ func _run() -> void:
 	await _run_player_suite()
 	await _run_dummy_suite()
 	await _run_feel_v2_suite()
+	await _run_feel_v3_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -981,8 +982,8 @@ func _run_dummy_suite() -> void:
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
-	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.30 (gap 0.20), stab 0.34 (gap 0.24), heavy slash 0.50; A and B stay slashes", Cfg.DUMMY_COMBOS.size() == 3 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.30, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.34, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.50, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
-	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.55 / 0.16 / 1.1 / 22; lunge 0.50 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 4.0; picks 0.30 under 1.0, 0.35 in 2.4-3.4; resolve 45%)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.55 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.50 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 4.0 and Cfg.SWEEP_PICK_RANGE == 1.0 and Cfg.SWEEP_PICK_CHANCE == 0.30 and Cfg.LUNGE_PICK_MIN == 2.4 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.35 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
+	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups)", Cfg.DUMMY_COMBOS.size() == 3 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
+	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.1 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
 	dummy.plane = Vector2(8.0, 12.0)
@@ -1047,7 +1048,7 @@ func _run_dummy_suite() -> void:
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.plane = Vector2(8.0, 12.0)
 	dummy.peril_cooldown = 0.0
-	player.plane = dummy.plane + Vector2(0.0, 0.9)
+	player.plane = dummy.plane + Vector2(0.0, 0.75)  # in the ring at the resolve point even with the eased dash (feel pass v3)
 	ok_sweep = dummy.start_sweep()
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	hp_p = player.hp
@@ -1057,7 +1058,7 @@ func _run_dummy_suite() -> void:
 	Input.action_release("move_left")
 	check("P10 dash i-frames are live heading into the sweep's resolve point", ok_sweep and player.invulnerable and not dummy.swing_resolved)
 	await wait_until(func(): return dummy.swing_resolved, 10)
-	check("P10 a dash through the sweep's resolve point dodges it: 'miss', no damage (hp %d)" % player.hp, last_kind == "miss" and player.hp == hp_p)
+	check("P10 a dash through the sweep's resolve point dodges it: 'miss', no damage (hp %d, last_kind %s)" % [player.hp, last_kind], last_kind == "miss" and player.hp == hp_p)
 	await wait_until(func(): return player.state == Player.State.IDLE, 30)
 	# perilous lunge: red line telegraph, facing locks at windup end, 2.2-tile
 	# dash, thrust at dash end
@@ -1284,7 +1285,7 @@ func _run_feel_v2_suite() -> void:
 	check("F1 the shake is frozen while hitstop is active: no decay, no offset yet (hit hitstop 0.05 s)", Hitstop.active() and shake.time_left == Cfg.SHAKE_LIGHT_TIME and shake.offset == Vector2.ZERO and player.cam.offset == Vector2.ZERO)
 	await wait_until(func(): return not Hitstop.active(), 10)
 	await step(1)
-	check("F1 the shake lands as the freeze releases: decaying, offset within the amplitude (%.2f px)" % shake.offset.length(), not Hitstop.active() and shake.time_left < Cfg.SHAKE_LIGHT_TIME and shake.offset.length() > 0.0 and shake.offset.length() <= Cfg.SHAKE_LIGHT_PX * sqrt(2.0) + 0.001 and player.cam.offset == shake.offset)
+	check("F1 the shake lands as the freeze releases: decaying, offset within the amplitude (%.2f px); cam.offset is the screen px offset divided by zoom (feel pass v3)" % shake.offset.length(), not Hitstop.active() and shake.time_left < Cfg.SHAKE_LIGHT_TIME and shake.offset.length() > 0.0 and shake.offset.length() <= Cfg.SHAKE_LIGHT_PX * sqrt(2.0) + 0.001 and player.cam.offset.is_equal_approx(shake.offset / player.cam.zoom.x))
 	await wait_until(func(): return not shake.is_shaking(), 30)
 	check("F1 the shake ends at its tier's life: offset back to zero, camera still at rest", shake.time_left == 0.0 and shake.offset == Vector2.ZERO and player.cam.offset == Vector2.ZERO)
 	fired.clear()
@@ -1309,8 +1310,9 @@ func _run_feel_v2_suite() -> void:
 	player.press_guard()
 	await step(11)
 	o = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
-	check("F1 a block fires no shake tier (the guard arc flash is a block's cue, not an impact)", o == "block" and fired.is_empty() and not shake.is_shaking())
+	check("F1 a block fires its own impact tier once (2 px / 0.10 s) + 2-frame hitstop, on top of the guard ring flash (feel pass v3)", o == "block" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_BLOCK_PX and fired[0][1] == Cfg.SHAKE_BLOCK_TIME and shake.amplitude == Cfg.SHAKE_BLOCK_PX and Hitstop.active())
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	fired.clear()
 	player.press_dash()
 	await step(1)
 	o = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
@@ -1613,6 +1615,196 @@ func hud_chain_visible() -> bool:
 
 func hud_chain_text() -> String:
 	return hud.chain_label.text if hud != null else ""
+
+
+# -- FEEL PASS v3 (D13) ----------------------------------------------------------------------
+# The playtest's asks, pinned as checks: readable windups (longer, with the
+# anticipation hold on both blades), a block that lands as an impact, a
+# buffered / eased / ghosted dash, buffer completeness (an attack through the
+# whole guard, presses during hitstun), the perilous warn sting + pulsing
+# telegraphs + the danger mark, the deflect zoom kick, the deathblow
+# silhouette + screen flash + layered ping, and the HP damage ghost.
+func _run_feel_v3_suite() -> void:
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	dummy.spawn_plane = Vector2(11.0, 10.6)
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	await step(10)
+	var shake := get_first_node_in_group("camera_shake") as CameraShake
+	var fired: Array = []
+	shake.fired.connect(func(amp: float, life: float): fired.append([amp, life]))
+
+	# -- F9: Cfg mirrors the feel pass v3 table (D4) ------------------------------------------
+	check("F9 Cfg mirrors the feel v3 table: windups A 0.55/0.48/0.62 B 0.58/0.68; hold 0.70; block hitstop 0.03 / shake 2 px / 0.10 s; kick 3 px, deathblow rot 1.5; dash buffer 0.18 / ease 0.06 / 3 ghosts @ 0.03 fade 0.15; dummy speed 5.0; face 9.0; pulse 0.4-0.9 @ 6 Hz; mark y -60 @ 6 Hz; HUD ghost 0.15 / 0.35; silhouette 2 / wipe 0.08 / flash 0.6 / ping 0.7; deflect zoom 1.515 rise 0.05 fall 0.12; block spark 0.6 warm; bar flash min 4 / 0.06, deflect 0.10", \
+		Cfg.DUMMY_COMBOS[0][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[0][1]["windup"] == 0.48 and Cfg.DUMMY_COMBOS[0][2]["windup"] == 0.62 \
+		and Cfg.DUMMY_COMBOS[1][0]["windup"] == 0.58 and Cfg.DUMMY_COMBOS[1][1]["windup"] == 0.68 \
+		and Cfg.DUMMY_COMBOS[2][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[2][1]["windup"] == 0.60 and Cfg.DUMMY_COMBOS[2][2]["windup"] == 0.62 \
+		and Cfg.WINDUP_HOLD_FRAC == 0.7 and Cfg.HITSTOP_BLOCK == 0.03 \
+		and Cfg.SHAKE_BLOCK_PX == 2.0 and Cfg.SHAKE_BLOCK_TIME == 0.10 \
+		and Cfg.SHAKE_KICK_PX == 3.0 and Cfg.SHAKE_DEATHBLOW_ROT == 1.5 \
+		and Cfg.DASH_BUFFER == 0.18 and Cfg.DASH_EASE_TIME == 0.06 \
+		and Cfg.DASH_GHOSTS == 3 and Cfg.DASH_GHOST_INTERVAL == 0.03 and Cfg.DASH_GHOST_FADE == 0.15 \
+		and Cfg.DUMMY_MOVE_SPEED == 5.0 and TrainingDummy.FACE_TURN_RATE == 9.0 \
+		and Cfg.TELEGRAPH_PULSE_MIN == 0.4 and Cfg.TELEGRAPH_PULSE_MAX == 0.9 and Cfg.TELEGRAPH_PULSE_HZ == 6.0 \
+		and Cfg.DANGER_MARK_Y == -60.0 and Cfg.DANGER_MARK_HZ == 6.0 \
+		and Cfg.HUD_GHOST_HOLD == 0.15 and Cfg.HUD_GHOST_EASE == 0.35 \
+		and Cfg.DEATHBLOW_SILHOUETTE_FRAMES == 2 and Cfg.DEATHBLOW_SLASH_WIPE == 0.08 \
+		and Cfg.DEATHBLOW_FLASH_ALPHA == 0.6 and Cfg.DEATHBLOW_PING_PITCH == 0.7 \
+		and Cfg.CAMERA_ZOOM_DEFLECT == 1.515 and Cfg.ZOOM_KICK_RISE == 0.05 and Cfg.ZOOM_KICK_FALL == 0.12 \
+		and Cfg.BLOCK_SPARK_SCALE == 0.6 and Cfg.BLOCK_SPARK_TINT == Color(1.0, 0.9, 0.7) \
+		and Cfg.BLOCK_BAR_FLASH_MIN == 4.0 and Cfg.BLOCK_BAR_FLASH_TIME == 0.06 and Cfg.DEFLECT_BAR_FLASH_TIME == 0.10)
+
+	# -- F9: the player's blade anticipation hold --------------------------------------------
+	dummy.plane = player.plane + Vector2(4.0, 0.0)  # out of the 1.6-tile strike range
+	var a70 := 0.0
+	var a85 := 0.0
+	player.press_attack()  # swing 0 from IDLE: windup 0.16 s
+	await step(int(round(Cfg.WINDUP_HOLD_FRAC * Cfg.PLAYER_ATTACK_WINDUP[0] * FPS)) + 1)  # just past the ease-out (70% of the windup)
+	a70 = rad_to_deg(wrapf(player._sword_angle() - player.facing_angle, -PI, PI))
+	await step(1)  # still inside the hold (windup ends at 0.16 s = frame 9.6)
+	a85 = rad_to_deg(wrapf(player._sword_angle() - player.facing_angle, -PI, PI))
+	check("F9 the player's blade eases to the cocked angle (-40 deg) by 70%% of the windup and HOLDS it (draw-back read: %.1f deg == %.1f deg)" % [a70, a85], absf(a70 + 40.0) < 1.0 and absf(a85 + 40.0) < 1.0 and absf(a70 - a85) < 0.2)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+
+	# -- F9: the dummy's blade anticipation hold + warn sting + pulsing telegraphs ------------
+	sfx_log.clear()
+	dummy.peril_cooldown = 0.0
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	check("F9 start_sweep accepted", dummy.start_sweep())
+	await step(int(round(Cfg.WINDUP_HOLD_FRAC * Cfg.SWEEP_WINDUP * FPS)) + 1)  # 70% of the 0.65 s windup: in the hold
+	var h1 := rad_to_deg(dummy.sword_offset)
+	await step(int(0.15 * Cfg.SWEEP_WINDUP * FPS))  # still in the hold (windup ends at 100%)
+	var h2 := rad_to_deg(dummy.sword_offset)
+	check("F9 the dummy's sweep blade eases out and HOLDS the cocked angle through the windup tail (hold %.1f deg -> %.1f deg, target %.1f)" % [h1, h2, dummy._windup_sword_deg()], absf(h1 - h2) < 0.2 and absf(h2 - dummy._windup_sword_deg()) < 1.0)
+	check("F9 the sweep's windup entry played the perilous warn sting (and no whoosh yet)", not sfx_log.is_empty() and sfx_log[0][0] == "perilous_warn" and sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh")).is_empty())
+	check("F9 the sweep telegraph is visible and the danger mark rides above the dummy", dummy.sweep_telegraph.visible and dummy.danger_mark.visible)
+	var p1: float = dummy.sweep_telegraph.default_color.a
+	await step(5)  # half a 6 Hz period: maximal contrast
+	var p2: float = dummy.sweep_telegraph.default_color.a
+	check("F9 the telegraph alpha PULSES within the table bounds (%.2f -> %.2f, bounds %.1f-%.1f @ %s Hz)" % [p1, p2, Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, "6"], p1 != p2 and p1 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p1 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02 and p2 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p2 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 180)
+	check("F9 the danger mark and telegraphs hide when the sweep ends", not dummy.danger_mark.visible and not dummy.sweep_telegraph.visible)
+
+	# F9: an ordinary slash gets NO warn sting (only the STRIKE whoosh).
+	sfx_log.clear()
+	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	check("F9 start_combo(0) accepted", dummy.start_combo(0))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 90)
+	check("F9 an ordinary slash plays no warn sting (the whoosh fires at STRIKE)", sfx_log.filter(func(e: Array) -> bool: return e[0] == "perilous_warn").is_empty() and sfx_log.filter(func(e: Array) -> bool: return e[0] == "whoosh_light").size() == 1)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+
+	# -- F9: a block is an impact (contact spark + tier) --------------------------------------
+	place_enemy(1.4)  # dead-center in the strike arc (1.6-tile range)
+	player.press_attack()
+	var be: Variant = await next_event(dummy, 120)
+	var sparks := root.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("BlockSpark"))
+	check("F9 the dummy's block lands as an impact: 'block' resolves, the warm-white contact spark spawns at 0.6 scale, the bar flash fires at the short tier (flash %.3f)" % dummy.bars.flash_time, be != null and be[0] == "block" and sparks.size() == 1 and (sparks[0] as DeflectSpark).tint == Cfg.BLOCK_SPARK_TINT and is_equal_approx((sparks[0] as DeflectSpark).scale.x, Cfg.BLOCK_SPARK_SCALE) and dummy.bars.flash_time > 0.0 and dummy.bars.flash_time <= Cfg.BLOCK_BAR_FLASH_TIME + 0.001)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- F9: the deflect zoom kick ------------------------------------------------------------
+	player.press_guard()
+	var zo: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("F9 a deflect starts the zoom kick (frozen at rest zoom during the hitstop)", zo == "deflect" and is_equal_approx(player.kick_time, Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL) and is_equal_approx(player.cam.zoom.x, Cfg.CAMERA_ZOOM))
+	await wait_until(func(): return not Hitstop.active(), 10)
+	await step(int(ceil(Cfg.ZOOM_KICK_RISE * FPS)))  # through the rise
+	check("F9 the kick peaks at the table zoom (1.515)", absf(player.cam.zoom.x - Cfg.CAMERA_ZOOM_DEFLECT) < 0.003)
+	await step(int(ceil((Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL) * FPS)) + 2)  # through the fall
+	check("F9 the kick eases back to the resting zoom exactly", player.kick_time == 0.0 and is_equal_approx(player.cam.zoom.x, Cfg.CAMERA_ZOOM))
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+
+	# -- F9: the dash is buffered from a guard, eased, and ghosted ----------------------------
+	dummy.plane = player.plane + Vector2(8.0, 0.0)  # far away: the dash must not run into the body (or the advancing dummy)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	Input.action_press("move_left")  # the buffered dash takes its direction at consumption
+	player.press_guard()
+	await step(2)  # committed guard (past the deflect window)
+	player.press_dash()
+	check("F9 a dash press during a guard is buffered (not dropped), and the guard keeps running", player.state == Player.State.GUARD and player.dash_buffer > 0.0)
+	await wait_until(func(): return player.state == Player.State.DASH, 60)
+	check("F9 the buffered dash fires the tick the guard ends", true)
+	var start_plane: Vector2 = player.plane
+	await step(8)  # 0.133 s: all 3 ghosts spawned, none expired yet
+	var ghosts := get_nodes_in_group("dash_ghosts")
+	check("F9 the dash leaves its 3 afterimages mid-run (found %d) and plays whoosh_dash" % ghosts.size(), ghosts.size() == 3 and sfx_log.filter(func(e: Array) -> bool: return e[0] == "whoosh_dash").size() >= 1)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	Input.action_release("move_left")
+	await step(1)
+	var travelled := (player.plane - start_plane).length()
+	check("F9 the eased dash still covers exactly 2.88 tiles (%.3f)" % travelled, is_equal_approx(travelled, Cfg.DASH_SPEED * Cfg.DASH_TIME))
+
+	# -- F9: an attack press lands through the WHOLE guard (the playtest's post-deflect drop) --
+	player.press_guard()
+	await step(2)
+	player.press_attack()
+	check("F9 an attack press in the guard's first 0.16 s is buffered through the guard", player.state == Player.State.GUARD and player.attack_buffer > 0.0)
+	var got_attack: bool = await wait_until(func(): return player.state == Player.State.ATTACK, 40)
+	check("F9 the buffered attack fires the tick the guard ends", got_attack)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- F9: presses during hitstun buffer ----------------------------------------------------
+	var ho: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("F9 the player is in hitstun (0.25 s)", ho == "hit" and player.state == Player.State.HITSTUN)
+	player.press_attack()
+	player.press_guard()
+	player.press_dash()
+	check("F9 attack, guard and dash presses during hitstun all buffer", player.attack_buffer > 0.0 and player.guard_buffer > 0.0 and player.dash_buffer > 0.0)
+	var got_post_hit: bool = await wait_until(func(): return player.state == Player.State.ATTACK, 40)
+	check("F9 the buffered attack wins the tie and fires the tick the stagger ends", got_post_hit)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- F9: the HP damage ghost --------------------------------------------------------------
+	# The HUD's ghost tick runs in _process (wall-clock; headless idle spins fast
+	# between physics frames), so the suite drives the tick directly with delta 0
+	# for a deterministic read of the hold state.
+	player.hp = player.max_hp
+	player.hp_changed.emit(player.hp, player.max_hp)  # hp is a plain var: emit so the HUD sees the heal
+	hud._tick_hp_ghost(0.0)
+	player.hp = player.max_hp - 20.0
+	player.hp_changed.emit(player.hp, player.max_hp)  # the ghost engages and HOLDS
+	hud._tick_hp_ghost(0.0)
+	check("F9 the HP ghost trails the instant fill after a hit (ghost %.1f px > fill %.1f px)" % [hud.hp_ghost.size.x, hud.hp_fill.size.x], hud.hp_ghost.visible and hud.hp_ghost.size.x > hud.hp_fill.size.x + 1.0)
+	await step(int(ceil((Cfg.HUD_GHOST_HOLD + Cfg.HUD_GHOST_EASE) * FPS)) + 3)
+	check("F9 the ghost eases to the true HP over hold + ease and hides", is_equal_approx(hud.hp_ghost.size.x, hud.hp_fill.size.x) and not hud.hp_ghost.visible)
+	player.hp = player.max_hp  # a heal snaps the ghost up at once
+	await step(1)
+	check("F9 a heal snaps the ghost up (no lag on the way back)", is_equal_approx(hud.hp_ghost.size.x, hud.hp_fill.size.x))
+
+	# -- F9: the deathblow impact frame (silhouette + screen flash + layered ping) ------------
+	place_enemy(1.4)  # dead-center in the deathblow arc
+	dummy.apply_posture(1000.0)  # break: deathblow-ready
+	var ok_db: bool = await wait_until(func(): return dummy.broken, 10)
+	player.press_attack()
+	var got_db: bool = await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 60)
+	# read the 2-frame flash and ping the same frame the beat enters (the HUD's
+	# own _process ticks the flash down; one frame later it is already out)
+	check("F9 the deathblow fires the 2-frame screen flash and the layered ping at pitch 0.7", hud.screen_flash.visible and hud.screen_flash.color.a > 0.0 and sfx_log.filter(func(e: Array) -> bool: return e[0] == "deflect" and absf(e[1] - Cfg.DEATHBLOW_PING_PITCH) < 0.001).size() == 1)
+	# same frame: the corpse holds as an over-bright silhouette (the dummy's
+	# tick already counted one frame of the 2-frame hold)
+	check("F9 the deathblow executes and the corpse HOLDS as an over-bright silhouette for the impact frames", ok_db and got_db and dummy.dead and dummy.visible and dummy.body.modulate.r > 1.0)
+	await step(Cfg.DEATHBLOW_SILHOUETTE_FRAMES + 2)
+	check("F9 the silhouette hides after its 2 frames (the enemy is cut, not deleted)", not dummy.visible)
+	check("F9 the deathblow still fires its own shake tier (10 px / 0.40 s) from the beat's owner", fired.filter(func(e: Array) -> bool: return e[0] == Cfg.SHAKE_DEATHBLOW_PX).size() == 1)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- teardown (each suite frees its own stage; see the player suite) ----------------------
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(2)
 
 
 # -- GAMEPAD (D3) ---------------------------------------------------------------------------

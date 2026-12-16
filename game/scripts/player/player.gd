@@ -7,6 +7,9 @@ extends Combatant
 ## Feel pass v2 (D12): owns the camera shake node and the deathblow zoom punch
 ## (both under its Camera2D), the swing ribbon + whoosh, the 0.18 s input
 ## buffer and the deflect chain counter.
+## Feel pass v3 (D13): the dash is buffered, eased and ghosted; an attack press
+## lands through the whole guard; hitstun buffers presses; the blade winds up
+## with an anticipation hold; the deflect zoom-kicks the camera; blocks spark.
 
 enum State { IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD }
 ## D3 gamepad: which device last aimed. A deflected right stick owns the facing
@@ -53,6 +56,12 @@ const DEAD_BODY_MODULATE := Color(0.45, 0.45, 0.5)
 const GUARD_THREAT_RANGE := 4.0
 const GUARD_THREAT_ARC_RAD := deg_to_rad(100.0)
 const GUARD_TRACK_RATE := 6.0
+## Feel pass v3 (D13): the dash afterimages' starting opacity, and the cocked
+## windup angle / strike arc of the blade easing (endpoints of the old linear
+## swing, kept so the readable shape is unchanged).
+const DASH_GHOST_ALPHA := 0.35
+const WINDUP_COCK_DEG := -40.0
+const STRIKE_END_DEG := 50.0
 ## Godot's JOYPADS_MAX (joypad device slots); the engine exposes no constant.
 const PAD_SLOTS := 16
 
@@ -85,6 +94,14 @@ var trail_capped := false
 ## lengthens a committed state.
 var attack_buffer := 0.0
 var guard_buffer := 0.0
+## Feel pass v3 (D13): the dash buffer (accepted through guard, an attack's
+## recovery tail and hitstun) and the eased-dash bookkeeping: the dash leaves
+## DASH_GHOSTS afterimages, one per DASH_GHOST_INTERVAL, and runs its
+## displacement through _dash_ease_frac so the stop eases out.
+var dash_buffer := 0.0
+var ghosts_spawned := 0
+## Feel pass v3: countdown of the deflect zoom kick (RISE + FALL from Cfg).
+var kick_time := 0.0
 ## Feel pass v2: deathblow zoom punch, 0 (resting zoom) .. 1 (peak).
 var zoom_t := 0.0
 ## Feel pass v2: the deflect chain. deflect_chain counts consecutive deflects
@@ -220,11 +237,22 @@ func press_attack() -> void:
 			# below consumes the combo buffer first and this one decays.
 			if _attack_time_left() <= Cfg.INPUT_BUFFER:
 				attack_buffer = Cfg.INPUT_BUFFER
-		State.GUARD, State.DASH:
-			# Feel pass v2: only presses inside the state's recovery tail count
-			# (the whole 0.18 s dash is tail); the attack starts when it ends.
+		State.GUARD:
+			# Feel pass v3 (D13): the playtest found the post-deflect attack
+			# drop - a press in the guard's first 0.16 s landed inside the
+			# deflect window and was ignored. A press now lands through the
+			# WHOLE guard: buffer = the remaining guard, so the attack starts
+			# the tick the guard ends.
+			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
+		State.DASH:
+			# Feel pass v2: the whole 0.18 s dash is tail; the attack starts
+			# when it ends.
 			if _state_time_left() <= Cfg.INPUT_BUFFER:
 				attack_buffer = Cfg.INPUT_BUFFER
+		State.HITSTUN:
+			# Feel pass v3: presses during hitstun buffer at the remaining
+			# time and fire when the stagger ends (via _end_action).
+			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
 func press_guard() -> void:
@@ -237,8 +265,10 @@ func press_guard() -> void:
 		return
 	# Feel pass v2: a press inside an attack's recovery tail, or during the
 	# dash, buffers into a guard raised the moment that state ends.
-	if state == State.DASH or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
-		guard_buffer = Cfg.INPUT_BUFFER
+	# Feel pass v3: a press during hitstun buffers the same way.
+	if state == State.DASH or state == State.HITSTUN \
+			or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
+		guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
 ## Seconds until the current swing ends (windup + active + recover), read
@@ -248,13 +278,16 @@ func _attack_time_left() -> float:
 	return times.x + times.y + times.z - swing_time
 
 
-## Seconds until the committed guard / dash ends (the input buffer's tail).
+## Seconds until the committed guard / dash / hitstun ends (the input buffer's
+## tail).
 func _state_time_left() -> float:
 	match state:
 		State.GUARD:
 			return Cfg.GUARD_TOTAL - guard_age
 		State.DASH:
 			return Cfg.DASH_TIME - state_time
+		State.HITSTUN:
+			return Cfg.HITSTUN - state_time
 	return INF
 
 
@@ -272,16 +305,23 @@ func _start_swing(index: int) -> void:
 
 ## Feel pass v2: called the tick a committed state ends. A live attack buffer
 ## starts the next attack (it wins a tie with a guard buffer); a live guard
-## buffer raises the guard. Nothing else changes: no state ran longer.
+## buffer raises the guard; a live dash buffer (feel pass v3) starts the dash
+## if the cooldown allows. Nothing else changes: no state ran longer.
 func _consume_input_buffers() -> void:
 	if attack_buffer > 0.0:
 		attack_buffer = 0.0
 		guard_buffer = 0.0
+		dash_buffer = 0.0
 		_start_swing(0)
 	elif guard_buffer > 0.0:
 		guard_buffer = 0.0
+		dash_buffer = 0.0
 		guard_age = 0.0
 		_enter(State.GUARD)
+	elif dash_buffer > 0.0:
+		dash_buffer = 0.0
+		if dash_cooldown <= 0.0:
+			_start_dash()
 
 
 ## The timer exit of a committed state (guard, dash, attack): back to IDLE,
@@ -300,14 +340,35 @@ func release_guard() -> void:
 
 
 func press_dash() -> void:
-	if state != State.IDLE or dash_cooldown > 0.0:
-		return
+	match state:
+		State.IDLE:
+			if dash_cooldown > 0.0:
+				return
+			_start_dash()
+			return
+		# Feel pass v3 (D13): the dash is buffered from a committed guard, an
+		# attack's recovery tail or hitstun, and consumed when that state ends
+		# (below the attack and guard buffers). A guard press of a whole 0.34 s
+		# guard is a long lead, but the dash IS the answer to the sweep, so the
+		# press is forgiven the whole way through.
+		State.GUARD, State.HITSTUN:
+			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
+		State.ATTACK:
+			if _attack_time_left() <= Cfg.DASH_BUFFER:
+				dash_buffer = Cfg.DASH_BUFFER
+
+
+## Feel pass v3: the dash start, shared by the direct press and the buffered
+## consumption. Sets the i-frames, the ghost schedule and the whoosh.
+func _start_dash() -> void:
 	var dir := _move_input()
 	if dir == Vector2.ZERO:
 		dir = _facing_dir()
 	dash_dir = dir
 	dash_cooldown = Cfg.DASH_COOLDOWN
 	invulnerable = true
+	ghosts_spawned = 0
+	Sfx.play_from(get_tree(), "whoosh_dash")
 	_enter(State.DASH)
 
 
@@ -353,14 +414,27 @@ func _tick_state(delta: float) -> void:
 			_tick_attack(delta)
 		State.DASH:
 			invulnerable = state_time < Cfg.DASH_IFRAME
-			plane += dash_dir * Cfg.DASH_SPEED * delta
+			# Feel pass v3 (D13): the dash eases out over its final tail so the
+			# stop is not a wall. Displacement steps through the exact integral
+			# of the eased profile (the lunge's trick), so the covered distance
+			# is still exactly DASH_SPEED * DASH_TIME and the i-frame window is
+			# untouched.
+			var u0 := clampf((state_time - delta) / Cfg.DASH_TIME, 0.0, 1.0)
+			var u1 := clampf(state_time / Cfg.DASH_TIME, 0.0, 1.0)
+			plane += dash_dir * (Cfg.DASH_SPEED * Cfg.DASH_TIME) * (_dash_ease_frac(u1) - _dash_ease_frac(u0))
 			_clamp_to_arena()
+			while ghosts_spawned < Cfg.DASH_GHOSTS \
+					and state_time >= float(ghosts_spawned) * Cfg.DASH_GHOST_INTERVAL:
+				_spawn_dash_ghost()
+				ghosts_spawned += 1
 			if state_time >= Cfg.DASH_TIME:
 				invulnerable = false
 				_end_action()
 		State.HITSTUN:
 			if state_time >= Cfg.HITSTUN:
-				_enter(State.IDLE)
+				# Feel pass v3: through _end_action so buffered attack / guard /
+				# dash presses fire the tick the stagger ends.
+				_end_action()
 		State.STAGGERED:
 			if state_time >= Cfg.PLAYER_BREAK_STAGGER:
 				posture = Cfg.POSTURE_BREAK_RESET_FRAC * max_posture
@@ -379,6 +453,7 @@ func _tick_state(delta: float) -> void:
 	# press made on its first frame by one tick).
 	attack_buffer = maxf(0.0, attack_buffer - delta)
 	guard_buffer = maxf(0.0, guard_buffer - delta)
+	dash_buffer = maxf(0.0, dash_buffer - delta)
 
 
 ## Feel pass v2: the deflect chain window. The counter survives a gap of up to
@@ -576,6 +651,25 @@ static func _lunge_ease_out(t: float) -> float:
 	return 1.0 - (1.0 - t) * (1.0 - t)
 
 
+## Ease-in-out (sine), 0 at t = 0 and 1 at t = 1: the blade's recover.
+static func _ease_in_out(t: float) -> float:
+	return 0.5 - 0.5 * cos(PI * t)
+
+
+## Feel pass v3 (D13): normalized displacement of the eased dash at progress u.
+## Constant speed for the first (1 - DASH_EASE_TIME / DASH_TIME) of the run,
+## then a linear ramp to 0 across the ease tail. The whole profile is scaled
+## by 1 / (1 - tail/2) so its integral stays exactly 1: the eased dash covers
+## the same DASH_SPEED * DASH_TIME distance the straight run did.
+static func _dash_ease_frac(u: float) -> float:
+	var tail := Cfg.DASH_EASE_TIME / Cfg.DASH_TIME
+	var straight := 1.0 - tail
+	var k := 1.0 / (1.0 - tail * 0.5)
+	if u <= straight:
+		return u * k
+	return k * (straight + ((u - u * u * 0.5) - (straight - straight * straight * 0.5)) / tail)
+
+
 ## Nearest living enemy inside GUARD_THREAT_RANGE whose bearing lies within
 ## GUARD_THREAT_ARC_RAD of the current facing, or null (cursor keeps control).
 func _guard_threat() -> Combatant:
@@ -634,13 +728,26 @@ func _update_visuals(delta: float) -> void:
 ## holds there until the beat ends, then eases back (a rate that shrinks with
 ## the remaining punch, so it leaves fast and settles) and lands exactly on
 ## the resting zoom.
+## Feel pass v3: the deflect zoom kick rides the same camera: a small pulse to
+## Cfg.CAMERA_ZOOM_DEFLECT rising over ZOOM_KICK_RISE and easing back over
+## ZOOM_KICK_FALL. Never overlaps the deathblow punch (different states); if
+## it somehow did, the punch wins and the kick sits on top of it.
 func _update_camera_zoom(delta: float) -> void:
 	if state == State.DEATHBLOW_EXEC:
 		var t := clampf(state_time / (DEATHBLOW_EXEC_TIME * ZOOM_PUNCH_FRAC), 0.0, 1.0)
 		zoom_t = _lunge_ease_out(t)
 	elif zoom_t > 0.0:
 		zoom_t = maxf(0.0, zoom_t - delta * (0.5 + zoom_t) / ZOOM_EASE_BACK)
-	cam.zoom = Vector2.ONE * lerpf(Cfg.CAMERA_ZOOM, Cfg.CAMERA_ZOOM_DEATHBLOW, zoom_t)
+	var kick := 0.0
+	if kick_time > 0.0:
+		kick_time = maxf(0.0, kick_time - delta)
+		var risen := (Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL) - kick_time
+		if risen <= Cfg.ZOOM_KICK_RISE:
+			kick = _lunge_ease_out(risen / Cfg.ZOOM_KICK_RISE)
+		else:
+			kick = pow(kick_time / Cfg.ZOOM_KICK_FALL, 1.5)
+	var base := lerpf(Cfg.CAMERA_ZOOM, Cfg.CAMERA_ZOOM_DEATHBLOW, zoom_t)
+	cam.zoom = Vector2.ONE * lerpf(base, Cfg.CAMERA_ZOOM_DEFLECT, kick)
 
 
 func _sword_angle() -> float:
@@ -649,11 +756,19 @@ func _sword_angle() -> float:
 	var times := _swing_phase_times()
 	var offset_deg := 0.0
 	if swing_time < times.x:
-		offset_deg = lerpf(0.0, -40.0, swing_time / times.x)
+		# Feel pass v3 (D13): anticipation. The blade eases OUT to the cocked
+		# angle over the first WINDUP_HOLD_FRAC of the windup and HOLDS there
+		# for the rest - the readable draw-back beat. The endpooint (and the
+		# strike that follows) is unchanged.
+		var u := clampf(swing_time / times.x, 0.0, 1.0)
+		if u <= Cfg.WINDUP_HOLD_FRAC:
+			offset_deg = lerpf(0.0, WINDUP_COCK_DEG, _lunge_ease_out(u / Cfg.WINDUP_HOLD_FRAC))
+		else:
+			offset_deg = WINDUP_COCK_DEG
 	elif swing_time < times.x + times.y:
-		offset_deg = lerpf(-40.0, 50.0, (swing_time - times.x) / times.y)
+		offset_deg = lerpf(WINDUP_COCK_DEG, STRIKE_END_DEG, _lunge_ease_out((swing_time - times.x) / times.y))
 	else:
-		offset_deg = lerpf(50.0, 0.0, clampf((swing_time - times.x - times.y) / times.z, 0.0, 1.0))
+		offset_deg = lerpf(STRIKE_END_DEG, 0.0, _ease_in_out(clampf((swing_time - times.x - times.y) / times.z, 0.0, 1.0)))
 	return facing_angle + deg_to_rad(offset_deg)
 
 
@@ -736,11 +851,16 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		body_flash_time = BODY_FLASH_TIME  # feel pass v1: the deflect flashes and sparks at the contact point
 		_apply_body_flash()
 		_spawn_deflect_spark(attacker)
+		# Feel pass v3 (D13): the core verb zoom-kicks the camera.
+		kick_time = Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL
 	if kind == "mikiri":
 		# Moveset v1: the stomp flashes the player white and bursts a ring at their feet.
 		body_flash_time = BODY_FLASH_TIME
 		_apply_body_flash()
 		_spawn_stomp_flash()
+	if kind == "block":
+		# Feel pass v3 (D13): the player's own block sparks warm at the contact.
+		_spawn_block_spark(attacker)
 
 
 ## Mikiri stomp flash (moveset v1): the same short-lived white ring as the
@@ -754,3 +874,42 @@ func _spawn_stomp_flash() -> void:
 	spark.scale = Vector2.ONE * deflect_chain_scale()
 	host.add_child(spark)
 	spark.global_position = global_position
+
+
+## Feel pass v3 (D13): the block contact spark - the deflect ring, smaller and
+## warm-white, at the blade midpoint, so steel-on-steel reads as contact.
+func _spawn_block_spark(attacker: Combatant) -> void:
+	var host := get_parent()
+	if host == null or attacker == null or not is_instance_valid(attacker):
+		return
+	var spark := DeflectSpark.new()
+	spark.name = "BlockSpark"
+	spark.tint = Cfg.BLOCK_SPARK_TINT
+	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
+	host.add_child(spark)
+	spark.global_position = (global_position + attacker.global_position) * 0.5
+
+
+## Feel pass v3 (D13): one dash afterimage - a copy of the body polygon fading
+## out where the dash passed. Tests count them through the "dash_ghosts" group.
+func _spawn_dash_ghost() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var ghost := DashGhost.new()
+	ghost.name = "DashGhost%d" % ghosts_spawned
+	ghost.polygon = body.polygon
+	ghost.color = body.color
+	ghost.modulate = Color(1.0, 1.0, 1.0, DASH_GHOST_ALPHA)
+	host.add_child(ghost)
+	ghost.global_transform = body.global_transform
+
+
+## Inner class: the afterimage. Holds its shape for DASH_GHOST_FADE, fades to
+## invisible and frees itself.
+class DashGhost extends Polygon2D:
+	func _ready() -> void:
+		add_to_group("dash_ghosts")
+		var tw := create_tween()
+		tw.tween_property(self, "modulate:a", 0.0, Cfg.DASH_GHOST_FADE)
+		tw.tween_callback(queue_free)

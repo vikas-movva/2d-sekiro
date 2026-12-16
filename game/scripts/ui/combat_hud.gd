@@ -10,6 +10,9 @@ extends CanvasLayer
 ## Cfg.POSTURE_TWEEN_TIME (ease-out) toward the true value instead of snapping
 ## (HP stays instant), flashes white on a posture break, and a small chain
 ## count under the feedback shows the live deflect chain from step 2 on.
+## Feel pass v3 (D13): the HP bar gains a dark-red damage-lag ghost (holds
+## Cfg.HUD_GHOST_HOLD, then eases to the true value over Cfg.HUD_GHOST_EASE),
+## and the deathblow fires a full-screen flash through flash_screen().
 
 const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
 const FEEDBACK_TIME := 0.3
@@ -21,6 +24,8 @@ const POSTURE_WARN_FRAC := 0.8
 const POSTURE_WARN_MODULATE := Color(1.0, 0.15, 0.1)
 const POSTURE_BREAK_FLASH := 0.25  # seconds the posture bar flashes white on a break
 const CHAIN_FADE := 0.3             # the chain count fades over the window's last stretch
+## Feel pass v3 (D13): the HP damage ghost and the deathblow screen flash.
+const HP_GHOST_COLOR := Color(0.45, 0.08, 0.08)
 
 @onready var hp_fill: ColorRect = %HpFill
 @onready var posture_fill: ColorRect = %PostureFill
@@ -41,13 +46,47 @@ var posture_from := 0.0
 var posture_tween_t := 1.0
 var posture_frac_true := 0.0
 var posture_flash_time := 0.0
+## Feel pass v3: the HP damage ghost's own state (same ease pattern as the
+## posture bar: from / t / true), the ghost node, and the screen flash.
+var hp_ghost: ColorRect
+var hp_frac_true := 1.0
+var ghost_frac := 1.0
+var ghost_from := 1.0
+var ghost_t := 1.0
+var ghost_hold := 0.0
+var screen_flash: ColorRect
+var screen_flash_time := 0.0
+var screen_flash_alpha := 0.0
+var screen_flash_duration := 0.001
 
 
 func _ready() -> void:
+	add_to_group("combat_hud")
 	instructions.text = INSTRUCTIONS_TEXT
 	feedback_label.visible = false
 	chain_label.visible = false
 	locked_label.visible = false
+	# Feel pass v3: the screen flash sits at the back of the layer (a white
+	# veil over the 3D-ish field, under every bar and label).
+	screen_flash = ColorRect.new()
+	screen_flash.name = "ScreenFlash"
+	screen_flash.color = Color(1.0, 1.0, 1.0, 0.0)
+	screen_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen_flash.visible = false
+	add_child(screen_flash)
+	move_child(screen_flash, 0)
+	# Feel pass v3: the damage ghost rides the same bar box as the fill, just
+	# behind it (a dark-red tail that lingers where the HP was).
+	hp_ghost = ColorRect.new()
+	hp_ghost.name = "HpGhost"
+	hp_ghost.color = HP_GHOST_COLOR
+	hp_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar := hp_fill.get_parent()
+	bar.add_child(hp_ghost)
+	hp_ghost.position = hp_fill.position
+	hp_ghost.size = hp_fill.size
+	bar.move_child(hp_ghost, hp_fill.get_index())
 	get_tree().node_added.connect(_on_node_added)
 	_bind_all.call_deferred()
 
@@ -62,6 +101,8 @@ func _process(delta: float) -> void:
 	locked_label.visible = is_instance_valid(player) and player.get("lock_on_target") != null
 	_tick_posture_bar(delta)
 	_tick_chain_label()
+	_tick_hp_ghost(delta)
+	_tick_screen_flash(delta)
 
 
 func _on_node_added(_node: Node) -> void:
@@ -90,7 +131,58 @@ func _bind_all() -> void:
 # -- bars ---------------------------------------------------------------------
 
 func _on_player_hp_changed(hp: float, max_hp: float) -> void:
-	hp_fill.size.x = BAR_WIDTH * _frac(hp, max_hp)  # HP stays instant
+	var frac := _frac(hp, max_hp)
+	hp_frac_true = frac
+	hp_fill.size.x = BAR_WIDTH * frac  # HP stays instant
+	# Feel pass v3 (D13): the damage ghost. A hit drops the true value; the
+	# ghost HOLDS the old value for HUD_GHOST_HOLD, then eases down to it. A
+	# heal (or a reset) snaps the ghost up at once - lag is for damage only.
+	if frac > ghost_frac:
+		ghost_frac = frac
+		ghost_t = 1.0
+		ghost_hold = 0.0
+	elif frac < ghost_frac:
+		ghost_hold = Cfg.HUD_GHOST_HOLD
+		ghost_from = ghost_frac
+		ghost_t = 0.0
+
+
+## Feel pass v3 (D13): the ghost bar tick - hold, ease, then draw it only
+## while it trails the true value.
+func _tick_hp_ghost(delta: float) -> void:
+	if ghost_hold > 0.0:
+		ghost_hold = maxf(0.0, ghost_hold - delta)
+	elif ghost_t < 1.0:
+		ghost_t = minf(1.0, ghost_t + delta / Cfg.HUD_GHOST_EASE)
+		var k := 1.0 - pow(1.0 - ghost_t, 2.0)  # ease-out
+		ghost_frac = lerpf(ghost_from, hp_frac_true, k)
+	ghost_frac = maxf(ghost_frac, hp_frac_true)  # never below the instant fill
+	hp_ghost.size.x = BAR_WIDTH * ghost_frac
+	hp_ghost.visible = ghost_frac > hp_frac_true + 0.001
+
+
+## Feel pass v3 (D13): the deathblow screen flash - 2 frames at 0.6 alpha.
+func _tick_screen_flash(delta: float) -> void:
+	if screen_flash_time <= 0.0:
+		return
+	screen_flash_time = maxf(0.0, screen_flash_time - delta)
+	if screen_flash_time <= 0.0:
+		screen_flash.visible = false
+		screen_flash.color = Color(1.0, 1.0, 1.0, 0.0)
+		return
+	screen_flash.color = Color(1.0, 1.0, 1.0, screen_flash_alpha * screen_flash_time / screen_flash_duration)
+
+
+## Entry point for combat code. Safe without a tree or before any HUD exists.
+static func flash_screen(tree: SceneTree, alpha: float, time_s: float) -> void:
+	if tree == null:
+		return
+	var hud := tree.get_first_node_in_group("combat_hud") as CombatHud
+	if hud != null:
+		hud.screen_flash_alpha = alpha
+		hud.screen_flash_duration = maxf(time_s, 0.001)
+		hud.screen_flash_time = hud.screen_flash_duration
+		hud.screen_flash.visible = true
 
 
 ## The true value lands at once (posture_frac_true, the warn colour); only the

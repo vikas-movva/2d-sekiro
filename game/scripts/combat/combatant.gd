@@ -83,7 +83,8 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			Hitstop.trigger(Cfg.HITSTOP_DEFLECT)
 			# Feel pass v2: each branch is the ONE place its event resolves, so
 			# the camera shake fires its tier exactly once per resolution here.
-			CameraShake.shake(get_tree(), "deflect")
+			# Feel pass v3: the deflect tier kicks along attacker -> defender.
+			CameraShake.shake(get_tree(), "deflect", plane - attacker.plane)
 			strike_resolved.emit("deflect", attacker, self)
 			return "deflect"
 		"mikiri":
@@ -99,6 +100,13 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 		"block":
 			apply_posture(posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE))
 			apply_knockback(Cfg.BLOCK_PUSH, attacker.plane)
+			# Feel pass v3 (D13): a block is an impact now - 2-frame hitstop, its
+			# own 2 px shake tier kicked along the contact direction. The spark
+			# and the floating-bar flash ride the defender's strike_resolved
+			# handler and the dummy's posture bars, keeping this the one place
+			# the block resolution happens.
+			Hitstop.trigger(Cfg.HITSTOP_BLOCK)
+			CameraShake.shake(get_tree(), "block", plane - attacker.plane)
 			strike_resolved.emit("block", attacker, self)
 			return "block"
 		_:
