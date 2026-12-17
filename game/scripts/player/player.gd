@@ -238,11 +238,20 @@ func press_attack() -> void:
 			if _attack_time_left() <= Cfg.INPUT_BUFFER:
 				attack_buffer = Cfg.INPUT_BUFFER
 		State.GUARD:
+			# Feel pass v4 (D14): past the deflect window an attack press
+			# cancels the guard at once - the perfect deflect no longer has
+			# the longest dead time. Inside the window the press keeps the
+			# feel-pass-v3 buffered path below (never dropped).
+			if guard_age > Cfg.DEFLECT_WINDOW:
+				_cancel_guard()
+				_start_swing(0)
+				return
 			# Feel pass v3 (D13): the playtest found the post-deflect attack
 			# drop - a press in the guard's first 0.16 s landed inside the
-			# deflect window and was ignored. A press now lands through the
-			# WHOLE guard: buffer = the remaining guard, so the attack starts
-			# the tick the guard ends.
+			# deflect window and was ignored. A press INSIDE the window lands
+			# through the rest of the guard (D14 keeps that path; past the
+			# window it cancels, see above): buffer = the remaining guard, so
+			# the attack starts the tick the guard ends.
 			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 		State.DASH:
 			# Feel pass v2: the whole 0.18 s dash is tail; the attack starts
@@ -256,10 +265,15 @@ func press_attack() -> void:
 
 
 func press_guard() -> void:
-	# D10: a fixed-duration press. From IDLE it starts one; from GUARD it is
-	# accepted only once the current press's deflect window has expired, and
-	# then restarts window and timer (spam-deflecting restarts at up to ~3 Hz).
-	if state == State.IDLE or (state == State.GUARD and guard_age > Cfg.DEFLECT_WINDOW):
+	# D10: a fixed-duration press. From IDLE it starts one.
+	# Feel pass v4 (D14): a press while a guard is already up is IGNORED - no
+	# window re-arm. The guard runs its full GUARD_TOTAL and expires on its
+	# timer; only a press after expiry re-arms the window (the old rule re-armed
+	# the moment the window had expired, so a ~6 Hz mash auto-deflected most
+	# strikes). A mash now covers at most DEFLECT_WINDOW of every GUARD_TOTAL,
+	# and every strike met by the rest of the guard is a block that costs self
+	# posture.
+	if state == State.IDLE:
 		guard_age = 0.0
 		_enter(State.GUARD)
 		return
@@ -346,16 +360,38 @@ func press_dash() -> void:
 				return
 			_start_dash()
 			return
-		# Feel pass v3 (D13): the dash is buffered from a committed guard, an
-		# attack's recovery tail or hitstun, and consumed when that state ends
-		# (below the attack and guard buffers). A guard press of a whole 0.34 s
-		# guard is a long lead, but the dash IS the answer to the sweep, so the
-		# press is forgiven the whole way through.
-		State.GUARD, State.HITSTUN:
+		State.GUARD:
+			# Feel pass v4 (D14): past the deflect window the dash cancels the
+			# guard at once - the dash IS the answer to the sweep, and a
+			# player who has just deflected must not wait out the guard to
+			# move. On cooldown the press is refused like an IDLE press and
+			# the guard runs on. Inside the window the buffered path stays.
+			if guard_age > Cfg.DEFLECT_WINDOW:
+				if dash_cooldown > 0.0:
+					return
+				_cancel_guard()
+				_start_dash()
+				return
+			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
+		# Feel pass v3 (D13): the dash is buffered from hitstun, an attack's
+		# recovery tail or the guard's deflect window, and consumed when that
+		# state ends (below the attack and guard buffers). A guard press of a
+		# whole 0.34 s guard is a long lead, but the dash IS the answer to the
+		# sweep, so the press is forgiven the whole way through.
+		State.HITSTUN:
 			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
 		State.ATTACK:
 			if _attack_time_left() <= Cfg.DASH_BUFFER:
 				dash_buffer = Cfg.DASH_BUFFER
+
+
+## Feel pass v4 (D14): the guard cancel - drops a live guard for an immediate
+## attack or dash and clears every pending input buffer, so a press buffered
+## inside the window cannot fire a second action when the new one ends.
+func _cancel_guard() -> void:
+	attack_buffer = 0.0
+	guard_buffer = 0.0
+	dash_buffer = 0.0
 
 
 ## Feel pass v3: the dash start, shared by the direct press and the buffered

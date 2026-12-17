@@ -13,7 +13,7 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
-const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn"]
+const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
 ## light = short and high (cutoff sweeps up), heavy = longer and lower (sweeps
@@ -45,6 +45,8 @@ func _ready() -> void:
 	for cue: String in WHOOSHES:
 		_voices[cue] = _make_voices(cue.capitalize(), _build_whoosh(WHOOSHES[cue]))
 	_voices["perilous_warn"] = _make_voices("PerilousWarn", _build_perilous_warn())
+	# Feel pass v4 (D14): the player's death beat.
+	_voices["player_death"] = _make_voices("PlayerDeath", _build_player_death())
 
 
 ## Plays a cue at `pitch` (1.0 = as synthesized); a no-op for an unknown cue
@@ -301,4 +303,28 @@ func _build_perilous_warn() -> AudioStreamWAV:
 		var tick := sin(phase) + sin(2.0 * phase) * 0.3
 		var click := rng.randf_range(-1.0, 1.0) * 0.2 * exp(-t / 0.004)
 		bytes.encode_s16(i * 2, _pcm16((tick * exp(-t / 0.05) + click) * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Player death (feel pass v4, D14): a 220 -> 55 Hz tone falling under soft
+## low-passed noise for 0.6 s - a drop, not a stop - so the defeat has its own
+## low voice next to the deathblow's short boom. The HUD plays it on player.died.
+func _build_player_death() -> AudioStreamWAV:
+	const DURATION := 0.6
+	const VOLUME := 0.5
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5E1CB
+	var phase := 0.0
+	var lp := 0.0
+	var a := 1.0 - exp(-TAU * 400.0 / RATE)
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(220.0, 55.0, u) / RATE
+		lp += a * (rng.randf_range(-1.0, 1.0) - lp)
+		var v := sin(phase) * (1.0 - u) + lp * exp(-t / 0.2) * 0.25
+		bytes.encode_s16(i * 2, _pcm16(v * VOLUME * _tail(t, DURATION)))
 	return _wav(bytes)

@@ -11,6 +11,8 @@ extends Node
 ## hitstop releases); the deathblow tier rotates the camera slightly so the big
 ## shake reads as a kick, not 24 frames of jitter; offsets ease toward their
 ## noise target instead of teleporting between frames, so tiers stay smooth.
+## Feel pass v4 (D14): a "death" tier for the player's death beat, and the
+## tick runs in _physics_process so --fixed-fps makes the decay deterministic.
 ##
 ## The shake is FROZEN while Hitstop is active: nothing decays and the offset
 ## holds, so the shake starts the moment the freeze releases and the two read
@@ -36,6 +38,8 @@ const TIERS := {
 	"block": [Cfg.SHAKE_BLOCK_PX, Cfg.SHAKE_BLOCK_TIME, 0.0, 0.0],
 	"break": [Cfg.SHAKE_BREAK_PX, Cfg.SHAKE_BREAK_TIME, 0.0, 0.0],
 	"deathblow": [Cfg.SHAKE_DEATHBLOW_PX, Cfg.SHAKE_DEATHBLOW_TIME, 0.0, Cfg.SHAKE_DEATHBLOW_ROT],
+	# Feel pass v4 (D14): the player's death beat (fired by the HUD on player.died).
+	"death": [Cfg.SHAKE_DEATH_PX, Cfg.SHAKE_DEATH_TIME, 0.0, 0.0],
 }
 ## Exponential decay over the tier's life: amplitude * exp(-DECAY * progress).
 ## 4.0 leaves ~2% of the amplitude at the end of the life, so the table's life
@@ -64,7 +68,10 @@ func _ready() -> void:
 	_rng.seed = 0x5A4E  # deterministic noise; the amplitudes are the spec, not the sequence
 
 
-func _process(delta: float) -> void:
+## Feel pass v4 (D14): ticks in _physics_process, not _process - the decay and
+## the kick land are asserted by the fixed-fps test suite, and a wall-clock
+## delta made the shake run on a different clock than the logic it decorates.
+func _physics_process(delta: float) -> void:
 	var cam := get_parent() as Camera2D
 	if cam == null:
 		return

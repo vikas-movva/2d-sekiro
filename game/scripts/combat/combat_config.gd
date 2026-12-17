@@ -11,8 +11,11 @@ const DEFLECT_WINDOW := 0.16
 ## GUARD_TOTAL seconds; its first DEFLECT_WINDOW is the deflect window, the rest
 ## blocks. Exit is by this timer only (the release edge is ignored), so a
 ## release that lands inside a deflect's hitstop can no longer leave the player
-## stuck guarding. A new press restarts window and timer once the current
-## press's window has expired.
+## stuck guarding. Feel pass v4 (D14): a press during a live guard is IGNORED
+## (no window re-arm) - the guard runs its full GUARD_TOTAL and only a press
+## after expiry re-arms, so mashing cannot auto-deflect. An attack or dash press
+## past DEFLECT_WINDOW cancels the guard at once; presses inside the window keep
+## the buffered path.
 const GUARD_TOTAL := 0.34
 const GUARD_ARC_RAD := deg_to_rad(75.0)
 
@@ -143,6 +146,15 @@ const SHAKE_DEATHBLOW_TIME := 0.40
 ## the camera up to +/- this many degrees so the big shake reads as a kick.
 const SHAKE_KICK_PX := 3.0
 const SHAKE_DEATHBLOW_ROT := 1.5
+## Feel pass v4 (D14): the player's death beat - its own shake tier, a red
+## screen flash (PLAYER_DEATH_FLASH_ALPHA fading over PLAYER_DEATH_FLASH_TIME,
+## tinted PLAYER_DEATH_FLASH_COLOR) and the "player_death" cue. The HUD owns the
+## beat and fires all three on player.died.
+const SHAKE_DEATH_PX := 9.0
+const SHAKE_DEATH_TIME := 0.30
+const PLAYER_DEATH_FLASH_ALPHA := 0.35
+const PLAYER_DEATH_FLASH_TIME := 0.30
+const PLAYER_DEATH_FLASH_COLOR := Color(1.0, 0.1, 0.1)
 ## Deathblow zoom punch: the camera's resting zoom and the peak it reaches
 ## across the deathblow beat (owned by the player's DEATHBLOW_EXEC timer),
 ## easing back after. The player's Camera2D carries CAMERA_ZOOM in the scene
@@ -151,7 +163,8 @@ const CAMERA_ZOOM := 1.5
 const CAMERA_ZOOM_DEATHBLOW := 1.62
 ## Feel pass v3: the deflect zoom kick - the core verb gets its own small zoom
 ## pulse, rising over ZOOM_KICK_RISE and easing back over ZOOM_KICK_FALL.
-const CAMERA_ZOOM_DEFLECT := 1.515
+## Feel pass v4 (D14): the peak goes 1.515 -> 1.56, a visible 4% punch.
+const CAMERA_ZOOM_DEFLECT := 1.56
 const ZOOM_KICK_RISE := 0.05
 const ZOOM_KICK_FALL := 0.12
 ## Victim hit flash (white body tint) on HP damage, and the red guard-arc flash
@@ -188,19 +201,29 @@ const WINDUP_HOLD_FRAC := 0.7
 ## Block feedback beyond the hitstop/shake above: the block spark's scale and
 ## warm-white tint, and the floating-bar flash any posture rise of at least
 ## BLOCK_BAR_FLASH_MIN earns (BLOCK_BAR_FLASH_TIME; a deflect-tier rise of
-## DEFLECT_POSTURE or more keeps the longer DEFLECT_BAR_FLASH_TIME).
+## DEFLECT_POSTURE or more keeps the longer DEFLECT_BAR_FLASH_TIME). Feel pass
+## v4 (D14): the tiers read by COLOR - a block-tier rise flashes
+## BLOCK_BAR_FLASH_COLOR, a deflect-tier rise flashes DEFLECT_BAR_FLASH_COLOR and
+## scales the bar xDEFLECT_BAR_FLASH_SCALE for the flash's length.
 const BLOCK_SPARK_SCALE := 0.6
 const BLOCK_SPARK_TINT := Color(1.0, 0.9, 0.7)
 const BLOCK_BAR_FLASH_MIN := 4.0
 const BLOCK_BAR_FLASH_TIME := 0.06
+const BLOCK_BAR_FLASH_COLOR := Color(1.0, 0.6, 0.2)
 const DEFLECT_BAR_FLASH_TIME := 0.10
+const DEFLECT_BAR_FLASH_COLOR := Color.WHITE
+const DEFLECT_BAR_FLASH_SCALE := 1.3
 ## Perilous attack indicators: the warn sting cue at windup entry, the
-## telegraph's alpha pulse, and the red danger mark above the dummy.
+## telegraph, and the red danger mark above the dummy. Feel pass v4 (D14): the
+## telegraph alpha is PHASE-LOCKED - it fills TELEGRAPH_PULSE_MIN ->
+## TELEGRAPH_PULSE_MAX with windup progress and holds MAX through the strike
+## (the free-running pulse is gone); the danger mark scales
+## DANGER_MARK_SCALE_MIN + DANGER_MARK_SCALE_GAIN x the same progress.
 const TELEGRAPH_PULSE_MIN := 0.4
 const TELEGRAPH_PULSE_MAX := 0.9
-const TELEGRAPH_PULSE_HZ := 6.0
 const DANGER_MARK_Y := -60.0
-const DANGER_MARK_HZ := 6.0
+const DANGER_MARK_SCALE_MIN := 0.9
+const DANGER_MARK_SCALE_GAIN := 0.35
 ## Deathblow impact frame: the victim holds a white silhouette for this many
 ## 60-fps frames before hiding (0.033 s), the slash line wipes in over
 ## DEATHBLOW_SLASH_WIPE, the HUD flashes the screen at DEATHBLOW_FLASH_ALPHA
@@ -214,6 +237,10 @@ const DEATHBLOW_PING_PITCH := 0.7
 ## the true HP over HUD_GHOST_EASE.
 const HUD_GHOST_HOLD := 0.15
 const HUD_GHOST_EASE := 0.35
+## Feel pass v4 (D14): heavy anticipation - the dummy's heavy swings cock the
+## sword this far back over the draw-back hold (light slashes keep the dummy's
+## own -50, the player's its own -40), so the finisher reads from the windup.
+const DUMMY_HEAVY_WINDUP_SWORD_DEG := -75.0
 
 ## Dummy combo patterns, one dict per swing: type ("slash" or "stab", moveset
 ## v1), windup seconds before the active frames, gap seconds before the next

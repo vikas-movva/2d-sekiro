@@ -98,7 +98,7 @@ var last_combo_index := 0              # start_combo(-1) never repeats this one
 var sword_offset := 0.0                # radians relative to facing_angle
 var entry_sword_offset := 0.0          # sword_offset when the current state began
 var body_flash_time := 0.0
-var pulse_time := 0.0
+var pulse_time := 0.0                 # the deathblow-ready marker's pulse clock (feel pass v4: the perilous telegraph is phase-locked and no longer uses it)
 var last_posture := 0.0
 var bars: DummyBars
 ## Feel pass v1: strike flash fade countdown (seconds) and its reused wedge node.
@@ -291,12 +291,14 @@ func _tick_state(delta: float) -> void:
 			# Feel pass v3 (D13): the deathblow impact frame - the corpse holds
 			# as a white silhouette for DEATHBLOW_SILHOUETTE_FRAMES before it
 			# hides (set in _enter_dead), so the enemy is cut, not deleted.
+			# Feel pass v4 (D14): the HP death takes the same hold-then-hide.
 			if silhouette_time > 0.0:
 				silhouette_time = maxf(0.0, silhouette_time - delta)
 				if silhouette_time <= 0.0:
 					body.visible = false
 					sword.visible = false
 					dropped_sword.visible = false
+					marker.visible = false
 					visible = false
 			if state_time >= Cfg.DUMMY_RESPAWN_TIME:
 				_respawn()
@@ -557,19 +559,16 @@ func _enter_dead(from_deathblow: bool) -> void:
 		# Hitstop on top would stall that state (Combatants skip
 		# _physics_process while frozen) and double the beat to ~0.9 s.
 		_spawn_death_flash()
-		# Feel pass v3 (D13): the impact frame - the corpse holds as an
-		# over-bright white silhouette for DEATHBLOW_SILHOUETTE_FRAMES (0.033 s)
-		# before it hides, so the enemy is cut rather than popping out of
-		# existence. The DEAD branch in _tick_state does the hiding.
-		silhouette_time = float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0
-		body_flash_time = silhouette_time  # the body flash drives the white modulate
-		_apply_body_flash()
-		return
-	body.visible = false
-	sword.visible = false
-	dropped_sword.visible = false
+	# Feel pass v3 (D13): the impact frame - the corpse holds as an
+	# over-bright white silhouette for DEATHBLOW_SILHOUETTE_FRAMES (0.033 s)
+	# before it hides, so the enemy is cut rather than popping out of
+	# existence. The DEAD branch in _tick_state does the hiding.
+	# Feel pass v4 (D14): the HP death holds the same silhouette - it used to
+	# pop out of existence the tick it died.
+	silhouette_time = float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0
+	body_flash_time = silhouette_time  # the body flash drives the white modulate
+	_apply_body_flash()
 	marker.visible = false
-	visible = false
 
 func _respawn() -> void:
 	plane = spawn_plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
@@ -735,19 +734,21 @@ func _spawn_block_spark(attacker: Combatant) -> void:
 func _on_posture_changed(new_posture: float, _max_posture: float, _is_broken: bool) -> void:
 	var rise := new_posture - last_posture
 	last_posture = new_posture
+	# Feel pass v4 (D14): the tiers read by COLOR - a block-tier rise flashes
+	# the bar orange, a deflect-tier rise flashes it white and pops it x1.3.
 	if rise > 0.0 and rise >= Cfg.DEFLECT_POSTURE:
 		# Feel pass v1: the DEFLECT / MIKIRI posture charge flashes body and bars
 		# white. (Before feel pass v2 a block's small rise flashed the body too;
 		# the block now reads as the red guard ring, see _on_strike_resolved.)
 		body_flash_time = BODY_FLASH_TIME
 		_apply_body_flash()
-		bars.flash_time = Cfg.DEFLECT_BAR_FLASH_TIME
+		bars.flash(Cfg.DEFLECT_BAR_FLASH_TIME, Cfg.DEFLECT_BAR_FLASH_COLOR, Cfg.DEFLECT_BAR_FLASH_SCALE)
 	elif rise >= Cfg.BLOCK_BAR_FLASH_MIN:
 		# Feel pass v3 (D13): a BLOCKED strike lands 8-12 posture - the bar
 		# flash used to fire only at 26+, so blocks never lit the bar. Any
 		# rise of at least BLOCK_BAR_FLASH_MIN now flashes it briefly; a
 		# deflect-tier rise keeps the longer flash above.
-		bars.flash_time = Cfg.BLOCK_BAR_FLASH_TIME
+		bars.flash(Cfg.BLOCK_BAR_FLASH_TIME, Cfg.BLOCK_BAR_FLASH_COLOR, 1.0)
 	bars.on_posture_changed()  # feel pass v2: the visual bar eases toward the new value
 
 
@@ -865,9 +866,13 @@ func _update_strike_flash(delta: float) -> void:
 ## Moveset v1 telegraphs: the sweep's red ring at its real 1.1-tile radius and
 ## the lunge's red line along the thrust path (following the facing through the
 ## windup, locked from windup end). Both live for the attack's WINDUP + STRIKE.
-## Feel pass v3 (D13): the telegraph's alpha PULSES (0.4 to 0.9 at 6 Hz)
-## instead of sitting static, and the red danger mark rides above the dummy
-## for the whole perilous windup + strike - the screen-symbol read.
+## Feel pass v3 (D13): the red danger mark rides above the dummy for the whole
+## perilous windup + strike - the screen-symbol read.
+## Feel pass v4 (D14): the telegraph is PHASE-LOCKED - its alpha fills
+## TELEGRAPH_PULSE_MIN -> TELEGRAPH_PULSE_MAX with windup progress
+## (state_time / windup time) and holds MAX through the strike, and the danger
+## mark swells with the same progress, so the ring and line read
+## time-to-resolve instead of a free-running pulse.
 func _update_telegraphs() -> void:
 	var winding := state == State.WINDUP or state == State.STRIKE
 	sweep_telegraph.visible = winding and attack_kind == "sweep"
@@ -875,15 +880,22 @@ func _update_telegraphs() -> void:
 	danger_mark.visible = winding and _is_perilous()
 	var pulse_color := TELEGRAPH_COLOR
 	if sweep_telegraph.visible or lunge_telegraph.visible:
-		var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * Cfg.TELEGRAPH_PULSE_HZ)
-		pulse_color.a = lerpf(Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, pulse)
-		var mark_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * Cfg.DANGER_MARK_HZ)
-		danger_mark.scale = Vector2.ONE * lerpf(0.9, 1.25, mark_pulse)
+		var progress := _windup_progress()
+		pulse_color.a = lerpf(Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, progress)
+		danger_mark.scale = Vector2.ONE * (Cfg.DANGER_MARK_SCALE_MIN + Cfg.DANGER_MARK_SCALE_GAIN * progress)
 	sweep_telegraph.default_color = pulse_color
 	lunge_telegraph.default_color = pulse_color
 	if lunge_telegraph.visible:
 		var dir := Iso.project_dir(lunge_angle if state == State.STRIKE else facing_angle)
 		lunge_telegraph.points = PackedVector2Array([Vector2.ZERO, dir * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX])
+
+
+## Feel pass v4 (D14): how far into its windup the live attack is, 0 at windup
+## entry, 1 at windup end - and 1 for the whole strike (the telegraph holds).
+func _windup_progress() -> float:
+	if state == State.STRIKE:
+		return 1.0
+	return clampf(state_time / _windup_time(), 0.0, 1.0)
 
 ## Feel pass v3 (D13): blade anticipation, same shape as the player's - the
 ## windup eases OUT to the cocked angle over the first WINDUP_HOLD_FRAC and
@@ -933,6 +945,11 @@ func _windup_sword_deg() -> float:
 			return SWEEP_WINDUP_SWORD_DEG
 		"stab", "lunge":
 			return STAB_SWORD_DEG
+	# Feel pass v4 (D14): a heavy slash cocks further back than a light one, so
+	# the finisher reads from the windup alone. Visual only: the hit test is
+	# the Cfg arc, not the drawn sword.
+	if _swing().get("heavy", false):
+		return Cfg.DUMMY_HEAVY_WINDUP_SWORD_DEG
 	return WINDUP_SWORD_DEG
 
 func _strike_sword_deg() -> float:
@@ -1010,7 +1027,11 @@ func _arc_points(center_angle: float, half_span_deg: float, radius: float) -> Pa
 ## Floating HP / posture bars, drawn in the dummy's local space. HP is instant.
 ## Feel pass v2: the posture bar fills and drains over Cfg.POSTURE_TWEEN_TIME
 ## with an ease-out toward the true value (posture_frac_true() reads it at
-## once), flashes white on a deflect (feel pass v1) and on a posture break.
+## once), flashes on a deflect (feel pass v1) and on a posture break.
+## Feel pass v4 (D14): the flash takes a COLOR and a SCALE - a block-tier rise
+## flashes orange at x1, a deflect-tier rise flashes white and pops the bar
+## xDEFLECT_BAR_FLASH_SCALE for the flash - and the decay ticks in
+## _physics_process so --fixed-fps makes it deterministic.
 class DummyBars extends Node2D:
 	const WIDTH := 64.0
 	const HP_Y := -40.0        # bars float just above the compact top-down body
@@ -1027,17 +1048,24 @@ class DummyBars extends Node2D:
 	var dummy: Combatant
 	var flash_time := 0.0
 	var break_flash_time := 0.0
+	## Feel pass v4 (D14): the live flash's tint (orange block tier / white deflect tier).
+	var flash_color := Color.WHITE
 	## The VISUAL posture fraction (eased) and its tween: posture_from is what
 	## was shown when the value last changed, tween_t the 0..1 ease progress.
 	var posture_shown := 0.0
 	var posture_from := 0.0
 	var tween_t := 1.0
 
-	func _process(delta: float) -> void:
+	## Feel pass v4 (D14): ticks in _physics_process, not _process - the flash
+	## decay is asserted by the fixed-fps suite, and a wall-clock delta made the
+	## bar run on a different clock than the posture logic it mirrors.
+	func _physics_process(delta: float) -> void:
 		var dirty := false
 		if flash_time > 0.0:
 			flash_time = maxf(0.0, flash_time - delta)
 			dirty = true
+			if flash_time <= 0.0:
+				scale = Vector2.ONE  # the deflect-tier pop ends with the flash
 		if break_flash_time > 0.0:
 			break_flash_time = maxf(0.0, break_flash_time - delta)
 			dirty = true
@@ -1049,17 +1077,29 @@ class DummyBars extends Node2D:
 		if dirty:
 			queue_redraw()
 
+
 	## The true posture fraction: immediate and Cfg-accurate (the logic value).
 	func posture_frac_true() -> float:
 		if dummy == null or dummy.max_posture <= 0.0:
 			return 0.0
 		return clampf(dummy.posture / dummy.max_posture, 0.0, 1.0)
 
+
 	## Feel pass v2: a change retargets the ease from what is shown right now.
 	func on_posture_changed() -> void:
 		posture_from = posture_shown
 		tween_t = 0.0
 		queue_redraw()
+
+
+	## Feel pass v4 (D14): flash the posture bar in `tint` for `time` seconds,
+	## at `bar_scale` for the flash's length (1.0 = no pop).
+	func flash(time: float, tint: Color, bar_scale := 1.0) -> void:
+		flash_time = time
+		flash_color = tint
+		scale = Vector2.ONE * bar_scale
+		queue_redraw()
+
 
 	func on_posture_broken() -> void:
 		break_flash_time = BREAK_FLASH_TIME
@@ -1074,7 +1114,7 @@ class DummyBars extends Node2D:
 		draw_rect(Rect2(-WIDTH * 0.5, POSTURE_Y, WIDTH, POSTURE_HEIGHT), BACK_COLOR)
 		var posture_color := BROKEN_COLOR if dummy.broken else POSTURE_COLOR
 		if flash_time > 0.0:
-			posture_color = Color.WHITE  # just got deflected
+			posture_color = flash_color  # feel pass v4: orange for a block, white for a deflect
 		if break_flash_time > 0.0:
 			posture_color = Color.WHITE  # posture break flash (feel pass v2)
 		draw_rect(Rect2(-WIDTH * 0.5, POSTURE_Y, WIDTH * posture_shown, POSTURE_HEIGHT), posture_color)

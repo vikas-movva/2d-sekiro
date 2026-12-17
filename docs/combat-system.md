@@ -22,7 +22,7 @@ Status: SETTLED for the combat prototype (M1-2 merged) 2026-12-12 via decisions 
 
 ## The one-button deflect (core rule)
 
-Pressing deflect raises guard for a FIXED duration: 0.34 s total, never dependent on how long the button or trigger is held. The first 0.16 s of that state is the deflect window; a strike landing inside it deflects (no HP loss, no self posture, attacker's posture spikes, attacker shoved). A strike landing after the window but within the 0.34 s is a block: no HP loss, self posture fills. No guard: hit. The state ends on its own timer and returns to idle; releasing early changes nothing. A new press is accepted once the current press's deflect window has expired, so spam-deflecting restarts the window at up to ~3 Hz. Deflect does not interrupt an enemy combo; only posture break does. Blocking the heavy finisher costs more than deflecting it.
+Pressing deflect raises guard for a FIXED duration: 0.34 s total, never dependent on how long the button or trigger is held. The first 0.16 s of that state is the deflect window; a strike landing inside it deflects (no HP loss, no self posture, attacker's posture spikes, attacker shoved). A strike landing after the window but within the 0.34 s is a block: no HP loss, self posture fills. No guard: hit. The state ends on its own timer and returns to idle; releasing early changes nothing. A press while a guard is already up is ignored (no window re-arm): the guard runs its full 0.34 s and expires, and only a press after expiry re-arms the window, so mashing cannot auto-deflect - at best 0.16 s of every 0.34 s press is a window, and every strike that lands in the rest is a block that costs self posture. Past the window an attack or dash press cancels the guard at once (D14). Deflect does not interrupt an enemy combo; only posture break does. Blocking the heavy finisher costs more than deflecting it.
 
 Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited guard on button release, but a release that lands during a deflect's hitstop is swallowed (combatants skip input polling while frozen), leaving the player stuck in guard with no timeout. The fixed-duration state removes the release edge entirely; the timer always ends the guard.
 
@@ -31,7 +31,7 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Value | Number |
 |---|---|
 | Deflect window | 0.16 s from press |
-| Guard total duration | 0.34 s fixed per press (window + follow-through block); re-press accepted after the window expires |
+| Guard total duration | 0.34 s fixed per press (window + follow-through block); a press during a live guard is ignored, the next press after expiry re-arms; an attack or dash press past the 0.16 s window cancels the guard at once (the dash needs its cooldown ready) |
 | Guard arc | 75 degrees either side of facing (auto vs locked target) |
 | Player HP / posture | 100 / 100 |
 | Player posture decay | 12 per s after 1.1 s pause |
@@ -66,21 +66,22 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Lunge (perilous) | chosen from 1.8 to 3.4 tiles separation; windup 0.62 with a red line telegraph, facing locks at windup end; dash 2.2 tiles over 0.22 s; hit at dash end if within 0.9 tiles and 30 degrees of the lunge direction; damage 30; guard does nothing (Mikiri or dash only) |
 | Mikiri counter | a lunge thrust landing while the player is inside the deflect window: no damage or posture to the player; dummy takes 40 posture, is shoved 0.3 tiles and forced into recover for RECOVER + 0.4 s; 0.12 s hitstop; white stomp flash and its own sound cue |
 | Perilous cooldown | at least 3.5 s between perilous attacks; sweep picked 35% of the time when separation is under 1.2 tiles; lunge picked 45% of the time in its band; otherwise normal combos |
-| Blade anticipation easing | windup eases out to the cocked angle over its first 70% and holds the last 30% (the draw-back read); strike eases out; recover eases in-out; both fighters, endpoints and resolve point unchanged |
-| Attack indicators | perilous warn sting at windup entry; telegraph alpha pulses 0.4 to 0.9 at 6 Hz; red danger mark above the dummy during a perilous windup/strike |
+| Blade anticipation easing | windup eases out to the cocked angle over its first 70% and holds the last 30% (the draw-back read); strike eases out; recover eases in-out; both fighters, endpoints and resolve point unchanged; the dummy's heavy swings cock to -75 degrees (light slashes keep -50, the player's own cock stays -40) |
+| Attack indicators | perilous warn sting at windup entry; telegraph alpha fills 0.4 to 0.9 with windup progress (state_time / windup time) and holds 0.9 through the strike; red danger mark above the dummy during a perilous windup/strike, scale 0.9 + 0.35 x progress |
 | Hitstop | deflect 0.09 s, hit 0.05 s, mikiri 0.12 s, block 0.03 s, deathblow 0.45 s |
-| Camera shake (amplitude / duration) | light hit 3 px / 0.12 s; heavy hit 5 px / 0.16 s; deflect 4 px / 0.14 s with a 3 px directional kick along attacker-to-defender; mikiri 6 px / 0.18 s; block 2 px / 0.10 s; posture break 8 px / 0.25 s; deathblow 10 px / 0.40 s with a +/-1.5 degree rotation; px are screen px (offset applied divided by the camera zoom); frozen while hitstop is active |
-| Camera zoom | deathblow punch 1.5 to 1.62 across the beat; deflect kick 1.5 to 1.515 (rise 0.05 s, ease back 0.12 s) |
-| Block feedback | 0.03 s hitstop, 2 px / 0.10 s shake, 0.6-scale warm-white spark at the blade midpoint, floating-bar flash on any posture rise >= 4 (0.06 s; rises >= 26 keep 0.10 s) |
+| Camera shake (amplitude / duration) | light hit 3 px / 0.12 s; heavy hit 5 px / 0.16 s; deflect 4 px / 0.14 s with a 3 px directional kick along attacker-to-defender; mikiri 6 px / 0.18 s; block 2 px / 0.10 s; posture break 8 px / 0.25 s; deathblow 10 px / 0.40 s with a +/-1.5 degree rotation; player death 9 px / 0.30 s; px are screen px (offset applied divided by the camera zoom); frozen while hitstop is active |
+| Camera zoom | deathblow punch 1.5 to 1.62 across the beat; deflect kick 1.5 to 1.56 (rise 0.05 s, ease back 0.12 s) |
+| Block feedback | 0.03 s hitstop, 2 px / 0.10 s shake, 0.6-scale warm-white spark at the blade midpoint, floating-bar flash on any posture rise >= 4 (orange 1.0/0.6/0.2, 0.06 s; a deflect-tier rise >= 26 flashes white 0.10 s and scales the bar x1.3 for the flash) |
 | Hit flash | victim white tint 0.08 s on HP damage; guarding dummy's arc red 0.10 s on posture landing |
 | Swing trail | ribbon along the swing arc for the active phase, 0.15 s fade; white, perilous red |
 | Swing whoosh | attacker-side cue at active entry, pitch and duration by weight (light, heavy, stab, perilous); dash has its own whoosh_dash at dash start |
-| Deathblow impact frame | 2-frame over-bright white silhouette before the corpse hides; slash line wipes in over 0.08 s; 2-frame 0.6-alpha screen flash; deflect ping layered at pitch 0.7 under the boom |
-| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer); an attack press lands through the whole guard (buffer = max(0.18, remaining guard)); attack / guard / dash presses during hitstun buffer at the remaining time |
+| Deathblow impact frame | 2-frame over-bright white silhouette before the corpse hides (the dummy's HP death holds the same silhouette); slash line wipes in over 0.08 s; 2-frame 0.6-alpha screen flash; deflect ping layered at pitch 0.7 under the boom |
+| Player death beat | "DEFEAT" callout in red at top priority (fades over 0.3 s); death shake tier 9 px / 0.30 s; "player_death" cue (0.6 s, 220 to 55 Hz falling tone under soft noise); red screen flash 1.0/0.1/0.1 at 0.35 alpha fading over 0.30 s |
+| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer); an attack press inside the guard's 0.16 s window lands through the rest of the guard (buffer = max(0.18, remaining guard)), past it the press cancels the guard (D14); attack / guard / dash presses during hitstun buffer at the remaining time |
 | Posture bar tween | 0.12 s ease-out on fill and drain; posture break flashes the bar |
 | Floor marks | slash decal per open-hit resolve point, cap 32, 6 s fade |
 | Deflect chain | within 1.2 s: spark scale and cue pitch +15% per step, cap 5 steps |
-| HP damage ghost | dark-red trailing bar on the HUD holds 0.15 s then eases to the true HP over 0.35 s |
+| HP damage ghost | dark-red trailing bar on the HUD holds 0.15 s then eases to the true HP over 0.35 s; the bar's back panel is opaque near-black with a 1 px light border |
 | Lock-on | range 12.5 tiles, turn rate 12 rad per s |
 | Arena | 16 x 16 tiles, playable plane 1..15, camera follows the player |
 
@@ -121,6 +122,20 @@ Driven by a user-relayed playtest plus the pass v2 Critic verdict. The playtest 
 - Deathblow impact frame: the victim holds a 2-frame white silhouette, the slash line wipes in over 0.08 s, a 2-frame screen flash fires at 0.6 alpha, and a deflect ping layered at pitch 0.7 sits under the boom - the climax lands instead of the enemy popping out of existence.
 - Camera answers the core verb: a deflect zoom kick (1.5 to 1.515, rise 0.05 s, ease back 0.12 s) and a 3 px directional kick along attacker-to-defender that lands as the freeze releases; the deathblow shake tier rotates up to +/-1.5 degrees; shake offsets are applied divided by the camera zoom so the table's px are true screen px.
 - HUD: the HP bar gains a dark-red damage-lag ghost (holds 0.15 s, eases to the true value over 0.35 s) so hit sizes read during a flurry.
+
+## Feel pass v4 (D14, 2026-12-16)
+
+Driven by the pass v3 Critic's 7.6/10 verdict. The deflect loop was exploitable (a guard mash re-armed the window at up to ~3 Hz and auto-deflected most strikes), the perfect deflect had the longest dead time, player death was a silent stop, and the polish layer was illegible in three places. Fixes, all under the visual-truth rule:
+
+- Mash-proof deflect: a press during a live guard is ignored; the guard runs its full 0.34 s and only a press after expiry re-arms the window. Deflect coverage is at most 0.16 s per 0.34 s press, and every strike met by the rest of the guard is a block that costs the blocker self posture (14 / 20).
+- Guard cancel: an attack or dash press past the 0.16 s window cancels the guard at once, so a deflect is never punished by the guard's own follow-through. Presses inside the window keep the buffered path.
+- Player death beat: a "DEFEAT" callout, a death shake tier, its own low cue and a red screen flash (table). The screen flash takes a tint now; the deathblow's white flash is unchanged.
+- Deflect zoom kick 1.5 to 1.56 so the core verb visibly moves the camera.
+- Phase-locked perilous telegraph: the ring / line alpha fills with windup progress and holds at full through the strike; the danger mark swells with the same progress. The free-running 6 Hz pulse is gone, so the telegraph reads time-to-resolve, not just category.
+- Bar flash tiers by color: block-tier rises flash orange, deflect-tier rises flash white and pop the bar x1.3. Same 0.06 / 0.10 s split.
+- Heavy anticipation: the dummy cocks heavy swings to -75 degrees so the finisher reads from the windup alone.
+- Deterministic harness: shake decay, the floating-bar flash decay, the HUD ghost / feedback / flash ticks and the floor-mark fade tick in _physics_process, and the test harness pins the global RNG (the dummy's idle AI rolls on it), so the fixed-fps test suite runs the same every time.
+- Small fixes: the dummy's HP death holds the 2-frame white silhouette before hiding; the HUD HP back panel is opaque near-black with a light border; swing_trail.gd no longer shadows Polygon2D.color.
 
 
 ## Deferred (unchanged proposals)

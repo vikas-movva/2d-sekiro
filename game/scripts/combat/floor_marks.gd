@@ -37,7 +37,10 @@ func _ready() -> void:
 	_rng.seed = 0xF100
 
 
-func _process(delta: float) -> void:
+## Feel pass v4 (D14): ticks in _physics_process, not _process - the 6 s fade
+## is asserted by the fixed-fps suite (live_count after the fade), and a
+## wall-clock delta let the expiry frame drift run to run.
+func _physics_process(delta: float) -> void:
 	if marks.is_empty():
 		return
 	for mark in marks:

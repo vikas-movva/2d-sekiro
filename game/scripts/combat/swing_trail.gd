@@ -25,22 +25,23 @@ var _reveal_frame := -1
 
 ## Angular reveal: the band grows from the swing's start edge (center -
 ## half_span) toward its end edge as t goes 0 -> 1. A full t is exactly the
-## hitbox arc, inner_px..outer_px.
-func reveal_arc(center: float, half_span: float, inner_px: float, outer_px: float, t: float, color: Color) -> void:
+## hitbox arc, inner_px..outer_px. `tint` is the ribbon colour (named so it does
+## not shadow Polygon2D.color - feel pass v4).
+func reveal_arc(center: float, half_span: float, inner_px: float, outer_px: float, t: float, tint: Color) -> void:
 	var from := center - half_span
 	var to := from + 2.0 * half_span * clampf(t, 0.0, 1.0)
 	var pts := _arc(from, to, outer_px)
 	pts.append_array(_arc(to, from, inner_px))
-	_show(pts, color)
+	_show(pts, tint)
 
 
 ## Radial reveal for a thrust: the narrow cone (center +- half_span) extends
 ## from inner_px out to lerp(inner_px, outer_px, t) as the blade shoots out.
-func reveal_thrust(center: float, half_span: float, inner_px: float, outer_px: float, t: float, color: Color) -> void:
+func reveal_thrust(center: float, half_span: float, inner_px: float, outer_px: float, t: float, tint: Color) -> void:
 	var reach := lerpf(inner_px, outer_px, clampf(t, 0.0, 1.0))
 	var pts := _arc(center - half_span, center + half_span, reach)
 	pts.append_array(_arc(center + half_span, center - half_span, inner_px))
-	_show(pts, color)
+	_show(pts, tint)
 
 
 ## Owner calls this once per physics frame. A frame that revealed holds at full
@@ -58,10 +59,10 @@ func tick(delta: float) -> void:
 	visible = time_left > 0.0
 
 
-func _show(pts: PackedVector2Array, color: Color) -> void:
+func _show(pts: PackedVector2Array, tint: Color) -> void:
 	polygon = pts
-	base_color = color
-	self.color = color
+	base_color = tint
+	color = tint
 	time_left = Cfg.SWING_TRAIL_FADE
 	_reveal_frame = Engine.get_physics_frames()
 	visible = true

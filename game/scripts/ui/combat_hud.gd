@@ -13,12 +13,18 @@ extends CanvasLayer
 ## Feel pass v3 (D13): the HP bar gains a dark-red damage-lag ghost (holds
 ## Cfg.HUD_GHOST_HOLD, then eases to the true value over Cfg.HUD_GHOST_EASE),
 ## and the deathblow fires a full-screen flash through flash_screen().
+## Feel pass v4 (D14): the player's death beat lives here - player.died fires a
+## "DEFEAT" callout, the "death" shake tier, the "player_death" cue and a red
+## screen flash (flash_screen takes a tint now, white by default). The bar /
+## ghost / feedback / flash ticks run in _physics_process so --fixed-fps makes
+## them deterministic.
 
 const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
 const FEEDBACK_TIME := 0.3
 ## A flash already on screen is only replaced by an equal or more important one,
 ## so a deflect that breaks the posture reads POSTURE BREAK, not DEFLECT.
-const FEEDBACK_PRIORITY := {"DEFLECT": 0, "MIKIRI": 0, "POSTURE BREAK": 1, "DEATHBLOW": 2}
+## Feel pass v4: DEFEAT outranks everything - nothing replaces the player's death.
+const FEEDBACK_PRIORITY := {"DEFLECT": 0, "MIKIRI": 0, "POSTURE BREAK": 1, "DEATHBLOW": 2, "DEFEAT": 3}
 const BAR_WIDTH := 160.0
 const POSTURE_WARN_FRAC := 0.8
 const POSTURE_WARN_MODULATE := Color(1.0, 0.15, 0.1)
@@ -58,6 +64,8 @@ var screen_flash: ColorRect
 var screen_flash_time := 0.0
 var screen_flash_alpha := 0.0
 var screen_flash_duration := 0.001
+## Feel pass v4 (D14): the live flash's tint (white unless a caller passes one).
+var screen_flash_tint := Color.WHITE
 
 
 func _ready() -> void:
@@ -91,7 +99,10 @@ func _ready() -> void:
 	_bind_all.call_deferred()
 
 
-func _process(delta: float) -> void:
+## Feel pass v4 (D14): ticks in _physics_process, not _process - the ghost,
+## feedback and screen-flash decays are asserted by the fixed-fps suite, and a
+## wall-clock delta ran them on a different clock than the combat logic.
+func _physics_process(delta: float) -> void:
 	if feedback_time > 0.0:
 		feedback_time = maxf(0.0, feedback_time - delta)
 		feedback_label.self_modulate.a = clampf(feedback_time / FEEDBACK_TIME, 0.0, 1.0)
@@ -118,6 +129,7 @@ func _bind_all() -> void:
 			player.posture_changed.connect(_on_player_posture_changed)
 			player.posture_broken.connect(_on_player_posture_broken)
 			player.strike_resolved.connect(_on_strike_resolved)
+			player.died.connect(_on_player_died)  # feel pass v4: the death beat
 			_on_player_hp_changed(player.hp, player.max_hp)
 			_on_player_posture_changed(player.posture, player.max_posture, player.broken)
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -161,20 +173,24 @@ func _tick_hp_ghost(delta: float) -> void:
 	hp_ghost.visible = ghost_frac > hp_frac_true + 0.001
 
 
-## Feel pass v3 (D13): the deathblow screen flash - 2 frames at 0.6 alpha.
+## Feel pass v3 (D13): the screen flash - 2 frames at 0.6 alpha for the
+## deathblow; feel pass v4 (D14): any tint, fading linearly over its duration
+## (the player's death flashes red for PLAYER_DEATH_FLASH_TIME).
 func _tick_screen_flash(delta: float) -> void:
 	if screen_flash_time <= 0.0:
 		return
 	screen_flash_time = maxf(0.0, screen_flash_time - delta)
 	if screen_flash_time <= 0.0:
 		screen_flash.visible = false
-		screen_flash.color = Color(1.0, 1.0, 1.0, 0.0)
+		screen_flash.color = Color(screen_flash_tint.r, screen_flash_tint.g, screen_flash_tint.b, 0.0)
 		return
-	screen_flash.color = Color(1.0, 1.0, 1.0, screen_flash_alpha * screen_flash_time / screen_flash_duration)
+	screen_flash.color = Color(screen_flash_tint.r, screen_flash_tint.g, screen_flash_tint.b, screen_flash_alpha * screen_flash_time / screen_flash_duration)
 
 
 ## Entry point for combat code. Safe without a tree or before any HUD exists.
-static func flash_screen(tree: SceneTree, alpha: float, time_s: float) -> void:
+## `tint` (feel pass v4) colours the veil; white by default, so the deathblow
+## flash is unchanged.
+static func flash_screen(tree: SceneTree, alpha: float, time_s: float, tint := Color.WHITE) -> void:
 	if tree == null:
 		return
 	var hud := tree.get_first_node_in_group("combat_hud") as CombatHud
@@ -182,7 +198,19 @@ static func flash_screen(tree: SceneTree, alpha: float, time_s: float) -> void:
 		hud.screen_flash_alpha = alpha
 		hud.screen_flash_duration = maxf(time_s, 0.001)
 		hud.screen_flash_time = hud.screen_flash_duration
+		hud.screen_flash_tint = tint
+		hud.screen_flash.color = Color(tint.r, tint.g, tint.b, alpha)
 		hud.screen_flash.visible = true
+
+
+## Feel pass v4 (D14): the player's death beat - the callout, the death shake
+## tier, its own cue and the red flash, fired once on player.died. The dummy's
+## deathblow already reads as DEATHBLOW; the player's death now answers it.
+func _on_player_died() -> void:
+	_show_feedback("DEFEAT", Color.RED)
+	CameraShake.shake(get_tree(), "death")
+	Sfx.play_from(get_tree(), "player_death")
+	flash_screen(get_tree(), Cfg.PLAYER_DEATH_FLASH_ALPHA, Cfg.PLAYER_DEATH_FLASH_TIME, Cfg.PLAYER_DEATH_FLASH_COLOR)
 
 
 ## The true value lands at once (posture_frac_true, the warn colour); only the

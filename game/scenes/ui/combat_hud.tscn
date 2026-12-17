@@ -1,7 +1,15 @@
-[gd_scene load_steps=3 format=3 uid="uid://ddbp5k6asswxh"]
+[gd_scene load_steps=4 format=3 uid="uid://ddbp5k6asswxh"]
 
 [ext_resource type="Script" uid="uid://c9rma3p4hyfae" path="res://scripts/ui/combat_hud.gd" id="1_hud"]
 [ext_resource type="Script" path="res://scripts/ui/pause_overlay.gd" id="2_pause"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_barframe"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.8, 0.82, 0.88, 0.9)
 
 [node name="HUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -28,7 +36,7 @@ layout_mode = 0
 offset_right = 160.0
 offset_bottom = 14.0
 mouse_filter = 2
-color = Color(0.08, 0.08, 0.1, 0.85)
+color = Color(0.04, 0.04, 0.06, 1)
 
 [node name="HpFill" type="ColorRect" parent="Root/PlayerBars"]
 unique_name_in_owner = true
@@ -44,7 +52,7 @@ offset_top = 18.0
 offset_right = 160.0
 offset_bottom = 26.0
 mouse_filter = 2
-color = Color(0.08, 0.08, 0.1, 0.85)
+color = Color(0.04, 0.04, 0.06, 1)
 
 [node name="PostureFill" type="ColorRect" parent="Root/PlayerBars"]
 unique_name_in_owner = true
@@ -54,6 +62,21 @@ offset_right = 160.0
 offset_bottom = 26.0
 mouse_filter = 2
 color = Color(1, 0.85, 0.2, 1)
+
+[node name="HpFrame" type="Panel" parent="Root/PlayerBars"]
+layout_mode = 0
+offset_right = 160.0
+offset_bottom = 14.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_barframe")
+
+[node name="PostureFrame" type="Panel" parent="Root/PlayerBars"]
+layout_mode = 0
+offset_top = 18.0
+offset_right = 160.0
+offset_bottom = 26.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_barframe")
 
 [node name="Locked" type="Label" parent="Root"]
 unique_name_in_owner = true

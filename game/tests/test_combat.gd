@@ -125,6 +125,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
+	# Feel pass v4 (D14): pin the global RNG for the whole run. The dummy's idle
+	# AI rolls its combos and perilous picks on the global generator, which the
+	# engine randomizes at startup, so run-to-run AI variety moved hit timings
+	# (and with them every frame-counted read downstream) between runs. A fixed
+	# seed makes each run the same script; the game itself keeps its variety.
+	seed(20261216)
 	await _run_projection_checks()
 	await _run_player_suite()
 	await _run_dummy_suite()
@@ -286,13 +292,18 @@ func _run_player_suite() -> void:
 	check("D10 guard auto-exits at GUARD_TOTAL (%.3f s of guard age)" % player.guard_age, ok and absf(player.guard_age - Cfg.GUARD_TOTAL) < 1.0 / FPS + 0.001)
 
 	# -- posture decay: never while guarding / broken, only after the pause --------
-	# D10: the guard is fixed at 0.34 s, so "holding" it means a re-press after
-	# each window (18 frames = 0.30 s: past the 0.16 s window, inside the total).
-	for i in 4:
-		player.press_guard()
-		await step(18)
-	check("posture does not decay while guarding (1.2 s of re-pressed guards, longer than the 1.1 s pause)", player.state == Player.State.GUARD and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE_HEAVY))
-	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # the guard ends on its timer
+	# D14: the guard is fixed at 0.34 s and cannot be extended (a re-press inside
+	# it is ignored), so a guard's share of the pause is one 0.34 s state. With
+	# the pause already expired the guard still holds the posture for its whole
+	# length; the decay resumes only once the guard ends.
+	await step(30)  # unguarded, pause still live: nothing decays yet
+	check("posture holds while the block's 1.1 s pause is live (%.2f)" % player.posture, is_equal_approx(player.posture, Cfg.BLOCK_POSTURE_HEAVY) and player.posture_pause > 0.0)
+	player.posture_pause = 0.0  # the pause is out: only a guard can hold the posture now
+	player.press_guard()
+	await step(10)
+	check("posture does not decay while guarding (10 frames of guard with the pause expired; D14: no re-press can stretch the guard past 0.34 s)", player.state == Player.State.GUARD and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE_HEAVY))
+	ok = await wait_until(func(): return player.state == Player.State.IDLE, 30)  # the guard ends on its timer
+	check("the guard ends on its 0.34 s timer (age %.3f)" % player.guard_age, ok and absf(player.guard_age - Cfg.GUARD_TOTAL) < 1.0 / FPS + 0.001)
 	await step(2)
 	var decay_from := player.posture
 	await step(30)  # 0.5 s of decay at 12/s once the pause is over
@@ -311,9 +322,9 @@ func _run_player_suite() -> void:
 	player.press_guard()  # D10: inside the window this press is ignored, the current press continues
 	check("D10 a re-press inside the deflect window is ignored (age %.3f unchanged, still GUARD)" % age_before, player.state == Player.State.GUARD and is_equal_approx(player.guard_age, age_before) and age_before <= Cfg.DEFLECT_WINDOW)
 	await step(2)  # 0.17 s of guard age: the window has expired
-	player.press_guard()  # D10: past the window this press restarts window and timer
-	check("D10 a re-press after the window restarts the guard (age %.3f -> 0, still GUARD)" % age_before, player.state == Player.State.GUARD and player.guard_age == 0.0)
-	await step(10)  # 0.17-0.18 s of fresh guard age, past the window
+	player.press_guard()  # D14: a re-press after the window is IGNORED as well (the old D10 rule re-armed it here)
+	check("D14 a re-press after the window is ignored too: the age just runs on (%.3f -> %.3f), still GUARD" % [age_before, player.guard_age], player.state == Player.State.GUARD and is_equal_approx(player.guard_age, age_before + 2.0 / FPS) and player.guard_age > Cfg.DEFLECT_WINDOW)
+	await step(10)  # 0.17-0.18 s of the same guard's age, past the window
 	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
 	check("press aged ~0.17 s (> DEFLECT_WINDOW 0.16) blocks", outcome == "block")
 	await wait_until(func(): return player.state == Player.State.IDLE, 30)  # D10: the guard ends on its timer
@@ -602,27 +613,104 @@ func _run_player_suite() -> void:
 	Input.action_release("move_down")
 	check("WASD movement clamps to ARENA_MAX (%s)" % player.plane, player.plane.is_equal_approx(Vector2(15, 15)))
 
+	# -- D14: the deflect is mash-proof - a press during a live guard is IGNORED ----------------
+	place_enemy(1.5)
+	player.plane = Vector2(8.0, 8.0)
+	enemy.plane = player.plane + Vector2.from_angle(0.0) * 1.5  # frontal, on the facing
+	player.facing_angle = 0.0
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 60)
+	player.press_guard()
+	await step(int(ceil(Cfg.DEFLECT_WINDOW * FPS)) + 1)  # 11 frames: the 0.16 s window is over, the 0.34 s guard is live
+	var age_at_mash := player.guard_age
+	var f_press := Engine.get_physics_frames()
+	player.press_guard()  # the mash: a re-press mid-guard
+	check("D14 a press during a live guard is IGNORED: no window re-arm (age %.3f before and after, state %s)" % [age_at_mash, Player.State.keys()[player.state]], player.state == Player.State.GUARD and player.guard_age == age_at_mash and player.guard_age > Cfg.DEFLECT_WINDOW)
+	player.posture = 0.0
+	var mash_outcome: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("D14 a strike met by the re-pressed guard is a BLOCK, not a deflect - the blocker pays the block self posture (%d)" % int(Cfg.BLOCK_POSTURE), mash_outcome == "block" and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE))
+	var expired := await wait_until(func(): return player.state != Player.State.GUARD, 40)
+	var guard_frames := Engine.get_physics_frames() - f_press
+	check("D14 the re-pressed guard still expires on its own 0.34 s timer (%d frames incl. the block hitstop; a re-arm would add 10+)", expired and player.state == Player.State.IDLE and guard_frames <= int(ceil(Cfg.GUARD_TOTAL * FPS)) + 3)
+	player.posture = 0.0
+	player.press_guard()  # a press after expiry re-arms normally
+	var rearmed: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+	check("D14 a press after the expiry re-arms the window: deflect (age %.3f)" % player.guard_age, rearmed == "deflect" and player.guard_age <= Cfg.DEFLECT_WINDOW)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 60)
+	# The critic's scenario: a 6 Hz mash (a press every 10 frames) against a strike
+	# every 20 frames (0.33 s - the dummy's fastest swing-to-swing) for 4 s. Presses
+	# during the live guard are ignored, so a deflect comes only from a fresh
+	# press's window and every later strike on that guard is a block. (Under the
+	# old rule each press past the window re-armed it: every strike deflected.)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	var mash: Array[String] = []
+	for i in 240:
+		if i % 10 == 0:
+			player.press_guard()
+		if i % 20 == 0:
+			player.hp = player.max_hp  # keep the duel alive for the count
+			player.posture = 0.0  # ... and unbroken: the block self-posture must not accumulate into a break
+			player.facing_angle = player.angle_to(enemy)  # the mash faces its attacker (as lock-on would): the bearing stays frontal
+			mash.append(player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false))
+		await step(1)
+	var n_deflect := mash.count("deflect")
+	var n_block := mash.count("block")
+	check("D14 a 6 Hz mash no longer auto-deflects: 12 strikes over 4 s -> %d deflect / %d block / %d open or other (under the old re-arm rule all 12 deflected)" % [n_deflect, n_block, mash.size() - n_deflect - n_block], mash.size() == 12 and n_deflect == 4 and n_block == 8)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active() and player.knock_velocity == Vector2.ZERO, 240)  # the shoves slide the player; let them settle
+
+	# -- D14: guard cancel after the window - attack / dash past 0.16 s end the guard at once ----
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+	player.press_guard()
+	await step(int(ceil(Cfg.DEFLECT_WINDOW * FPS)) + 1)  # past the window (age 0.183)
+	player.press_attack()
+	check("D14 an attack press past the window cancels the guard at once: ATTACK this frame, every buffer cleared (state %s, swing %d, attack buffer %.2f)" % [Player.State.keys()[player.state], player.swing, player.attack_buffer], player.state == Player.State.ATTACK and player.swing == 0 and player.attack_buffer == 0.0 and player.guard_buffer == 0.0 and player.dash_buffer == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+	await step(3)
+	check("D14 the cancelled guard leaves no buffered press behind: still IDLE after the swing (state %s)" % Player.State.keys()[player.state], player.state == Player.State.IDLE)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+	player.press_guard()
+	await step(int(ceil(Cfg.DEFLECT_WINDOW * FPS)) + 1)
+	player.press_dash()
+	check("D14 a dash press past the window cancels the guard into the dash at once (state %s, dash buffer %.2f)" % [Player.State.keys()[player.state], player.dash_buffer], player.state == Player.State.DASH and player.dash_buffer == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_guard()  # the dash is still cooling down (0.8 s): the press is refused, the guard runs on
+	await step(int(ceil(Cfg.DEFLECT_WINDOW * FPS)) + 1)
+	player.press_dash()
+	check("D14 a dash press past the window while the dash cools down is refused like an IDLE press: the guard runs on, nothing buffered (state %s, age %.3f)" % [Player.State.keys()[player.state], player.guard_age], player.state == Player.State.GUARD and player.guard_age > Cfg.DEFLECT_WINDOW and player.dash_buffer == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	player.press_guard()
+	await step(2)  # INSIDE the window
+	player.press_attack()
+	check("D14 an attack press INSIDE the window keeps the v3 buffered path (guard holds, attack buffered %.2f)" % player.attack_buffer, player.state == Player.State.GUARD and player.attack_buffer > 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
 	# -- feel pass v1: guard threat tracking ---------------------------------------------
 	# In GUARD without lock-on the cone magnets toward the nearest enemy inside
 	# GUARD_THREAT_RANGE whose bearing is within GUARD_THREAT_ARC_RAD of the facing
 	# (6 rad/s) instead of snapping to the cursor. Cursor rules everywhere else.
+	# D14: one guard is 20 frames and cannot be extended (a re-press is ignored),
+	# so each case converges inside a single fresh guard: the tracked enemy sits
+	# 0.3-0.35 rad off the facing (the lerp closes ~88% of that in 20 frames).
+	await wait_until(func(): return player.knock_velocity == Vector2.ZERO and player.state == Player.State.IDLE, 120)  # the strikes above shove; the cone needs the threats in range
 	player.plane = Vector2(8.0, 8.0)
 	player.facing_angle = 0.0
 	enemy_b = StubEnemy.new()
 	root.add_child(enemy_b)
-	enemy_b.plane = player.plane + Vector2.from_angle(0.7) * 2.5  # 40 deg off the facing, frontal, inside 4 tiles
-	await hold_guard(30)  # D10: the guard is a fixed 0.34 s state; re-pressing after each window keeps it up
+	enemy_b.plane = player.plane + Vector2.from_angle(0.35) * 2.5  # 20 deg off the facing, frontal, inside 4 tiles
+	await hold_guard(20, 0.0)  # D10: the guard is a fixed 0.34 s state; D14: a re-press inside it is ignored, so one fresh guard
 	var threat_err := absf(angle_difference(player.facing_angle, player.angle_to(enemy_b)))
-	check("GUARD without lock-on rotates the facing toward a frontal enemy (err %.3f rad from 0.70)" % threat_err, player.state == Player.State.GUARD and player.lock_on_target == null and threat_err < 0.05)
-	enemy_b.plane = player.plane + Vector2.from_angle(0.7 + PI * 0.85) * 2.0  # 153 deg off the current facing: behind the cone
+	check("GUARD without lock-on rotates the facing toward a frontal enemy (err %.3f rad from 0.35)" % threat_err, player.state == Player.State.GUARD and player.lock_on_target == null and threat_err < 0.05)
+	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle + PI * 0.85) * 2.0  # 153 deg off the current facing: behind the cone
 	var enemy_c := StubEnemy.new()
 	root.add_child(enemy_c)
-	enemy_c.plane = player.plane + Vector2.from_angle(-0.6) * 2.0  # frontal, on the other side
-	await hold_guard(40)
+	enemy_c.plane = player.plane + Vector2.from_angle(0.0) * 2.0  # frontal, on the other side of the facing
+	await hold_guard(20, 0.35)
 	check("an enemy more than 100 deg off the facing is not tracked: the cone rotates to the other frontal enemy instead (err %.3f)" % absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))), absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))) < 0.05 and absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))) > 1.0)
-	enemy_b.plane = player.plane + Vector2.from_angle(-0.2) * 1.5  # both frontal (within 100 deg of the -0.6 facing), this one nearer
-	enemy_c.plane = player.plane + Vector2.from_angle(0.9) * 3.5
-	await hold_guard(30)
+	enemy_b.plane = player.plane + Vector2.from_angle(-0.2) * 1.5  # both frontal (within 100 deg of the 0.1 facing), this one nearer
+	enemy_c.plane = player.plane + Vector2.from_angle(1.0) * 3.5
+	await hold_guard(20, 0.1)
 	check("with two frontal threats the cone tracks the nearest (err %.3f)" % absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))), absf(angle_difference(player.facing_angle, player.angle_to(enemy_b))) < 0.05 and absf(angle_difference(player.facing_angle, player.angle_to(enemy_c))) > 1.0)
 	enemy_c.queue_free()
 	enemy_b.plane = player.plane + Vector2.from_angle(player.facing_angle) * 2.0
@@ -1223,7 +1311,9 @@ func _run_dummy_suite() -> void:
 	player.plane = dummy.plane + Vector2(1.5, 0.0)
 	hp_p = player.hp
 	var died_before := dummy_died
-	check("P11 HP death enters DEAD: dead flag set, hidden, died fired once more", dummy.take_strike(50.0, 0.0, player, false) == "hit" and dummy.dead and dummy.state == TrainingDummy.State.DEAD and not dummy.visible and dummy_died == died_before + 1)
+	check("P11 HP death enters DEAD like a deathblow corpse: dead flag set, died fired once more, and (D14) the body HOLDS as an over-bright silhouette for the impact frames instead of popping out", dummy.take_strike(50.0, 0.0, player, false) == "hit" and dummy.dead and dummy.state == TrainingDummy.State.DEAD and dummy.visible and dummy.silhouette_time > 0.0 and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy_died == died_before + 1)
+	await step(Cfg.DEATHBLOW_SILHOUETTE_FRAMES + 8)  # the 2-frame hold runs out behind the hit's hitstop
+	check("P11 ... then the HP-death corpse hides (cut, not deleted: the respawn timer runs)", not dummy.visible and dummy.state == TrainingDummy.State.DEAD and not dummy.is_queued_for_deletion())
 	await step(60)
 	check("P11 an HP-dead dummy does not fight back: still DEAD, hidden, no damage to the player", dummy.state == TrainingDummy.State.DEAD and not dummy.visible and player.hp == hp_p)
 	await wait_until(func(): return not dummy.dead, 200)
@@ -1388,13 +1478,12 @@ func _run_feel_v2_suite() -> void:
 	check("F4 ... it raises the guard the tick the attack ends (guard_age %.3f)" % player.guard_age, ok and player.guard_age <= 2.0 / FPS)
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
 	player.press_guard()
-	await step(11)  # guard_age 0.18: 0.16 s left, inside the tail
+	await step(11)  # guard_age 0.18: past the window
 	player.press_attack()
-	await step(1)
-	check("F4 an attack press in the guard's tail keeps the fixed guard up (not lengthened)", player.state == Player.State.GUARD and player.guard_age > 0.0)
-	ok = await wait_until(func(): return player.state == Player.State.ATTACK, 40)
-	check("F4 ... and attacks the tick the guard ends (swing %d, swing_time %.3f)" % [player.swing, player.swing_time], ok and player.swing == 0 and player.swing_time <= 2.0 / FPS)
+	check("F4 an attack press past the guard's window CANCELS into the attack at once (D14: the old rule buffered it to the guard's end)", player.state == Player.State.ATTACK and player.swing == 0 and player.swing_time <= 1.0 / FPS + 0.001)
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await step(3)
+	check("F4 the cancelled guard leaves no buffered press behind: still IDLE after the swing", player.state == Player.State.IDLE)
 	player.press_dash()
 	player.press_guard()  # the very first dash frame: the whole 0.18 s dash is recovery tail
 	await step(1)
@@ -1646,8 +1735,8 @@ func _run_feel_v3_suite() -> void:
 	var fired: Array = []
 	shake.fired.connect(func(amp: float, life: float): fired.append([amp, life]))
 
-	# -- F9: Cfg mirrors the feel pass v3 table (D4) ------------------------------------------
-	check("F9 Cfg mirrors the feel v3 table: windups A 0.55/0.48/0.62 B 0.58/0.68; hold 0.70; block hitstop 0.03 / shake 2 px / 0.10 s; kick 3 px, deathblow rot 1.5; dash buffer 0.18 / ease 0.06 / 3 ghosts @ 0.03 fade 0.15; dummy speed 5.0; face 9.0; pulse 0.4-0.9 @ 6 Hz; mark y -60 @ 6 Hz; HUD ghost 0.15 / 0.35; silhouette 2 / wipe 0.08 / flash 0.6 / ping 0.7; deflect zoom 1.515 rise 0.05 fall 0.12; block spark 0.6 warm; bar flash min 4 / 0.06, deflect 0.10", \
+	# -- F9: Cfg mirrors the feel pass v3 table (D4), as revised by D14 -------------------------
+	check("F9 Cfg mirrors the feel v3 table (D14 revisions: telegraph 0.4-0.9 phase-locked, no pulse Hz; mark y -60, scale 0.9 + 0.35; deflect zoom 1.56): windups A 0.55/0.48/0.62 B 0.58/0.68; hold 0.70; block hitstop 0.03 / shake 2 px / 0.10 s; kick 3 px, deathblow rot 1.5; dash buffer 0.18 / ease 0.06 / 3 ghosts @ 0.03 fade 0.15; dummy speed 5.0; face 9.0; HUD ghost 0.15 / 0.35; silhouette 2 / wipe 0.08 / flash 0.6 / ping 0.7; zoom rise 0.05 fall 0.12; block spark 0.6 warm; bar flash min 4 / 0.06, deflect 0.10", \
 		Cfg.DUMMY_COMBOS[0][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[0][1]["windup"] == 0.48 and Cfg.DUMMY_COMBOS[0][2]["windup"] == 0.62 \
 		and Cfg.DUMMY_COMBOS[1][0]["windup"] == 0.58 and Cfg.DUMMY_COMBOS[1][1]["windup"] == 0.68 \
 		and Cfg.DUMMY_COMBOS[2][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[2][1]["windup"] == 0.60 and Cfg.DUMMY_COMBOS[2][2]["windup"] == 0.62 \
@@ -1657,14 +1746,27 @@ func _run_feel_v3_suite() -> void:
 		and Cfg.DASH_BUFFER == 0.18 and Cfg.DASH_EASE_TIME == 0.06 \
 		and Cfg.DASH_GHOSTS == 3 and Cfg.DASH_GHOST_INTERVAL == 0.03 and Cfg.DASH_GHOST_FADE == 0.15 \
 		and Cfg.DUMMY_MOVE_SPEED == 5.0 and TrainingDummy.FACE_TURN_RATE == 9.0 \
-		and Cfg.TELEGRAPH_PULSE_MIN == 0.4 and Cfg.TELEGRAPH_PULSE_MAX == 0.9 and Cfg.TELEGRAPH_PULSE_HZ == 6.0 \
-		and Cfg.DANGER_MARK_Y == -60.0 and Cfg.DANGER_MARK_HZ == 6.0 \
+		and Cfg.TELEGRAPH_PULSE_MIN == 0.4 and Cfg.TELEGRAPH_PULSE_MAX == 0.9 \
+		and Cfg.DANGER_MARK_Y == -60.0 \
 		and Cfg.HUD_GHOST_HOLD == 0.15 and Cfg.HUD_GHOST_EASE == 0.35 \
 		and Cfg.DEATHBLOW_SILHOUETTE_FRAMES == 2 and Cfg.DEATHBLOW_SLASH_WIPE == 0.08 \
 		and Cfg.DEATHBLOW_FLASH_ALPHA == 0.6 and Cfg.DEATHBLOW_PING_PITCH == 0.7 \
-		and Cfg.CAMERA_ZOOM_DEFLECT == 1.515 and Cfg.ZOOM_KICK_RISE == 0.05 and Cfg.ZOOM_KICK_FALL == 0.12 \
+		and Cfg.ZOOM_KICK_RISE == 0.05 and Cfg.ZOOM_KICK_FALL == 0.12 \
 		and Cfg.BLOCK_SPARK_SCALE == 0.6 and Cfg.BLOCK_SPARK_TINT == Color(1.0, 0.9, 0.7) \
 		and Cfg.BLOCK_BAR_FLASH_MIN == 4.0 and Cfg.BLOCK_BAR_FLASH_TIME == 0.06 and Cfg.DEFLECT_BAR_FLASH_TIME == 0.10)
+	# -- D14: Cfg mirrors the feel pass v4 table (D4) ------------------------------------------
+	check("D14 Cfg mirrors the feel v4 table: deflect zoom 1.5 -> 1.56; death shake 9 px / 0.30 s; player death flash 0.35 alpha / 0.30 s / red; block bar flash orange, deflect bar flash white + x1.3; danger mark scale 0.9 + 0.35; heavy cock -75 deg; guard total 0.34 / window 0.16 (block self posture 14 / 20)", \
+		Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEFLECT == 1.56 \
+		and Cfg.SHAKE_DEATH_PX == 9.0 and Cfg.SHAKE_DEATH_TIME == 0.30 \
+		and Cfg.PLAYER_DEATH_FLASH_ALPHA == 0.35 and Cfg.PLAYER_DEATH_FLASH_TIME == 0.30 and Cfg.PLAYER_DEATH_FLASH_COLOR == Color(1.0, 0.1, 0.1) \
+		and Cfg.BLOCK_BAR_FLASH_COLOR == Color(1.0, 0.6, 0.2) and Cfg.DEFLECT_BAR_FLASH_COLOR == Color.WHITE and Cfg.DEFLECT_BAR_FLASH_SCALE == 1.3 \
+		and Cfg.DANGER_MARK_SCALE_MIN == 0.9 and Cfg.DANGER_MARK_SCALE_GAIN == 0.35 \
+		and Cfg.DUMMY_HEAVY_WINDUP_SWORD_DEG == -75.0 \
+		and Cfg.GUARD_TOTAL == 0.34 and Cfg.DEFLECT_WINDOW == 0.16 and Cfg.BLOCK_POSTURE == 14.0 and Cfg.BLOCK_POSTURE_HEAVY == 20.0)
+	check("D14 CameraShake carries the 'death' tier (9 px / 0.30 s, no kick, no roll) from Cfg", CameraShake.TIERS.has("death") and CameraShake.TIERS["death"][0] == Cfg.SHAKE_DEATH_PX and CameraShake.TIERS["death"][1] == Cfg.SHAKE_DEATH_TIME)
+	Sfx.play_from(self, "player_death")  # this suite IS the SceneTree
+	check("D14 Sfx carries the player_death cue (built like the others: plays, logs the cue)", Sfx.CUES.has("player_death") and sfx_log.size() == 1 and sfx_log[0][0] == "player_death" and absf(sfx_log[0][1] - 1.0) < 1e-6)
+	sfx_log.clear()
 
 	# -- F9: the player's blade anticipation hold --------------------------------------------
 	dummy.plane = player.plane + Vector2(4.0, 0.0)  # out of the 1.6-tile strike range
@@ -1691,9 +1793,14 @@ func _run_feel_v3_suite() -> void:
 	check("F9 the sweep's windup entry played the perilous warn sting (and no whoosh yet)", not sfx_log.is_empty() and sfx_log[0][0] == "perilous_warn" and sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh")).is_empty())
 	check("F9 the sweep telegraph is visible and the danger mark rides above the dummy", dummy.sweep_telegraph.visible and dummy.danger_mark.visible)
 	var p1: float = dummy.sweep_telegraph.default_color.a
-	await step(5)  # half a 6 Hz period: maximal contrast
+	var s1: Vector2 = dummy.danger_mark.scale
+	await step(int(round(0.10 * Cfg.SWEEP_WINDUP * FPS)))  # later in the same windup
 	var p2: float = dummy.sweep_telegraph.default_color.a
-	check("F9 the telegraph alpha PULSES within the table bounds (%.2f -> %.2f, bounds %.1f-%.1f @ %s Hz)" % [p1, p2, Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, "6"], p1 != p2 and p1 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p1 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02 and p2 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p2 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02)
+	var s2: Vector2 = dummy.danger_mark.scale
+	check("F9 the telegraph alpha is PHASE-LOCKED (D14): it FILLS with windup progress, rising frame to frame inside the table bounds (%.2f -> %.2f, bounds %.1f-%.1f; lerp at progress %.2f = %.2f)" % [p1, p2, Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, dummy._windup_progress(), lerpf(Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, dummy._windup_progress())], p1 != p2 and p2 > p1 and p1 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p1 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02 and p2 >= Cfg.TELEGRAPH_PULSE_MIN - 0.02 and p2 <= Cfg.TELEGRAPH_PULSE_MAX + 0.02 and dummy.state == TrainingDummy.State.WINDUP and is_equal_approx(p2, lerpf(Cfg.TELEGRAPH_PULSE_MIN, Cfg.TELEGRAPH_PULSE_MAX, dummy._windup_progress())))
+	check("F9 the danger mark swells with the same windup progress (%.2f -> %.2f; table 0.9 + 0.35 x progress)" % [s1.x, s2.x], s2.x > s1.x and is_equal_approx(s2.x, Cfg.DANGER_MARK_SCALE_MIN + Cfg.DANGER_MARK_SCALE_GAIN * dummy._windup_progress()))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 90)
+	check("F9 the telegraph HOLDS at max alpha and the mark at full scale through the strike (alpha %.2f, mark %.2f)" % [dummy.sweep_telegraph.default_color.a, dummy.danger_mark.scale.x], dummy.sweep_telegraph.visible and is_equal_approx(dummy.sweep_telegraph.default_color.a, Cfg.TELEGRAPH_PULSE_MAX) and is_equal_approx(dummy.danger_mark.scale.x, Cfg.DANGER_MARK_SCALE_MIN + Cfg.DANGER_MARK_SCALE_GAIN))
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 180)
 	check("F9 the danger mark and telegraphs hide when the sweep ends", not dummy.danger_mark.visible and not dummy.sweep_telegraph.visible)
 
@@ -1706,13 +1813,36 @@ func _run_feel_v3_suite() -> void:
 	check("F9 an ordinary slash plays no warn sting (the whoosh fires at STRIKE)", sfx_log.filter(func(e: Array) -> bool: return e[0] == "perilous_warn").is_empty() and sfx_log.filter(func(e: Array) -> bool: return e[0] == "whoosh_light").size() == 1)
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
 
+	# -- D14: heavy anticipation - the finisher cocks further back than a light slash -------------
+	sfx_log.clear()
+	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN
+	dummy.plane = player.plane + Vector2(6.0, 0.0)  # out of reach: the combo must not land on the player (the HP budget below)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	check("D14 start_combo(0) accepted", dummy.start_combo(0))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy.state_time >= Cfg.WINDUP_HOLD_FRAC * dummy._windup_time(), 60)
+	check("D14 a light slash still cocks to -50 deg through its hold (offset %.1f deg, swing %d)" % [rad_to_deg(dummy.sword_offset), dummy.swing_index], dummy.swing_index == 0 and absf(rad_to_deg(dummy.sword_offset) - TrainingDummy.WINDUP_SWORD_DEG) < 1.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy.state_time >= Cfg.WINDUP_HOLD_FRAC * dummy._windup_time() and dummy.swing_index == 2, 300)
+	check("D14 the heavy finisher cocks to -75 deg (Cfg.DUMMY_HEAVY_WINDUP_SWORD_DEG) through its hold (offset %.1f deg, swing %d heavy %s)" % [rad_to_deg(dummy.sword_offset), dummy.swing_index, str(dummy._swing().get("heavy", false))], dummy.swing_index == 2 and dummy._swing().get("heavy", false) and absf(rad_to_deg(dummy.sword_offset) - Cfg.DUMMY_HEAVY_WINDUP_SWORD_DEG) < 1.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
 	# -- F9: a block is an impact (contact spark + tier) --------------------------------------
 	place_enemy(1.4)  # dead-center in the strike arc (1.6-tile range)
 	player.press_attack()
 	var be: Variant = await next_event(dummy, 120)
 	var sparks := root.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("BlockSpark"))
 	check("F9 the dummy's block lands as an impact: 'block' resolves, the warm-white contact spark spawns at 0.6 scale, the bar flash fires at the short tier (flash %.3f)" % dummy.bars.flash_time, be != null and be[0] == "block" and sparks.size() == 1 and (sparks[0] as DeflectSpark).tint == Cfg.BLOCK_SPARK_TINT and is_equal_approx((sparks[0] as DeflectSpark).scale.x, Cfg.BLOCK_SPARK_SCALE) and dummy.bars.flash_time > 0.0 and dummy.bars.flash_time <= Cfg.BLOCK_BAR_FLASH_TIME + 0.001)
+	check("D14 the block-tier bar flash is ORANGE at x1 (color %s, scale %s)" % [dummy.bars.flash_color, dummy.bars.scale], dummy.bars.flash_time > 0.0 and dummy.bars.flash_color == Cfg.BLOCK_BAR_FLASH_COLOR and dummy.bars.scale == Vector2.ONE)
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- D14: the deflect-tier bar flash is white and pops the bar x1.3 (tiers read by colour) ------
+	dummy.apply_posture(Cfg.DEFLECT_POSTURE)  # a deflect-tier charge (26): the body flash + the long bar flash
+	check("D14 a deflect-tier rise flashes the bar WHITE for 0.10 s and pops it x1.3 (flash %.3f, color %s, scale %s)" % [dummy.bars.flash_time, dummy.bars.flash_color, dummy.bars.scale], dummy.bars.flash_time == Cfg.DEFLECT_BAR_FLASH_TIME and dummy.bars.flash_color == Cfg.DEFLECT_BAR_FLASH_COLOR and is_equal_approx(dummy.bars.scale.x, Cfg.DEFLECT_BAR_FLASH_SCALE))
+	await step(int(ceil(Cfg.DEFLECT_BAR_FLASH_TIME * FPS)) + 1)
+	check("D14 the bar flash decays in _physics_process and the pop returns the bar to x1 (flash %.3f, scale %s)" % [dummy.bars.flash_time, dummy.bars.scale], dummy.bars.flash_time == 0.0 and dummy.bars.scale == Vector2.ONE)
+	dummy.posture = 0.0
+	dummy.last_posture = 0.0
+	dummy.bars.on_posture_changed()
+	await wait_until(func(): return player.state == Player.State.IDLE and not dummy.broken, 120)
 
 	# -- F9: the deflect zoom kick ------------------------------------------------------------
 	player.press_guard()
@@ -1720,7 +1850,7 @@ func _run_feel_v3_suite() -> void:
 	check("F9 a deflect starts the zoom kick (frozen at rest zoom during the hitstop)", zo == "deflect" and is_equal_approx(player.kick_time, Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL) and is_equal_approx(player.cam.zoom.x, Cfg.CAMERA_ZOOM))
 	await wait_until(func(): return not Hitstop.active(), 10)
 	await step(int(ceil(Cfg.ZOOM_KICK_RISE * FPS)))  # through the rise
-	check("F9 the kick peaks at the table zoom (1.515)", absf(player.cam.zoom.x - Cfg.CAMERA_ZOOM_DEFLECT) < 0.003)
+	check("F9 the kick peaks at the table zoom (1.56)", absf(player.cam.zoom.x - Cfg.CAMERA_ZOOM_DEFLECT) < 0.003 and is_equal_approx(Cfg.CAMERA_ZOOM_DEFLECT, 1.56))
 	await step(int(ceil((Cfg.ZOOM_KICK_RISE + Cfg.ZOOM_KICK_FALL) * FPS)) + 2)  # through the fall
 	check("F9 the kick eases back to the resting zoom exactly", player.kick_time == 0.0 and is_equal_approx(player.cam.zoom.x, Cfg.CAMERA_ZOOM))
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
@@ -1755,6 +1885,7 @@ func _run_feel_v3_suite() -> void:
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
 
 	# -- F9: presses during hitstun buffer ----------------------------------------------------
+	player.hp = player.max_hp  # the idle dummy lands what it can above; this section needs a living player
 	var ho: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
 	check("F9 the player is in hitstun (0.25 s)", ho == "hit" and player.state == Player.State.HITSTUN)
 	player.press_attack()
@@ -1766,9 +1897,10 @@ func _run_feel_v3_suite() -> void:
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
 
 	# -- F9: the HP damage ghost --------------------------------------------------------------
-	# The HUD's ghost tick runs in _process (wall-clock; headless idle spins fast
-	# between physics frames), so the suite drives the tick directly with delta 0
-	# for a deterministic read of the hold state.
+	# Feel pass v3 drove the tick directly with delta 0 because the HUD ticked in
+	# _process (wall-clock). D14 moved it to _physics_process, so the hold state
+	# read below is deterministic on its own; the delta-0 call stays as an exact
+	# same-frame read of the hold.
 	player.hp = player.max_hp
 	player.hp_changed.emit(player.hp, player.max_hp)  # hp is a plain var: emit so the HUD sees the heal
 	hud._tick_hp_ghost(0.0)
@@ -1798,6 +1930,22 @@ func _run_feel_v3_suite() -> void:
 	check("F9 the silhouette hides after its 2 frames (the enemy is cut, not deleted)", not dummy.visible)
 	check("F9 the deathblow still fires its own shake tier (10 px / 0.40 s) from the beat's owner", fired.filter(func(e: Array) -> bool: return e[0] == Cfg.SHAKE_DEATHBLOW_PX).size() == 1)
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+
+	# -- D14: the player's death beat (callout + death shake + cue + red flash) ------------------
+	fired.clear()
+	sfx_log.clear()
+	player.hp = 1.0
+	player.posture = 0.0
+	var deaths := [0]
+	player.died.connect(func(): deaths[0] += 1)
+	var kill: String = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
+	check("D14 the killing blow enters DEAD and fires died once (outcome %s, state %s, deaths %d)" % [kill, Player.State.keys()[player.state], deaths[0]], kill == "hit" and player.state == Player.State.DEAD and deaths[0] == 1)
+	check("D14 the death beat: a DEFEAT callout in red, the death shake tier (9 px / 0.30 s), the player_death cue (sfx %s)" % str(sfx_log), hud.feedback_label.text == "DEFEAT" and hud.feedback_label.visible and hud.feedback_label.modulate == Color.RED and fired.filter(func(e: Array) -> bool: return e[0] == Cfg.SHAKE_DEATH_PX and e[1] == Cfg.SHAKE_DEATH_TIME).size() == 1 and sfx_log.filter(func(e: Array) -> bool: return e[0] == "player_death").size() == 1)
+	check("D14 the death flash: a red veil at 0.35 alpha (color %s, tint %s)" % [hud.screen_flash.color, hud.screen_flash_tint], hud.screen_flash.visible and hud.screen_flash_tint == Cfg.PLAYER_DEATH_FLASH_COLOR and absf(hud.screen_flash.color.r - 1.0) < 1e-6 and hud.screen_flash.color.g < 0.2 and hud.screen_flash.color.a > 0.3)
+	await step(int(ceil(Cfg.PLAYER_DEATH_FLASH_TIME * FPS)) + 2)
+	check("D14 the death flash fades out over 0.30 s and the DEFEAT callout fades (flash visible %s, callout alpha %.2f)" % [hud.screen_flash.visible, hud.feedback_label.self_modulate.a], not hud.screen_flash.visible and hud.feedback_label.self_modulate.a < 0.05)
+	CombatHud.flash_screen(self, 0.6, 0.1)
+	check("D14 flash_screen without a tint stays white: the deathblow flash is unchanged (tint %s, color %s)" % [hud.screen_flash_tint, hud.screen_flash.color], hud.screen_flash.visible and hud.screen_flash_tint == Color.WHITE and hud.screen_flash.color == Color(1.0, 1.0, 1.0, 0.6))
 
 	# -- teardown (each suite frees its own stage; see the player suite) ----------------------
 	player.queue_free()
@@ -2065,20 +2213,19 @@ func place_enemy(dist: float, behind := false) -> void:
 	var sign_v := -1.0 if behind else 1.0
 	enemy.plane = player.plane + Vector2.from_angle(player.facing_angle) * dist * sign_v
 
-## D10: keeps the guard up for `frames` physics frames by re-pressing after each
-## deflect window (a press is accepted once guard_age > DEFLECT_WINDOW); 18-frame
-## slices sit past the 0.16 s window and inside the 0.34 s total. A guard still
-## inside its window from an earlier call is waited out first, since that press
-## would be ignored and the old guard would lapse mid-slice.
-func hold_guard(frames: int) -> void:
-	if player.state == Player.State.GUARD and player.guard_age <= Cfg.DEFLECT_WINDOW:
-		await step(int(ceil((Cfg.DEFLECT_WINDOW - player.guard_age) * FPS)) + 1)
-	var left := frames
-	while left > 0:
-		player.press_guard()
-		var n: int = mini(18, left)
-		await step(n)
-		left -= n
+## D10 / D14: brings a FRESH guard up and holds it for `frames` physics frames,
+## capped at 20 (the guard is a fixed 0.34 s state, and since D14 a press during
+## a live guard is IGNORED - no window re-arm - so no guard can be held past its
+## total; the old helper re-pressed after each window). A guard still live from
+## an earlier call is waited out first so this press is accepted and cannot
+## lapse mid-slice. Expiry hands the facing to the cursor, so the caller's
+## `facing` is re-applied right before the press.
+func hold_guard(frames: int, facing: float) -> void:
+	if player.state == Player.State.GUARD:
+		await wait_until(func(): return player.state != Player.State.GUARD, 30)
+	player.facing_angle = facing
+	player.press_guard()
+	await step(mini(frames, int(Cfg.GUARD_TOTAL * FPS)))
 
 ## Synthetic keyboard event through the engine's dispatch (the pause overlay
 ## listens in _input, which Input.action_press never reaches).
