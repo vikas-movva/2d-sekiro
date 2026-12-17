@@ -26,6 +26,10 @@ var max_posture := 0.0
 var posture_pause := 0.0
 var broken := false
 var dead := false
+## Feel pass v7 (D17): the strike kind that killed this combatant ("slash",
+## "stab", "sweep", "thrust"), recorded at the death so the death beat can
+## name the missed answer. Empty while alive.
+var death_kind := ""
 var invulnerable := false
 ## Knockback slide in tiles per s (feel pass v1). Set through apply_knockback()
 ## and integrated in _physics_process; linear decay stops it exactly where the
@@ -114,6 +118,7 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			var just_died := new_hp <= 0.0 and not dead
 			if just_died:
 				dead = true
+				death_kind = kind  # feel pass v7 (D17): the death beat reads this
 			if not is_equal_approx(new_hp, hp):  # hp_changed fires exactly once per change
 				hp = new_hp
 				hp_changed.emit(hp, max_hp)

@@ -31,6 +31,16 @@ extends Combatant
 ## (deflects / break + deathblow / sweeps survived / a Mikiri, counted in
 ## Cfg.TEACH_*), with no timers and no fail states; a respawn keeps the live
 ## phase, and phase_prompt() is the one text the HUD prompt shows.
+## Feel pass v7 (D17): the real duel gets honest. A posture break opens a
+## timed deathblow window (Cfg.DEATHBLOW_WINDOW) instead of an open-ended
+## stagger: execute inside it or the dummy recovers at half posture. While
+## the player camps outside strike range the dummy builds PRESSURE
+## (Cfg.PRESSURE_TIME): posture decay pauses and its advance bursts to
+## Cfg.PRESSURE_ADVANCE_SPEED until the next strike resolves. Combo D adds
+## a delayed second swing whose long-held cock breaks the learned rhythm.
+## Phase 3 counts only sweeps the player took no damage from, and a player
+## death records the live phase so the retry reload restores the lesson
+## instead of returning to phase 1 (a cold start still begins at phase 1).
 
 enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD }
 
@@ -71,6 +81,11 @@ const GUARD_RING_RADIUS := 22.0
 const GUARD_RING_SEGMENTS := 32
 const GUARD_FLASH_COLOR := Color(1.0, 0.25, 0.1, 0.95)
 const MARKER_HZ := 2.0
+## Feel pass v7 (D17): the pressure state's read - the guard ring holds in
+## this warm orange while pressure is active (the block flash's red keeps
+## priority), and a delayed swing's blade reads gold through its windup.
+const PRESSURE_RING_COLOR := Color(1.0, 0.6, 0.15, 0.85)
+const DELAYED_SWORD_COLOR := Color(1.0, 0.8, 0.2)
 ## Feel pass v6 (D16): the deathblow-ready marker speaks the player's payoff
 ## language, not the enemy's danger red (D15 reserved red for danger and
 ## hitboxes; the marker diamond and its DEATHBLOW label still rendered red).
@@ -109,6 +124,12 @@ var state_time := 0.0
 ## they reset on every advance and persist across respawns inside a phase.
 signal phase_changed(new_phase: int)
 
+## Feel pass v7 (D17): the phase a player died in, recorded on the death
+## and consumed by the next dummy's _ready (the retry reload restores the
+## lesson). Static, so it survives the scene reload; 0 means no death is
+## owed a restore, and a cold start (a fresh process) always begins at 1.
+static var retry_phase := 0
+
 var phase := 1
 var phase_deflects := 0                # phase 1: player deflects of this dummy's strikes
 var phase_break_seen := false          # phase 2: a posture break has landed, the deathblow is still owed
@@ -145,6 +166,12 @@ var recover_time := Cfg.DUMMY_RECOVER_TIME  # RECOVER length; a Mikiri extends i
 var was_in_lunge_band := false         # one lunge roll per entry into the band while advancing
 var sweep_telegraph: Line2D
 var lunge_telegraph: Line2D
+## Feel pass v7 (D17): anti-stalemate pressure. no_resolution_time counts
+## the seconds the player has spent outside strike range with no strike
+## resolving on either side; at Cfg.PRESSURE_TIME, pressure turns true and
+## holds until the next resolution (see _note_resolution).
+var pressure := false
+var no_resolution_time := 0.0
 ## Feel pass v3 (D13): the deathblow impact frame - the corpse holds as a white
 ## silhouette for DEATHBLOW_SILHOUETTE_FRAMES before it hides - and the red
 ## danger mark shown above the dummy during a perilous windup/strike.
@@ -158,6 +185,11 @@ var danger_mark: Node2D
 
 
 func _ready() -> void:
+	# Feel pass v7 (D17): a retry after a death restores the phase the
+	# player died in; the record is consumed here so it restores once.
+	if retry_phase > 1:
+		phase = retry_phase
+		retry_phase = 0
 	add_to_group("enemies")
 	body_radius = Cfg.ENEMY_BODY_RADIUS  # D10 solid body
 	body_share = Cfg.BODY_SPLIT_ENEMY
@@ -242,6 +274,7 @@ func _ready() -> void:
 	posture_changed.connect(_on_posture_changed)
 	died.connect(_on_died_sfx)  # feel pass v1: deathblow and HP death share the boom
 	strike_resolved.connect(_on_strike_resolved)  # feel pass v2: the block's red guard ring
+	strike_resolved.connect(_on_own_resolution)  # feel pass v7: a resolution on the dummy ends pressure
 	posture_broken.connect(bars.on_posture_broken)  # feel pass v2: the posture bar flashes on a break
 	posture_broken.connect(_on_phase_posture_broken)  # feel pass v6: phase 2 arms on the break
 	# Feel pass v6 (D16): pin the deathblow-ready marker to the white-hot
@@ -294,6 +327,15 @@ func _on_enter_state(next: State) -> void:
 func _tick_state(delta: float) -> void:
 	if not _phase_player_bound:
 		_bind_phase_player()  # feel pass v6: retry until the player exists
+	# Feel pass v7 (D17): the no-resolution clock. It runs only while a
+	# living player camps outside strike range and this dummy can fight;
+	# stepping into range does not clear it, only a strike resolution does.
+	var live_player := _player()
+	if live_player != null and state != State.STAGGERED and state != State.DEAD:
+		if distance_to(live_player) > Cfg.ENEMY_STRIKE_RANGE:
+			no_resolution_time += delta
+			if no_resolution_time >= Cfg.PRESSURE_TIME:
+				pressure = true
 	state_time += delta
 	pulse_time += delta
 	body_flash_time = maxf(0.0, body_flash_time - delta)
@@ -317,7 +359,9 @@ func _tick_state(delta: float) -> void:
 			if state_time >= recover_time:
 				_enter(State.IDLE_GUARD)
 		State.STAGGERED:
-			if state_time >= Cfg.DUMMY_BREAK_STAGGER:
+			# Feel pass v7 (D17): the stagger IS the deathblow window; its
+			# expiry is the recovery at DEATHBLOW_RECOVER_POSTURE_FRAC.
+			if state_time >= Cfg.DEATHBLOW_WINDOW:
 				_exit_stagger()
 		State.DEAD:
 			# Feel pass v3 (D13): the deathblow impact frame - the corpse holds
@@ -388,7 +432,16 @@ func _bind_phase_player() -> void:
 	if player == null:
 		return
 	player.strike_resolved.connect(_on_phase_answer)
+	player.died.connect(_record_retry_phase)  # feel pass v7: the retry restores this phase
 	_phase_player_bound = true
+
+
+## Feel pass v7 (D17): on the player's death, remember the live phase for
+## the reload the reset performs. Phase 1 records nothing (it is where a
+## cold start begins anyway).
+func _record_retry_phase() -> void:
+	if phase > 1:
+		retry_phase = phase
 
 
 func _on_phase_answer(kind: String, attacker, _defender) -> void:
@@ -437,7 +490,7 @@ func phase_prompt() -> String:
 		2:
 			return "BLOCKING FILLS YOUR POSTURE - DEFLECTING FILLS THEIRS. Break the dummy's posture, then strike the deathblow"
 		3:
-			return "THE SWEEP CANNOT BE BLOCKED OR DEFLECTED - dash out of the ring (%d / %d)" % [phase_sweeps, Cfg.TEACH_SWEEPS]
+			return "THE SWEEP CANNOT BE BLOCKED OR DEFLECTED - dash out of the ring untouched, a hit you eat does not count (%d / %d)" % [phase_sweeps, Cfg.TEACH_SWEEPS]
 		4:
 			return "THE LUNGE IGNORES GUARD - answer it with a deflect-timed guard: the MIKIRI counter"
 		_:
@@ -468,6 +521,11 @@ func _swing_time(key: String, fallback: float) -> float:
 
 func _swing_type() -> String:
 	return _swing().get("type", "slash")
+
+## Feel pass v7 (D17): combo D's second swing carries the "delayed" flag:
+## its long windup holds the cocked pose past every learned beat.
+func _swing_delayed() -> bool:
+	return bool(_swing().get("delayed", false))
 
 ## Per swing type: the windup, the active length, the body-center reach and the
 ## half-arc of the hit test (all from Cfg, the doc table's mirror).
@@ -561,7 +619,10 @@ func _tick_advance(delta: float) -> void:
 		if _try_perilous(dist):
 			return
 	if dist > 0.001:
-		plane += (player.plane - plane) / dist * Cfg.DUMMY_MOVE_SPEED * delta
+		# Feel pass v7 (D17): pressure turns the advance into a burst at
+		# PRESSURE_ADVANCE_SPEED; every other movement number is untouched.
+		var speed := Cfg.PRESSURE_ADVANCE_SPEED if pressure else Cfg.DUMMY_MOVE_SPEED
+		plane += (player.plane - plane) / dist * speed * delta
 		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 
 ## Moveset v1 AI: the perilous roll, shared by the idle decision and the
@@ -628,8 +689,21 @@ func _tick_strike(delta: float) -> void:
 
 func _resolve_now() -> void:
 	swing_resolved = true
+	_note_resolution()  # feel pass v7: this dummy's own resolution ends pressure too
 	_show_strike_flash()
 	_resolve_swing()
+
+
+## Feel pass v7 (D17): a strike resolution on either side ends pressure and
+## restarts the no-resolution clock. Called from _resolve_now (the dummy's
+## swings) and from the dummy's own strike_resolved (the player's swings).
+func _note_resolution() -> void:
+	no_resolution_time = 0.0
+	pressure = false
+
+
+func _on_own_resolution(_kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+	_note_resolution()
 
 ## The hit test at the resolve moment. Slash / stab: the player inside the
 ## swing's range x arc (the stab reaches 1.9 tiles in a 12-degree cone). Sweep:
@@ -640,17 +714,23 @@ func _resolve_now() -> void:
 func _resolve_swing() -> void:
 	match attack_kind:
 		"sweep":
+			var sweep_player := _player()
+			var player_hurt := false
 			for node in get_tree().get_nodes_in_group("combatants"):
 				var target := node as Combatant
 				if target == null or target == self or target.dead:
 					continue
 				if distance_to(target) <= Cfg.SWEEP_RADIUS:
-					target.take_strike(Cfg.SWEEP_DAMAGE, 0.0, self, false, "sweep")
-			# Feel pass v6 (D16): phase 3 counts a sweep the player SURVIVED
-			# or ESCAPED - dashed, out of the ring, or eaten and still
-			# standing. _player() skips the dead, so a killing sweep (or a
-			# player who was already down) counts for nothing.
-			if phase == 3 and _player() != null:
+					var res := target.take_strike(Cfg.SWEEP_DAMAGE, 0.0, self, false, "sweep")
+					if target == sweep_player and res == "sweep":
+						player_hurt = true  # the open branch landed: the player ate it
+			# Feel pass v7 (D17, amending D16): phase 3 counts only a sweep
+			# resolved with NO player damage - dashed through (the strike
+			# resolves "miss"), dashed away, or out of the ring entirely. A
+			# sweep the player eats and survives no longer counts: eating it
+			# is not the dash answer the lesson teaches. A killing sweep
+			# counts for nothing, as before.
+			if phase == 3 and sweep_player != null and not sweep_player.dead and not player_hurt:
 				phase_sweeps += 1
 				if phase_sweeps >= Cfg.TEACH_SWEEPS:
 					_advance_phase()
@@ -681,8 +761,27 @@ func _advance_swing() -> void:
 	else:
 		_enter(State.RECOVER)
 
+## Feel pass v7 (D17): the deathblow window's remaining seconds and its
+## fraction, read by the marker's countdown presentation and the suite.
+## Both are 0 outside the stagger (the HP-threshold readiness has no
+## window: it lasts until the dummy dies or heals past the threshold).
+func deathblow_window_left() -> float:
+	if state != State.STAGGERED:
+		return 0.0
+	return maxf(0.0, Cfg.DEATHBLOW_WINDOW - state_time)
+
+
+func deathblow_window_frac() -> float:
+	if state != State.STAGGERED:
+		return 0.0
+	return clampf(1.0 - state_time / Cfg.DEATHBLOW_WINDOW, 0.0, 1.0)
+
+
 func _exit_stagger() -> void:
-	posture = Cfg.POSTURE_BREAK_RESET_FRAC * max_posture
+	# Feel pass v7 (D17): window expiry recovers at half posture (was the
+	# 40 percent POSTURE_BREAK_RESET_FRAC reset): the break was earned, so
+	# the dummy comes back under real pressure, not nearly reset.
+	posture = Cfg.DEATHBLOW_RECOVER_POSTURE_FRAC * max_posture
 	if broken:
 		broken = false
 		unbroken.emit()
@@ -757,6 +856,8 @@ func _respawn() -> void:
 	swing_trail.time_left = 0.0
 	sweep_telegraph.visible = false
 	lunge_telegraph.visible = false
+	pressure = false  # feel pass v7: pressure and its clock never survive a respawn
+	no_resolution_time = 0.0
 	knock_velocity = Vector2.ZERO  # feel pass v1: a shove never survives the respawn
 	var player := _player()
 	if player != null:
@@ -839,7 +940,9 @@ func _on_hit(_damage: float) -> void:
 	_apply_body_flash()
 
 func _posture_decay_rate() -> float:
-	return Cfg.DUMMY_POSTURE_DECAY
+	# Feel pass v7 (D17): pressure pauses posture decay outright, so a
+	# retreating player cannot drain earned progress by camping range.
+	return 0.0 if pressure else Cfg.DUMMY_POSTURE_DECAY
 
 func _posture_pause_time() -> float:
 	return Cfg.DUMMY_POSTURE_PAUSE
@@ -976,12 +1079,17 @@ func _reveal_swing_trail(t: float) -> void:
 
 
 ## The guard ring shows only while a block's red flash runs, fading over it.
+## Feel pass v7 (D17): under pressure the ring instead holds steady in the
+## pressure orange, the stance signal that the dummy has stopped waiting.
 func _update_guard_ring() -> void:
 	if guard_flash_time > 0.0:
 		guard_ring.visible = true
 		var color := GUARD_FLASH_COLOR
 		color.a = GUARD_FLASH_COLOR.a * guard_flash_time / Cfg.GUARD_FLASH_TIME
 		guard_ring.default_color = color
+	elif pressure and not dead:
+		guard_ring.visible = true
+		guard_ring.default_color = PRESSURE_RING_COLOR
 	else:
 		guard_ring.visible = false
 
@@ -1101,7 +1209,14 @@ func _update_sword(delta: float) -> void:
 	sword.visible = not dead and state != State.STAGGERED
 	match state:
 		State.WINDUP:
-			sword.modulate = TELEGRAPH_RED if _is_perilous() else Color.WHITE  # perilous reads red from windup start
+			# Feel pass v7 (D17): a delayed swing reads gold through its
+			# windup (perilous red keeps priority): the held cock is a read.
+			if _is_perilous():
+				sword.modulate = TELEGRAPH_RED  # perilous reads red from windup start
+			elif _swing_delayed():
+				sword.modulate = DELAYED_SWORD_COLOR
+			else:
+				sword.modulate = Color.WHITE
 		State.STRIKE:
 			sword.modulate = Color.RED
 		_:
@@ -1144,9 +1259,19 @@ func _update_marker() -> void:
 		should_show = player != null and distance_to(player) <= Cfg.DEATHBLOW_RANGE * 1.5
 	marker.visible = should_show
 	if should_show:
-		var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ)
-		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, pulse)
-		marker.modulate = Color(1, 1, 1, lerpf(0.65, 1.0, pulse))
+		# Feel pass v7 (D17): inside the deathblow window the marker is the
+		# countdown - its pulse quickens and its alpha drains with the
+		# window fraction, so the choice's deadline is on the marker itself.
+		# The HP-threshold readiness has no window and keeps the calm pulse.
+		if state == State.STAGGERED:
+			var frac := deathblow_window_frac()
+			var fast_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ * (2.0 - frac))
+			marker.scale = Vector2.ONE * lerpf(0.9, 1.2, fast_pulse)
+			marker.modulate = Color(1, 1, 1, lerpf(0.35, 1.0, frac))
+		else:
+			var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ)
+			marker.scale = Vector2.ONE * lerpf(0.9, 1.2, pulse)
+			marker.modulate = Color(1, 1, 1, lerpf(0.65, 1.0, pulse))
 
 ## The wiping slash line at the dummy's position; holds through the
 ## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on

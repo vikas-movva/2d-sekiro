@@ -138,6 +138,7 @@ func _run() -> void:
 	await _run_feel_v3_suite()
 	await _run_feel_v5_suite()
 	await _run_feel_v6_suite()
+	await _run_feel_v7_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -1077,7 +1078,7 @@ func _run_dummy_suite() -> void:
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
-	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups)", Cfg.DUMMY_COMBOS.size() == 3 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
+	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing", Cfg.DUMMY_COMBOS.size() == 4 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
 	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.1 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
@@ -1952,7 +1953,7 @@ func _run_feel_v3_suite() -> void:
 	player.died.connect(func(): deaths[0] += 1)
 	var kill: String = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
 	check("D14 the killing blow enters DEAD and fires died once (outcome %s, state %s, deaths %d)" % [kill, Player.State.keys()[player.state], deaths[0]], kill == "hit" and player.state == Player.State.DEAD and deaths[0] == 1)
-	check("D14 the death beat: a DEFEAT callout in red, the death shake tier (9 px / 0.30 s), the player_death cue (sfx %s)" % str(sfx_log), hud.feedback_label.text == "DEFEAT" and hud.feedback_label.visible and hud.feedback_label.modulate == Color.RED and fired.filter(func(e: Array) -> bool: return e[0] == Cfg.SHAKE_DEATH_PX and e[1] == Cfg.SHAKE_DEATH_TIME).size() == 1 and sfx_log.filter(func(e: Array) -> bool: return e[0] == "player_death").size() == 1)
+	check("D14 the death beat: a DEFEAT callout in red, the death shake tier (9 px / 0.30 s), the player_death cue (sfx %s); D17: the callout names the missed answer (this kill was a slash: the deflect lesson)" % str(sfx_log), hud.feedback_label.text == CombatHud.defeat_text("slash") and hud.feedback_label.visible and hud.feedback_label.modulate == Color.RED and fired.filter(func(e: Array) -> bool: return e[0] == Cfg.SHAKE_DEATH_PX and e[1] == Cfg.SHAKE_DEATH_TIME).size() == 1 and sfx_log.filter(func(e: Array) -> bool: return e[0] == "player_death").size() == 1)
 	check("D14 the death flash: a red veil at 0.35 alpha (color %s, tint %s)" % [hud.screen_flash.color, hud.screen_flash_tint], hud.screen_flash.visible and hud.screen_flash_tint == Cfg.PLAYER_DEATH_FLASH_COLOR and absf(hud.screen_flash.color.r - 1.0) < 1e-6 and hud.screen_flash.color.g < 0.2 and hud.screen_flash.color.a > 0.3)
 	await step(int(ceil(Cfg.PLAYER_DEATH_FLASH_TIME * FPS)) + 2)
 	check("D14 the death flash fades out over 0.30 s and the DEFEAT callout fades (flash visible %s, callout alpha %.2f)" % [hud.screen_flash.visible, hud.feedback_label.self_modulate.a], not hud.screen_flash.visible and hud.feedback_label.self_modulate.a < 0.05)
@@ -2336,6 +2337,213 @@ func _run_feel_v6_suite() -> void:
 # - A press injected from a physics_frame callback registers as
 #   is_action_just_pressed on the FOLLOWING physics tick, so every injection
 #   waits two steps before the player state is asserted.
+## Feel pass v7 (D17): anti-stalemate pressure plus a delayed rhythm variant,
+## the deathblow window, failure that teaches, retry that returns to the
+## lesson, and the phase 3 no-damage amendment. Pressure and the window are
+## driven through the real scene paths (a scripted kite, a real posture
+## break, the real scene reload), not fixtures around them.
+func _run_feel_v7_suite() -> void:
+	print("-- feel pass v7 suite --")
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	enemy = dummy
+	events.clear()
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	player.plane = Vector2(8, 3)
+	dummy.plane = Vector2(8, 12)
+	await step(3)
+
+	check("D17 Cfg mirrors the v7 numbers: pressure at 2.5 s with a 9.0 tiles/s advance burst, deathblow window 3.0 s, recovery at 50% posture", Cfg.PRESSURE_TIME == 2.5 and Cfg.PRESSURE_ADVANCE_SPEED == 9.0 and Cfg.DEATHBLOW_WINDOW == 3.0 and Cfg.DEATHBLOW_RECOVER_POSTURE_FRAC == 0.5)
+	check("D17 a cold start is phase 1 with no retry record carried in", dummy.phase == 1 and TrainingDummy.retry_phase == 0)
+	dummy.phase = 5
+
+	# Pressure, the unit claim: while pressure is active the dummy's posture
+	# decay pauses entirely; with pressure off the same state decays again.
+	# The guard ring holds the warm pressure color while it is active.
+	dummy.posture = 50.0
+	dummy.posture_pause = 0.0
+	dummy.pressure = true
+	dummy.state = TrainingDummy.State.RECOVER
+	await step(2)
+	check("D17 the pressure read: the guard ring holds PRESSURE_RING_COLOR while pressure is active (visible %s, color %s)" % [str(dummy.guard_ring.visible), str(dummy.guard_ring.default_color)], dummy.guard_ring.visible and dummy.guard_ring.default_color == TrainingDummy.PRESSURE_RING_COLOR)
+	await step(28)
+	check("D17 pressure pauses dummy posture decay: posture holds at 50 across 0.5 s out of guard (got %.2f)" % dummy.posture, dummy.posture == 50.0)
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+	await step(30)
+	check("D17 decay resumes the moment pressure ends (posture %.2f after another 0.5 s)" % dummy.posture, dummy.posture < 49.0)
+
+	# The kiting regression: the player retreats at full speed, topping HP up
+	# so the run ends on a resolution, not a death. Pressure must engage, the
+	# dummy's posture must survive the retreat, and the dummy must force a
+	# strike resolution instead of following forever.
+	var resolutions := [0]
+	dummy.strike_resolved.connect(func(_kind: String, _attacker: Combatant, _defender: Combatant) -> void: resolutions[0] += 1)
+	player.strike_resolved.connect(func(_kind: String, _attacker: Combatant, _defender: Combatant) -> void: resolutions[0] += 1)
+	dummy.peril_cooldown = 999.0
+	dummy.posture = 60.0
+	dummy.posture_pause = 0.0
+	player.plane = Vector2(8, 3)
+	dummy.plane = Vector2(8, 12)
+	var saw_pressure := false
+	var posture_at_pressure := -1.0
+	var res_at_pressure := 0
+	var resolved_after_pressure := false
+	var kite_frames := 0
+	while kite_frames < 1800 and not resolved_after_pressure:
+		kite_frames += 1
+		await physics_frame
+		if not player.dead:
+			player.hp = player.max_hp
+			var away := player.plane - dummy.plane
+			if away.length() > 0.01:
+				player.plane = (player.plane + away.normalized() * Cfg.PLAYER_MOVE_SPEED / FPS).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		if dummy.pressure and not saw_pressure:
+			saw_pressure = true
+			posture_at_pressure = dummy.posture
+			res_at_pressure = resolutions[0]
+		if saw_pressure and (resolutions[0] > res_at_pressure or (dummy.swing_resolved and dummy.state == TrainingDummy.State.STRIKE)):
+			resolved_after_pressure = true
+	check("D17 kiting: pressure engages after %.1f s of no resolution outside strike range (saw it after %d frames)" % [Cfg.PRESSURE_TIME, kite_frames], saw_pressure)
+	check("D17 kiting: dummy posture does not decay away across the retreat (%.1f at pressure, %.1f at the forced resolution)" % [posture_at_pressure, dummy.posture], saw_pressure and dummy.posture >= 40.0 and dummy.posture >= posture_at_pressure - 0.01)
+	check("D17 kiting: the advance burst forces a strike resolution instead of following forever (resolved after %d frames, events %d)" % [kite_frames, resolutions[0]], resolved_after_pressure)
+
+	# The delayed rhythm variant: combo D is a real selection, its second
+	# swing is the delayed one, and the delayed windup reads gold.
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+	player.plane = Vector2(8, 2)
+	dummy.plane = Vector2(8, 12)
+	dummy.posture = 0.0
+	check("D17 combo D loads through start_combo like any other combo", dummy.start_combo(3) and dummy.combo == Cfg.DUMMY_COMBOS[3])
+	var d_ok := await wait_until(func() -> bool: return dummy.swing_index == 1 and dummy.state == TrainingDummy.State.WINDUP, 400)
+	await step(2)
+	check("D17 combo D's second swing is the delayed one: a 0.95 s windup whose blade reads gold (delayed %s, windup %.2f, sword %s)" % [str(dummy._swing_delayed()), dummy._windup_time(), str(dummy.sword.modulate)], d_ok and dummy._swing_delayed() and dummy._windup_time() == 0.95 and dummy.sword.modulate == TrainingDummy.DELAYED_SWORD_COLOR)
+
+	# The deathblow window, branch 1: an attack resolving inside the window
+	# executes, with the marker up and the window fraction near full.
+	player.plane = Vector2(8, 8)
+	dummy.posture = 0.0
+	dummy.apply_posture(1000.0)
+	await step(2)
+	check("D17 a posture break opens the deathblow window: staggered, ready, fraction near 1 (frac %.2f, marker %s)" % [dummy.deathblow_window_frac(), str(dummy.marker.visible)], dummy.state == TrainingDummy.State.STAGGERED and dummy.is_deathblow_ready() and dummy.deathblow_window_frac() > 0.9 and dummy.marker.visible)
+	place_enemy(1.4)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	var exec_ok := await wait_until(func() -> bool: return player.state == Player.State.DEATHBLOW_EXEC, 90)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+	check("D17 an attack resolving inside the window executes the deathblow", exec_ok and dummy.dead)
+	await wait_until(func() -> bool: return not dummy.dead, 500)
+
+	# Branch 2: the window expires and the dummy recovers at half posture,
+	# alive, unbroken, and no longer deathblow ready. The marker is the
+	# countdown: halfway through, the window fraction sits near half.
+	dummy.posture = 0.0
+	dummy.apply_posture(1000.0)
+	await step(90)
+	check("D17 the window counts down: halfway through, the fraction and time left sit near half (frac %.2f, left %.2f)" % [dummy.deathblow_window_frac(), dummy.deathblow_window_left()], dummy.state == TrainingDummy.State.STAGGERED and dummy.deathblow_window_frac() > 0.3 and dummy.deathblow_window_frac() < 0.7 and dummy.deathblow_window_left() > 1.2 and dummy.deathblow_window_left() < 1.8)
+	await wait_until(func() -> bool: return dummy.state != TrainingDummy.State.STAGGERED, 300)
+	check("D17 window expiry recovers the dummy at half posture: alive, unbroken, not deathblow ready (posture %.1f of %.1f, hp %.1f)" % [dummy.posture, dummy.max_posture, dummy.hp], not dummy.dead and not dummy.broken and dummy.posture == Cfg.DEATHBLOW_RECOVER_POSTURE_FRAC * dummy.max_posture and dummy.hp == dummy.max_hp and not dummy.is_deathblow_ready())
+	place_enemy(1.4)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 60)
+	events.clear()
+	player.press_attack()
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	var last_on_dummy: Array = []
+	for e in events:
+		if e[2] == dummy:
+			last_on_dummy = e
+	check("D17 no auto-conversion outside the window: a plain attack into the recovered dummy blocks for posture instead of executing (last %s, posture %.1f, dead %s)" % [str(last_on_dummy), dummy.posture, str(dummy.dead)], not dummy.dead and not last_on_dummy.is_empty() and last_on_dummy[0] == "block" and dummy.posture == Cfg.DEATHBLOW_RECOVER_POSTURE_FRAC * dummy.max_posture + Cfg.PLAYER_ATTACK_GUARD_POSTURE[0])
+
+	# Phase 3 amendment: a sweep the player eats no longer counts; a sweep
+	# resolved with no player damage still does.
+	dummy.phase = 3
+	dummy.phase_sweeps = 0
+	dummy.posture = 0.0
+	player.hp = player.max_hp
+	player.plane = dummy.plane + Vector2(0.9, 0)
+	dummy.peril_cooldown = 0.0
+	check("D17 phase 3: the sweep starts at ring distance", dummy.start_sweep())
+	await wait_until(func() -> bool: return player.hp < player.max_hp, 300)
+	await step(3)
+	check("D17 phase 3 amendment: a sweep the player eats (hp %.1f) does NOT advance the phase (sweeps %d)" % [player.hp, dummy.phase_sweeps], player.hp == player.max_hp - Cfg.SWEEP_DAMAGE and dummy.phase_sweeps == 0)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 200)
+	player.plane = dummy.plane + Vector2(6, 0)
+	dummy.peril_cooldown = 0.0
+	dummy.start_sweep()
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.RECOVER, 400)
+	await step(3)
+	check("D17 phase 3 amendment: a sweep resolved with no player damage (out of the ring) still counts (sweeps %d)" % dummy.phase_sweeps, dummy.phase_sweeps == 1)
+
+	# Failure teaches: the DEFEAT callout names the missed answer for the
+	# killing strike's kind. Phase 1 here so no retry record is written.
+	dummy.phase = 1
+	player.hp = 5.0
+	player.take_strike(18, 0.0, dummy, false)
+	check("D17 failure teaches: a killing slash names the deflect lesson (kind %s, callout '%s')" % [player.death_kind, hud.feedback_label.text], player.death_kind == "slash" and hud.feedback_label.text == CombatHud.defeat_text("slash"))
+	player.queue_free()
+	hud.queue_free()
+	await step(3)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	await step(3)
+	player.hp = 10.0
+	player.take_strike(Cfg.SWEEP_DAMAGE, 0.0, dummy, false, "sweep")
+	check("D17 failure teaches: a killing sweep names the dash lesson (kind %s, callout '%s')" % [player.death_kind, hud.feedback_label.text], player.death_kind == "sweep" and hud.feedback_label.text == CombatHud.defeat_text("sweep"))
+	player.queue_free()
+	hud.queue_free()
+	await step(3)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	await step(3)
+	player.hp = 10.0
+	player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("D17 failure teaches: a killing lunge names the Mikiri lesson (kind %s, callout '%s')" % [player.death_kind, hud.feedback_label.text], player.death_kind == "thrust" and hud.feedback_label.text == CombatHud.defeat_text("thrust"))
+
+	# Retry returns to the lesson, through the real scene and its real reset:
+	# dying in phase 3 restores phase 3 on the reload; a reset pressed alive
+	# still returns to phase 1; a cold start is phase 1.
+	arena.queue_free()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	await step(3)
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	current_scene = main  # what reload_current_scene() reloads and frees
+	await step(5)
+	var d1: TrainingDummy = get_first_node_in_group("enemies")
+	var p1: Player = get_first_node_in_group("player")
+	check("D17 the main scene cold-starts at phase 1", d1 != null and d1.phase == 1)
+	d1.phase = 3
+	p1.hp = 10.0
+	p1.take_strike(18, 0.0, d1, false)
+	check("D17 the death records the phase for the retry (record %d)" % TrainingDummy.retry_phase, TrainingDummy.retry_phase == 3)
+	(main.get_node("HUD/Root/PauseOverlay") as PauseOverlay).reset()
+	await step(5)
+	var d2: TrainingDummy = get_first_node_in_group("enemies")
+	var p2: Player = get_first_node_in_group("player")
+	check("D17 retry after a death restores the phase the player died in (phase %d, player hp %.1f)" % [d2.phase, p2.hp], d2.phase == 3 and p2.hp == p2.max_hp and TrainingDummy.retry_phase == 0)
+	(current_scene.get_node("HUD/Root/PauseOverlay") as PauseOverlay).reset()
+	await step(5)
+	var d3: TrainingDummy = get_first_node_in_group("enemies")
+	check("D17 a reset pressed alive still returns to phase 1 (D16 behavior kept)", d3 != null and d3.phase == 1)
+	if current_scene != null:
+		current_scene.queue_free()
+	current_scene = null
+	await step(3)
+	check("D17 teardown: the main scene freed cleanly", get_first_node_in_group("enemies") == null)
 func _run_gamepad_suite() -> void:
 	# -- InputMap content: the D3 mapping written by tools/setup_input.gd -----------
 	var buttons_ok := true

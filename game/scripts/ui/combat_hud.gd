@@ -24,6 +24,8 @@ extends CanvasLayer
 ## line fades after Cfg.TEACH_COMPLETE_TIME. The DEATHBLOW feedback callout
 ## moves from red to the white-hot payoff tone (DEATHBLOW_FEEDBACK_COLOR):
 ## red is enemy danger only (D15), and the payoff no longer borrows it.
+## Feel pass v7 (D17): the DEFEAT callout names the missed answer for the
+## killing strike's kind (defeat_text): the failure itself teaches.
 
 const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
 const FEEDBACK_TIME := 0.3
@@ -250,11 +252,26 @@ static func flash_screen(tree: SceneTree, alpha: float, time_s: float, tint := C
 		hud.screen_flash.visible = true
 
 
+## Feel pass v7 (D17): the death beat names the missed answer. The killing
+## strike's kind (Combatant.death_kind) picks the lesson: a normal strike
+## means the deflect was late or missing, a sweep needed a dash, a lunge
+## needed a Mikiri. One source for the screen and the suite.
+static func defeat_text(kind: String) -> String:
+	match kind:
+		"sweep":
+			return "DEFEAT - THE SWEEP CANNOT BE GUARDED: DASH OUT OF THE RING"
+		"thrust":
+			return "DEFEAT - THE LUNGE IGNORES GUARD: ANSWER WITH THE MIKIRI COUNTER"
+		_:
+			return "DEFEAT - TIME THE DEFLECT AS THE BLADE LANDS"
+
+
 ## Feel pass v4 (D14): the player's death beat - the callout, the death shake
 ## tier, its own cue and the red flash, fired once on player.died. The dummy's
 ## deathblow already reads as DEATHBLOW; the player's death now answers it.
+## Feel pass v7 (D17): the callout carries the missed answer (defeat_text).
 func _on_player_died() -> void:
-	_show_feedback("DEFEAT", Color.RED)
+	_show_feedback(defeat_text(player.death_kind if player != null else ""), Color.RED)
 	CameraShake.shake(get_tree(), "death")
 	Sfx.play_from(get_tree(), "player_death")
 	flash_screen(get_tree(), Cfg.PLAYER_DEATH_FLASH_ALPHA, Cfg.PLAYER_DEATH_FLASH_TIME, Cfg.PLAYER_DEATH_FLASH_COLOR)
@@ -366,7 +383,9 @@ func _on_enemy_died() -> void:
 
 ## Puts the text up at full alpha; _process fades it out over FEEDBACK_TIME.
 func _show_feedback(text: String, color: Color) -> void:
-	var priority: int = FEEDBACK_PRIORITY.get(text, 0)
+	# Feel pass v7: the DEFEAT callout carries its lesson suffix now, so any
+	# text opening with DEFEAT keeps the top priority the bare word had.
+	var priority: int = FEEDBACK_PRIORITY.get(text, 3 if text.begins_with("DEFEAT") else 0)
 	if feedback_time > 0.0 and priority < feedback_priority:
 		return  # a more important flash is still showing
 	feedback_priority = priority

@@ -100,15 +100,38 @@ const HITSTUN := 0.25
 const PLAYER_BREAK_STAGGER := 1.0
 const POSTURE_BREAK_RESET_FRAC := 0.4
 const DEATHBLOW_RANGE := 2.5
+## Feel pass v7 (D17): the deathblow is a timed execution choice (Sekiro
+## model, settled by Vikas). A posture break opens a DEATHBLOW_WINDOW second
+## stunned window (it replaces the old fixed 2.5 s break stagger): an attack
+## resolving inside the window executes, and an attack outside it no longer
+## auto-converts. If the window expires the enemy recovers at
+## DEATHBLOW_RECOVER_POSTURE_FRAC of max posture (half: the break was earned,
+## so recovery must not hand the whole bar back, but the duel resumes under
+## real pressure instead of at the old 40 percent reset). 3.0 s is long
+## enough to cross the deathblow range from anywhere a break can land and
+## still choose, short enough that hesitating costs the payoff.
+const DEATHBLOW_WINDOW := 3.0
+const DEATHBLOW_RECOVER_POSTURE_FRAC := 0.5
 
 const DUMMY_MAX_HP := 120.0
 const DUMMY_MAX_POSTURE := 100.0
 const DUMMY_POSTURE_DECAY := 6.0
 const DUMMY_POSTURE_PAUSE := 1.4
-const DUMMY_BREAK_STAGGER := 2.5
+## Feel pass v7 (D17): the break stagger IS the deathblow window now
+## (DEATHBLOW_WINDOW above, 3.0 s); the old fixed DUMMY_BREAK_STAGGER is gone.
 ## Feel pass v3 (D13): 5.0 (was 3.75) - the dummy closes on a spacing player
 ## before the next poke lands, so retreating stops being free.
 const DUMMY_MOVE_SPEED := 5.0
+## Feel pass v7 (D17): anti-stalemate pressure. While the player stays
+## outside strike range with no strike resolving, the dummy's no-resolution
+## clock runs; at PRESSURE_TIME the dummy enters PRESSURE: its posture decay
+## pauses (earned progress stops draining away) and its ADVANCE speeds up
+## to PRESSURE_ADVANCE_SPEED (faster than the player's 8.0, so a retreat
+## cannot hold distance forever; the burst exists only inside ADVANCE, so
+## no windup, strike or drift number changes). Pressure ends on the next
+## strike resolution on either side.
+const PRESSURE_TIME := 2.5
+const PRESSURE_ADVANCE_SPEED := 9.0
 
 const EXECUTE_HP_FRAC := 0.30
 
@@ -276,6 +299,16 @@ const DUMMY_COMBOS: Array = [
 		{"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false},
 		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
 	],
+	# Feel pass v7 (D17): combo D, the delayed rhythm. Its second swing is
+	# flagged "delayed": a 0.95 s windup (the longest in the moveset) whose
+	# cocked pose therefore HOLDS far longer than any learned beat, and the
+	# blade reads gold through that windup, so the broken rhythm is a read,
+	# not a trick. A phase 5 selection like every other combo.
+	[
+		{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
+		{"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true},
+		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
+	],
 ]
 
 const DUMMY_PATTERN_GAP := 0.8
@@ -341,9 +374,11 @@ const LUNGE_PICK_CHANCE := 0.45
 ## only combo A; phase 3 only the sweep; phase 4 only the lunge; phase 5 is
 ## the full mixed moveset above. Advancement is by demonstrated answer only:
 ## TEACH_DEFLECTS deflects end phase 1, a posture break followed by a
-## deathblow ends phase 2, TEACH_SWEEPS sweeps survived or escaped end
-## phase 3, TEACH_MIKIRIS Mikiri counters end phase 4. The phase 5
-## completion prompt fades after TEACH_COMPLETE_TIME.
+## deathblow ends phase 2, TEACH_SWEEPS sweeps resolved with no player
+## damage end phase 3 (feel pass v7, D17: a sweep the player eats no longer
+## counts - dashing through, dashing away or standing out of the ring are
+## the answers the lesson teaches), TEACH_MIKIRIS Mikiri counters end
+## phase 4. The phase 5 completion prompt fades after TEACH_COMPLETE_TIME.
 const DUMMY_TEACH_SLASH: Array = [
 	{"type": "slash", "windup": 0.55, "gap": 0.0, "heavy": false},
 ]
