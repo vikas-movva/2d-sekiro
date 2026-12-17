@@ -275,7 +275,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 695 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 701 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 

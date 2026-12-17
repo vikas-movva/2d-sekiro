@@ -151,6 +151,7 @@ func _run() -> void:
 	await _run_d31_suite()
 	await _run_d33_suite()
 	await _run_d32_suite()
+	await _run_d34_suite()
 	_finish()
 
 
@@ -5836,3 +5837,53 @@ func _d32_soak_segment(budget: int, cov: Dictionary, states_seen: Dictionary) ->
 	main.queue_free()
 	await step(3)
 	return result
+func _run_d34_suite() -> void:
+	# -- D34: a guard press in an attack's recovery tail buffers FINITE ------------
+	# The D32 soak found guard_buffer at INF on exactly this path: press_guard's
+	# ATTACK branch shared the _state_time_left() line, and that reader has no
+	# ATTACK case. D34 gives the branch the finite constant, like every sibling
+	# handler's ATTACK branch, and the monitor's INF exception is gone, so this
+	# block also proves the sweep stays silent on the fixed path.
+	var box := Node2D.new()
+	root.add_child(box)
+	var bp := PLAYER_SCENE.instantiate() as Player
+	box.add_child(bp)
+	bp.plane = Vector2(8.0, 8.0)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	# Swing 0 lasts 0.46 s; at swing_time 0.30 the tail has 0.16 s left,
+	# inside the 0.18 s buffer. The press is HELD (D29: a buffered guard
+	# consumes only while the deflect level is still down at consumption).
+	bp.press_attack()
+	await wait_until(func(): return bp.swing_time >= 0.30, 40)
+	Input.action_press("deflect")
+	bp.press_guard()
+	check("D34 setup: the tail press buffered a guard (buffer %.3f)" % bp.guard_buffer,
+		bp.guard_buffer > 0.0)
+	check("D34 the buffered guard is FINITE and exactly the input buffer (buffer %.3f, INPUT_BUFFER %.2f)" % [bp.guard_buffer, Cfg.INPUT_BUFFER],
+		not is_inf(bp.guard_buffer) and is_equal_approx(bp.guard_buffer, Cfg.INPUT_BUFFER))
+	var b0 := bp.guard_buffer
+	await step(3)
+	check("D34 ... and it DECAYS while the attack runs out (%.3f -> %.3f)" % [b0, bp.guard_buffer],
+		bp.guard_buffer < b0 and bp.guard_buffer > 0.0)
+	var rose := await wait_until(func(): return bp.state == Player.State.GUARD, 40)
+	check("D34 ... and the held press raises the guard the tick the attack ends (state %s)" % Player.State.keys()[bp.state],
+		rose)
+	Input.action_release("deflect")
+	await wait_until(func(): return bp.state == Player.State.IDLE, 60)
+	# The same press as a TAP: released before the attack ends, the buffer
+	# is dropped at consumption (D29), so no guard rises.
+	bp.press_attack()
+	await wait_until(func(): return bp.swing_time >= 0.30, 40)
+	Input.action_press("deflect")
+	bp.press_guard()
+	Input.action_release("deflect")
+	await wait_until(func(): return bp.state == Player.State.IDLE, 60)
+	await step(2)
+	check("D34 a tapped tail press does NOT raise the guard at the attack's end (state %s)" % Player.State.keys()[bp.state],
+		bp.state == Player.State.IDLE)
+	check("D34 the monitor records no violation across the whole block (violations %s)" % [str(mon.violations)],
+		mon.violations.is_empty())
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0

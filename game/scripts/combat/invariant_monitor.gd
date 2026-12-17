@@ -257,24 +257,20 @@ func _check_player(p: Player) -> void:
 		_violate("SM-player", subject, "guard_age %.4f is negative" % p.guard_age)
 	# Buffers are set to max(INPUT_BUFFER, the current state's remaining
 	# time); the longest state is the 1.0 s stagger, so 1.0 s bounds all
-	# four finite values. combo_buffer is set to COMBO_BUFFER exactly.
-	# One branch breaks the finite pattern: press_guard during an
-	# attack's recovery tail routes through _state_time_left(), which
-	# has no ATTACK case and returns INF, so that guard buffer never
-	# decays and rides until the next state end consumes or drops it.
-	# Every sibling handler sets a finite constant on its ATTACK branch.
-	# Section 3.10 describes buffers as countdown timers, so the INF is
-	# a recorded deviation (see D32), not a bound this sweep enforces;
-	# the sweep bounds every finite value, rejects NaN and negatives,
-	# and allows the INF sentinel on guard_buffer only.
+	# four values. combo_buffer is set to COMBO_BUFFER exactly. Every
+	# buffer is a finite countdown timer (Section 3.10): NaN, a negative,
+	# a value past the bound, and INF on any buffer are all violations.
+	# (D32 recorded an INF exception on guard_buffer while press_guard's
+	# ATTACK branch routed through _state_time_left(); D34 fixed that
+	# branch to set the constant directly, so the bound is uniform.)
 	var buffer_max: float = maxf(Cfg.INPUT_BUFFER, Cfg.PLAYER_BREAK_STAGGER)
 	for pair in [["attack_buffer", p.attack_buffer], ["guard_buffer", p.guard_buffer],
 			["dash_buffer", p.dash_buffer], ["heal_buffer", p.heal_buffer]]:
 		var value := float(pair[1])
 		if is_nan(value) or value < -EPS:
 			_violate("SM-player", subject, "%s %.4f is negative or NaN" % [String(pair[0]), value])
-		elif is_inf(value) and String(pair[0]) != "guard_buffer":
-			_violate("SM-player", subject, "%s is INF outside the guard buffer's known branch" % String(pair[0]))
+		elif is_inf(value):
+			_violate("SM-player", subject, "%s is INF" % String(pair[0]))
 		elif not is_inf(value) and value > buffer_max + EPS:
 			_violate("SM-player", subject, "%s %.4f outside [0, %.4f]" % [String(pair[0]), value, buffer_max])
 	if is_nan(p.combo_buffer) or p.combo_buffer < -EPS or p.combo_buffer > Cfg.COMBO_BUFFER + EPS:

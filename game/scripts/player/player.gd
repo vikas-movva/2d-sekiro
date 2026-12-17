@@ -347,9 +347,15 @@ func press_guard() -> void:
 	# dash, buffers into a guard raised the moment that state ends.
 	# Feel pass v3: a press during hitstun buffers the same way.
 	# D31: a press during the posture-break stagger buffers the same way.
-	if state == State.DASH or state == State.HITSTUN or state == State.RECOIL \
-			or state == State.STAGGERED \
-			or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
+	# D34: the ATTACK case is its own branch setting the finite constant,
+	# like press_attack / press_dash / press_heal on theirs. It used to
+	# share the line below, whose _state_time_left() has no ATTACK case
+	# and returns INF, so that buffer never decayed (the D32 finding).
+	if state == State.ATTACK:
+		if _attack_time_left() <= Cfg.INPUT_BUFFER:
+			guard_buffer = Cfg.INPUT_BUFFER
+	elif state == State.DASH or state == State.HITSTUN or state == State.RECOIL \
+			or state == State.STAGGERED:
 		guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
