@@ -260,8 +260,9 @@ const CAMERA_ZOOM_DEFLECT := 1.56
 const ZOOM_KICK_RISE := 0.05
 const ZOOM_KICK_FALL := 0.12
 ## Victim hit flash (white body tint) on HP damage, and the red guard-arc flash
-## when posture lands through a block.
-const HIT_FLASH_TIME := 0.08
+## when posture lands through a block. D24: 0.08 -> 0.15 - with the floor
+## decals removed, this anchored flash carries the open-hit landing read.
+const HIT_FLASH_TIME := 0.15
 const GUARD_FLASH_TIME := 0.10
 ## Swing trail: a ribbon along the swing arc for the active phase, then this
 ## many seconds of fade (white; perilous swings red).
@@ -276,15 +277,6 @@ const INPUT_BUFFER := 0.18
 ## Posture bars fill and drain over this many seconds (ease-out) instead of
 ## snapping; the true value stays readable at once.
 const POSTURE_TWEEN_TIME := 0.12
-## Floor marks: one slash decal per open hit, at the blade contact point, at
-## most this many live, each fading over this many seconds. Feel pass v5
-## (D15): fade 6.0 -> 2.0 - at 6 s the bright decals stacked up around the
-## player and read as ghosting bars instead of floor scores. Feel pass v10
-## (D20): fade 2.0 -> 0.5 - the decal is floor scenery at the contact point
-## and never tracks, so a half-second fade is all that keeps it from reading
-## as a hit effect floating off the victim.
-const FLOOR_MARK_CAP := 32
-const FLOOR_MARK_FADE := 0.5
 ## Deflect chain: consecutive deflects (Mikiri counts) within this many seconds
 ## step the spark scale and the cue pitch up by CHAIN_STEP per step, capped at
 ## CHAIN_CAP steps. The counter resets once the gap passes.

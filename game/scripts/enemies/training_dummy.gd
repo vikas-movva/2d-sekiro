@@ -209,6 +209,10 @@ var delayed_cue_fired := false
 ## danger mark shown above the dummy during a perilous windup/strike.
 var silhouette_time := 0.0
 var danger_mark: Node2D
+## D24: the DeathblowFlash is parented to the arena host, not to the dummy,
+## so the corpse hide cannot reach it through the tree; keep the reference
+## and free it beside the body/sword hides in the DEAD branch.
+var death_flash: Node2D
 
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
@@ -424,6 +428,8 @@ func _tick_state(delta: float) -> void:
 					sword.visible = false
 					dropped_sword.visible = false
 					marker.visible = false
+					if death_flash != null and is_instance_valid(death_flash):
+						death_flash.queue_free()
 					visible = false
 			if state_time >= Cfg.DUMMY_RESPAWN_TIME:
 				_respawn()
@@ -1513,6 +1519,7 @@ func _spawn_death_flash() -> void:
 	slash.width = 4.0
 	slash.default_color = Color(1.0, 0.92, 0.85)
 	flash.add_child(slash)
+	death_flash = flash
 	host.add_child(flash)
 	flash.global_position = global_position
 	var tween := flash.create_tween()

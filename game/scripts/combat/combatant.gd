@@ -133,15 +133,10 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			# never take hit knockback; apply_knockback ignores a corpse.
 			apply_knockback(Cfg.KNOCKBACK_HIT_HEAVY if is_heavy else Cfg.KNOCKBACK_HIT, attacker.plane)
 			Hitstop.trigger(Cfg.HITSTOP_HIT)
-			# Feel pass v2: the open hit leaves a slash decal on the floor at this
-			# resolve point (before the knockback carries the victim away), cut
-			# across the hit direction, and shakes by weight. A landed sweep is
-			# a perilous 22-damage hit, so it takes the heavy tier.
-			# Feel pass v5 (D15): the decal sits at the blade contact point, the
-			# victim's edge toward the attacker, not at the body center, so the
-			# knockback leaves it lying where the cut landed instead of floating
-			# in the open space the body was shoved out of.
-			FloorMarks.spawn(get_tree(), plane + Vector2.from_angle(attacker_bearing) * body_radius, attacker_bearing + PI)
+			# D24: no floor decal spawns here. The D12 decals fired on every
+			# open hit and persisted by cadence, reading as horizontal lines
+			# spawning and fading at the victim's feet; the anchored body
+			# flash (HIT_FLASH_TIME) carries the landing read instead.
 			CameraShake.shake(get_tree(), "heavy" if (is_heavy or kind == "sweep") else "light")
 			# A sweep that lands keeps its own kind so Sfx / HUD can ride it.
 			var resolved := "sweep" if kind == "sweep" else "hit"

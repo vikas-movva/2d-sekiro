@@ -3,8 +3,7 @@ extends Node2D
 ## px each, 768 x 768 px total; checkerboard of dark grays with lighter grid
 ## lines), ticks the global hitstop timer, resolves solid bodies after every
 ## physics frame's movement (D10) and owns the procedural combat SFX (feel pass
-## v1) and the floor slash decals (feel pass v2): the level-logic home, so
-## main.tscn stays pure composition).
+## v1): the level-logic home, so main.tscn stays pure composition).
 
 const TILES := 16
 const COLOR_A := Color(0.16, 0.16, 0.19)
@@ -16,11 +15,6 @@ func _ready() -> void:
 	var sfx := Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
-	# Feel pass v2: the floor also owns the slash decals, beneath everything
-	# that fights above it (Main y-sorts its children; Arena draws first).
-	var marks := FloorMarks.new()
-	marks.name = "FloorMarks"
-	add_child(marks)
 
 
 func _draw() -> void:
