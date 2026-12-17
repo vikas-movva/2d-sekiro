@@ -83,6 +83,10 @@ Suite conventions: the harness contract is green 5 consecutive identical runs; n
 - Combo fairness floor: no combo thrust windup may sit below the taught lunge windup; combo C's stabs rise to meet and pass it.
 - QA defect fixed in this pass: the deathblow marker pulsed about the dummy's ground-level origin, so its scale pulse became vertical travel (16.8 world px on the diamond). The marker is re-pivoted to its visual center in the scene; _update_marker is unchanged, and the pulse swing and alpha floor are deliberately NOT softened here (a later presentation decision).
 
+## D21. Strike wedge cleared on posture break. SETTLED 2026-12-17
+
+- Bug fix: _on_posture_break clears the StrikeFlash of the dummy (visible off, fade timer 0), mirroring _enter_dead. The break-causing strike raises the wedge in the same resolve that breaks the posture, and nothing cleared it, so the red hitbox wedge burned across the break beat into the deathblow window (the recurring red-hitbox-at-the-deathblow report; the v5 restyle removed a different red shape). Non-breaking strikes keep the wedge and its hitstop hold unchanged. Source: QA deathblow red slash investigation, 2026-12-17; regression is suite block P12.
+
 ## Open and proposed (not settled)
 
 Mikiri facing question (Vikas's open call; the thrust branch is untouched), FFXIV ground AoE kit, Nine Sols mechanics, theme and art work beyond the locked style, new enemies, session and meta loops.

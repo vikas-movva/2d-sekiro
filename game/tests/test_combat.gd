@@ -1385,6 +1385,93 @@ func _run_dummy_suite() -> void:
 	await step(1)
 	check("P11 an HP-dead dummy respawns like a deathblow corpse (hp 120, IDLE_GUARD, visible, at spawn)", dummy.hp == 120.0 and dummy.state == TrainingDummy.State.IDLE_GUARD and dummy.visible and dummy.plane == Vector2(8, 12))
 
+	# -- P12: the posture break clears the strike wedge (D21 fix) ------------------
+	# QA investigation 2026-12-17: the red wedge still visible at the deathblow
+	# is the break-causing strike's own StrikeFlash. _on_posture_break never
+	# cleared it, so it burned at near-full alpha across the break beat (its
+	# fade even holds through the deflect's hitstop freeze). The fix clears it
+	# in _on_posture_break, the one transition every break path funnels
+	# through. Control first: a NON-breaking deflect must still show it.
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.hp = dummy.max_hp
+	dummy.posture = dummy.max_posture - 60.0  # one 26-point deflect cannot break from here
+	player.plane = dummy.plane + Vector2(-1.4, 0.0)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	if player.lock_on_target != dummy:
+		player.toggle_lock_on()
+	await step(30)  # lock-on facing converges
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	var n_ctl := events.size()
+	var ctl_ok := dummy.start_combo(0)
+	var ctl_flash_seen := false
+	var ctl_flash_col := Color(0, 0, 0, 0)
+	var ctl_done := false
+	frames = 0
+	while not ctl_done and frames < 300:
+		frames += 1
+		if dummy.strike_flash.visible and not ctl_flash_seen:
+			ctl_flash_seen = true
+			ctl_flash_col = dummy.strike_flash.color
+		if events.size() > n_ctl:
+			ctl_done = true  # the resolve landed; the wedge was sampled above on this same observation
+		elif dummy.state == TrainingDummy.State.WINDUP and player.state == Player.State.IDLE:
+			var data: Dictionary = dummy.combo[dummy.swing_index] if dummy.swing_index < dummy.combo.size() else {}
+			if data.get("windup", 0.4) - dummy.state_time <= 0.05:
+				player.press_guard()
+		await physics_frame
+	var ctl_ev: Variant = events[n_ctl] if events.size() > n_ctl else null
+	dummy.state = TrainingDummy.State.IDLE_GUARD  # drop the rest of the combo
+	check("P12 control: the deflect landed and the dummy did NOT break (posture %.1f of %.1f)" % [dummy.posture, dummy.max_posture], ctl_ok and ctl_ev != null and ctl_ev[0] == "deflect" and not dummy.broken and dummy.state != TrainingDummy.State.STAGGERED)
+	check("P12 control: a non-breaking deflect still shows the red wedge at the resolve (seen %s, rgb %.1f/%.1f/%.1f, a %.2f)" % [ctl_flash_seen, ctl_flash_col.r, ctl_flash_col.g, ctl_flash_col.b, ctl_flash_col.a], ctl_flash_seen and ctl_flash_col.is_equal_approx(Color(1.0, 0.2, 0.2, ctl_flash_col.a)) and ctl_flash_col.a > 0.2)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)
+	# The breaking deflect: one 26-point charge over the line. The assertion
+	# reads the wedge on the FIRST tick the dummy is observed STAGGERED, with
+	# no await between that observation and the check.
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.plane = dummy.plane + Vector2(-1.4, 0.0)
+	await step(10)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	dummy.posture = dummy.max_posture - 20.0
+	var brk_ok := dummy.start_combo(0)
+	frames = 0
+	while dummy.state != TrainingDummy.State.STAGGERED and frames < 600:
+		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP and player.state == Player.State.IDLE:
+			var data: Dictionary = dummy.combo[dummy.swing_index] if dummy.swing_index < dummy.combo.size() else {}
+			if data.get("windup", 0.4) - dummy.state_time <= 0.05:
+				player.press_guard()
+		await physics_frame
+	check("P12 first STAGGERED tick after a breaking deflect: the wedge is already cleared (visible %s, timer %.3f)" % [dummy.strike_flash.visible, dummy.strike_flash_time], brk_ok and dummy.state == TrainingDummy.State.STAGGERED and not dummy.strike_flash.visible and dummy.strike_flash_time == 0.0)
+	# Deathblow window sweep: the wedge stays down on every tick through the
+	# execute while the player's white-hot arc still shows.
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return dummy.knock_velocity == Vector2.ZERO, 60)
+	place_enemy(1.4)
+	player.press_attack()
+	var p12_exec_seen := false
+	var arc_seen := false
+	var wedge_stayed_hidden := true
+	frames = 0
+	while frames < 240:
+		frames += 1
+		if dummy.strike_flash.visible or dummy.strike_flash.is_visible_in_tree():
+			wedge_stayed_hidden = false
+		if player.state == Player.State.DEATHBLOW_EXEC:
+			p12_exec_seen = true
+			if player.deathblow_arc.visible:
+				arc_seen = true
+		elif p12_exec_seen and player.state == Player.State.IDLE:
+			break
+		await physics_frame
+	check("P12 the wedge stays hidden on every tick through DEATHBLOW_EXEC while the white DeathblowArc shows (exec %s, arc %s, dead %s)" % [p12_exec_seen, arc_seen, dummy.dead], p12_exec_seen and arc_seen and dummy.dead and wedge_stayed_hidden)
+	await wait_until(func(): return not dummy.dead, 400)
+	await step(1)
+
 	# -- teardown -----------------------------------------------------------------------------
 	var sfx_out := get_first_node_in_group("sfx") as Sfx
 	if sfx_out != null:

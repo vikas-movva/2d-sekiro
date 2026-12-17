@@ -1042,6 +1042,14 @@ func execute_deathblow() -> void:
 func _on_posture_break() -> void:
 	if dead:
 		return
+	# D21 fix: clear the strike wedge on the break, mirroring _enter_dead.
+	# The break-causing strike raised the wedge in the same _resolve_now
+	# call that lands here, and its fade holds through the deflect hitstop,
+	# so without this the red hitbox burns across the break beat into the
+	# deathblow window (QA investigation 2026-12-17). Every break path
+	# (deflect, block, Mikiri) funnels through this override.
+	strike_flash.visible = false
+	strike_flash_time = 0.0
 	_enter(State.STAGGERED)
 
 ## Moveset v1: the Mikiri stomp. Combatant.take_strike already charged the
