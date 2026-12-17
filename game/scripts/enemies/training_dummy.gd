@@ -763,6 +763,16 @@ func _tick_idle_guard() -> void:
 	var pattern_gap := Cfg.BLOCK_PUNISH_GAP if punishing else Cfg.DUMMY_PATTERN_GAP
 	if state_time < pattern_gap:
 		return
+	# D30: while a deflect count is live in phase 5, the dummy HOLDS its
+	# guard here instead of starting a combo or a perilous move. Leaving
+	# guard for the combo-plus-recover cycle (2.8 to 3.6 s away) always
+	# outlasted the 2.5 s counting window, so the D18 deflect could never
+	# arm in real play (QA spam investigation, 2026-12-17). The hold ends
+	# when the arm fires or the window lapses (the timer still decays
+	# every tick), so spaced attacks still never arm. The forced starters
+	# bypass this gate; phases 1 to 4 never reach it.
+	if phase >= 5 and guard_count > 0:
+		return
 	var player := _player()
 	if player == null:
 		return  # no living player: keep the guard up
@@ -1163,20 +1173,26 @@ func _respawn() -> void:
 ## _on_strike_resolved). Blocks taken mid-swing never count (the dummy is
 ## committed, not reading), hits on an open dummy never count, and the
 ## teaching phases never count: phases 1 to 4 keep the D16 contract.
+## D30: while a count is live the dummy holds its guard (see
+## _tick_idle_guard), and an earned arm fires on a block in ANY guarding
+## state - only the counting stays standing-guard only.
 func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String) -> String:
 	if not is_guarding():
 		return "none"
-	if phase >= 5 and (state == State.IDLE_GUARD or state == State.ADVANCE) \
-			and attacker != null and attacker.is_in_group("player"):
+	if phase >= 5 and attacker != null and attacker.is_in_group("player"):
+		# D30: an earned arm fires on a block in ANY guarding state,
+		# mid-swing included - a state change cannot waste it. Counting
+		# below stays standing-guard only: mid-swing blocks never count.
 		if deflect_armed:
 			guard_count = 0
 			guard_count_time = 0.0
 			deflect_armed = false
 			return "deflect"
-		guard_count += 1
-		guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
-		if guard_count >= Cfg.DUMMY_DEFLECT_BLOCKS:
-			deflect_armed = true
+		if state == State.IDLE_GUARD or state == State.ADVANCE:
+			guard_count += 1
+			guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
+			if guard_count >= Cfg.DUMMY_DEFLECT_BLOCKS:
+				deflect_armed = true
 	return "block"
 
 func is_guarding() -> bool:

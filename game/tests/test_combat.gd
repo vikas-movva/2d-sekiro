@@ -147,6 +147,7 @@ func _run() -> void:
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	await _run_d29_suite()
+	await _run_d30_suite()
 	_finish()
 
 
@@ -4399,6 +4400,220 @@ func _run_decoupling_suite() -> void:
 # scripted mash (player suite), the preserved riposte arithmetic (feel v9
 # suite, unchanged). Spec check 29 (five consecutive identical full-suite
 # runs) is a run procedure, recorded in the D29 decision entry.
+# -- DUMMY DEFLECT REACHABILITY (D30) ---------------------------------------------------------
+# The QA spam investigation (2026-12-17): in free-running phase 5 play the
+# D18 deflect never fired (125 resolved swings, 0 deflects), because counted
+# blocks register only in standing guard, the dummy leaves guard after its
+# 0.8 s pattern gap, and the 2.5 s counting window decays across the whole
+# 2.8 to 3.6 s combo-plus-recover cycle. The D18 block never saw it: it
+# force-sets the dummy's state before every swing. This suite is the missing
+# coverage: the spam runs against the FREE-RUNNING AI - the fighters are
+# positioned once and nothing about the dummy is forced again.
+func _run_d30_suite() -> void:
+	print("-- dummy deflect reachability (D30) suite --")
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	TrainingDummy.retry_phase = 0
+	player.plane = Vector2(8, 8.6)
+	dummy.plane = Vector2(8, 10)
+	await step(3)
+	player.toggle_lock_on()  # facing rides the lock-on for every swing below
+	dummy.phase = 5
+	dummy.peril_cooldown = 999.0  # perilous moves off: the deflect question, isolated (the probe's recipe)
+
+	# -- free-running spam: a deflect by the 5th resolved swing -------------------
+	events.clear()
+	var kinds: Array = []
+	var seen := 0
+	var deflect_at := -1
+	var f := 0
+	while f < 720 and deflect_at < 0:
+		player.press_attack()  # mashed every tick; the buffer makes the fastest chain
+		dummy.posture = 0.0  # pinned like the QA probe: nothing breaks or dies mid-run
+		dummy.hp = dummy.max_hp
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+		while seen < events.size():
+			var e: Array = events[seen]
+			seen += 1
+			if e[2] == dummy:
+				kinds.append(e[0])
+				if e[0] == "deflect":
+					deflect_at = kinds.size()
+	check("D30 free-running spam: a deflect resolves by the 5th resolved swing against the live AI, no state forcing (kinds %s, deflect at swing %d)" % [str(kinds), deflect_at], deflect_at > 0 and deflect_at <= 5)
+	var riposte_windup := await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.WINDUP, 90)
+	check("D30 ... and the dummy ripostes out of the deflect (windup reached %s)" % riposte_windup, riposte_windup)
+	# settle with the player's HP pinned per tick: the free dummy keeps
+	# fighting through the wait, and an unpinned player can die here
+	f = 0
+	while f < 600 and dummy.state != TrainingDummy.State.IDLE_GUARD:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+	f = 0
+	while f < 300 and player.state != Player.State.IDLE:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+
+	# -- a live count holds the guard; a lapsed window frees it -------------------
+	dummy.guard_count = 0
+	dummy.guard_count_time = 0.0
+	dummy.deflect_armed = false
+	dummy.posture = 0.0
+	player.hp = player.max_hp
+	dummy.knock_velocity = Vector2.ZERO
+	player.knock_velocity = Vector2.ZERO
+	dummy.plane = Vector2(8, 10)
+	player.plane = Vector2(8, 8.6)
+	player.facing_angle = player.angle_to(dummy)
+	var counted := false
+	f = 0
+	while f < 360 and not counted:
+		if player.state == Player.State.IDLE:
+			player.press_attack()  # per-swing presses; the dummy AI stays free
+		dummy.posture = 0.0
+		dummy.hp = dummy.max_hp
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+		counted = dummy.guard_count >= 2
+	check("D30 setup: free-running per-swing presses build a live count (count %d)" % dummy.guard_count, counted)
+	# stop attacking entirely: while the count is live the dummy must hold
+	# guard well past its 0.8 s pattern gap (100 ticks inside the 2.5 s window)
+	var held := true
+	f = 0
+	while f < 100:
+		await physics_frame
+		f += 1
+		if dummy.guard_count > 0 and dummy.state != TrainingDummy.State.IDLE_GUARD:
+			held = false
+	check("D30 hold: with a live count the dummy stays in guard well past its 0.8 s pattern gap (held %s, count %d after 100 ticks)" % [held, dummy.guard_count], held and dummy.guard_count > 0)
+	var lapsed := await wait_until(func() -> bool: return dummy.guard_count == 0, 240)
+	var resumed := await wait_until(func() -> bool: return dummy.state != TrainingDummy.State.IDLE_GUARD, 240)
+	check("D30 lapse: the window lapses, the count resets, and the dummy resumes its pattern (lapsed %s, resumed %s)" % [lapsed, resumed], lapsed and resumed)
+	# settle with the player's HP pinned per tick: the free dummy keeps
+	# fighting through the wait, and an unpinned player can die here
+	f = 0
+	while f < 600 and dummy.state != TrainingDummy.State.IDLE_GUARD:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+	f = 0
+	while f < 300 and player.state != Player.State.IDLE:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+
+	# -- mid-swing: blocks never count, but an earned arm fires -------------------
+	dummy.guard_count = 0
+	dummy.guard_count_time = 0.0
+	dummy.deflect_armed = false
+	dummy.posture = 0.0
+	player.hp = player.max_hp
+	dummy.knock_velocity = Vector2.ZERO
+	player.knock_velocity = Vector2.ZERO
+	dummy.plane = Vector2(8, 10)
+	player.plane = Vector2(8, 8.6)
+	player.facing_angle = player.angle_to(dummy)
+	events.clear()
+	dummy.start_combo(0)  # a forced starter: the dummy swings on its own timing
+	player.press_attack()
+	var mid_kind := ""
+	var mid_state := -1
+	var seen3 := 0
+	f = 0
+	while f < 90 and mid_kind == "":
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+		while seen3 < events.size():
+			var e3: Array = events[seen3]
+			seen3 += 1
+			if e3[2] == dummy:
+				mid_kind = e3[0]
+				mid_state = dummy.state
+	check("D30 a block taken mid-swing does NOT count toward the arm (kind %s, dummy state %s, count %d)" % [mid_kind, TrainingDummy.State.keys()[mid_state] if mid_state >= 0 else "?", dummy.guard_count], mid_kind == "block" and (mid_state == TrainingDummy.State.WINDUP or mid_state == TrainingDummy.State.STRIKE) and dummy.guard_count == 0)
+	# settle with the player's HP pinned per tick: the free dummy keeps
+	# fighting through the wait, and an unpinned player can die here
+	f = 0
+	while f < 600 and dummy.state != TrainingDummy.State.IDLE_GUARD:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+	f = 0
+	while f < 300 and player.state != Player.State.IDLE:
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+	# arm the dummy out of standing guard, again against the free-running AI
+	dummy.guard_count = 0
+	dummy.guard_count_time = 0.0
+	dummy.deflect_armed = false
+	dummy.posture = 0.0
+	player.hp = player.max_hp
+	dummy.knock_velocity = Vector2.ZERO
+	player.knock_velocity = Vector2.ZERO
+	dummy.plane = Vector2(8, 10)
+	player.plane = Vector2(8, 8.7)
+	player.facing_angle = player.angle_to(dummy)
+	var armed := false
+	f = 0
+	while f < 480 and not armed:
+		if player.state == Player.State.IDLE:
+			player.press_attack()
+		dummy.posture = 0.0
+		dummy.hp = dummy.max_hp
+		player.hp = player.max_hp
+		await physics_frame
+		f += 1
+		armed = dummy.deflect_armed
+	check("D30 setup: free-running per-swing presses arm the dummy (armed %s, count %d)" % [armed, dummy.guard_count], armed)
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+	events.clear()
+	dummy.start_combo(0)  # the arm must survive this state change and fire mid-swing
+	player.press_attack()
+	var fire_kind := ""
+	var fire_state := -1
+	var seen4 := 0
+	f = 0
+	while f < 90 and fire_kind == "":
+		await physics_frame
+		f += 1
+		while seen4 < events.size():
+			var e4: Array = events[seen4]
+			seen4 += 1
+			if e4[2] == dummy:
+				fire_kind = e4[0]
+				fire_state = dummy.state
+	check("D30 an earned arm fires on a block taken mid-swing (kind %s, dummy state %s, arm consumed %s)" % [fire_kind, TrainingDummy.State.keys()[fire_state] if fire_state >= 0 else "?", str(not dummy.deflect_armed and dummy.guard_count == 0)], fire_kind == "deflect" and (fire_state == TrainingDummy.State.WINDUP or fire_state == TrainingDummy.State.STRIKE) and not dummy.deflect_armed and dummy.guard_count == 0)
+
+	# -- teardown -------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D30 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
 func _run_d29_suite() -> void:
 	print("-- guard overhaul (D29) suite --")
 	events.clear()

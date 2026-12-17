@@ -177,7 +177,10 @@ const BLOCK_PUNISH_GRACE := 0.25
 ## player pays the standard DEFLECT_POSTURE charge and recoils, below) and
 ## answered by a riposte slash after a DUMMY_RIPOSTE_WINDUP windup. Blocks
 ## taken mid-swing (WINDUP / STRIKE hyper-armor) and hits on an open dummy
-## never count, and the count dies with its window.
+## never count, and the count dies with its window. D30: while a count is
+## live the dummy holds its guard (it starts no combo until the arm fires
+## or the window lapses), and an earned arm fires on a block in ANY
+## guarding state; mid-swing blocks still never count.
 const DUMMY_DEFLECT_BLOCKS := 3
 const DUMMY_DEFLECT_WINDOW := 2.5
 const DUMMY_RIPOSTE_WINDUP := 0.45
