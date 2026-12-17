@@ -1130,7 +1130,7 @@ func _run_dummy_suite() -> void:
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
 	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.62 (gap 0.20), stab 0.65 (gap 0.24), heavy slash 0.62 (D20 fairness floor: stabs at or above the taught lunge windup); A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.65, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
-	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.45 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.45 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
+	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.45 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12 / dash dot 0.5 (D25); cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.45 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.MIKIRI_DASH_DOT == 0.5 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
 	dummy.plane = Vector2(8.0, 12.0)
@@ -1273,8 +1273,27 @@ func _run_dummy_suite() -> void:
 	await wait_until(func(): return dummy.swing_resolved, 30)
 	check("P10 lunge misses a side-dash: no damage, no strike event at all (hp %d, events %d -> %d)" % [player.hp, n_before, events.size()], ok_lunge and player.hp == hp_p and events.size() == n_before)
 	await wait_until(func(): return player.state == Player.State.IDLE, 30)
-	# ... Mikiri: a deflect-timed guard on the thrust. No damage or posture to
-	# the player; the dummy pays 40 posture, a 0.3-tile shove and a long recover.
+	# ... D25: a guard raised against the lunge, deflect-timed or not, is an
+	# open hit now - the guard answer to a thrust is "none" at every age.
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(2.8, 0.0)
+	dummy.facing_angle = dummy.angle_to(player)
+	hp_p = player.hp
+	player.hp = player.max_hp  # fixture: the walk-in HP here is 12, and the eaten thrust must not kill - a death would end the scenario
+	ok_lunge = dummy.start_lunge()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await step(6)  # 0.10 s into the 0.22 s dash: a guard pressed now is ~0.12 s old at dash end, inside the OLD window
+	player.press_guard()
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	check("P10 D25: a deflect-timed guard against the lunge is an open hit: 30 damage, 'hit', no Mikiri (hp %d -> %d, last_kind %s)" % [player.max_hp, player.hp, last_kind], ok_lunge and last_kind == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE)
+	player.hp = hp_p  # fixture restore: the eaten thrust is spent proving the rule; downstream budgets its own damage
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
+	# ... Mikiri (D25): dash INTO the thrust. No damage or posture to the
+	# player; the dummy pays 40 posture, a 0.3-tile shove and a long recover.
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.plane = Vector2(8.0, 12.0)
 	dummy.peril_cooldown = 0.0
@@ -1284,8 +1303,10 @@ func _run_dummy_suite() -> void:
 	dummy.facing_angle = dummy.angle_to(player)
 	ok_lunge = dummy.start_lunge()
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
-	await step(6)  # 0.10 s into the 0.22 s dash: a guard pressed now is ~0.13 s old at dash end, inside the window
-	player.press_guard()
+	await step(6)  # 0.10 s into the 0.22 s dash: a dash started now is mid-DASH at dash end, inside its i-frames
+	Input.action_press("move_left")  # toward the dummy: the player sits at +x of it
+	player.press_dash()
+	Input.action_release("move_left")
 	hp_p = player.hp
 	await wait_until(func(): return dummy.swing_resolved, 30)
 	var shove_from := dummy.plane
@@ -1559,6 +1580,79 @@ func _run_dummy_suite() -> void:
 	await wait_until(func(): return not dummy.dead, 400)
 	await step(1)
 
+	# -- P15: perilous thrust answers (D25): guard never answers; the Mikiri is a dash in ----
+	# Resolution-level pins via direct take_strike calls, the dummy parked in
+	# RECOVER (no decisions there) so only the rule speaks. The scenario-level
+	# proofs are P10 (the real lunge) and D16 phase 4 (the taught lesson).
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	var p15_setup := func() -> void:
+		dummy.state = TrainingDummy.State.RECOVER
+		dummy.state_time = 0.0
+		dummy.recover_time = 30.0  # parked: the AI cannot interrupt a probe
+		dummy.plane = Vector2(8.0, 12.0)
+		dummy.posture = 0.0
+		player.plane = dummy.plane + Vector2(2.8, 0.0)  # the dummy sits at -x of the player
+		player.posture = 0.0
+		player.hp = player.max_hp
+	p15_setup.call()
+	player.press_guard()
+	var p15_res := player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: a fresh guard (inside the old deflect window) against a thrust is an open hit: 'hit', 30 damage, no posture either side (res %s, hp %.0f, player posture %.0f, dummy posture %.0f)" % [p15_res, player.hp, player.posture, dummy.posture], p15_res == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE and player.posture == 0.0 and dummy.posture == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	p15_setup.call()
+	player.press_guard()
+	await step(11)  # guard_age ~0.18 s: past the window, the old block phase
+	p15_res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: an aged guard against a thrust is an open hit too - no block, no block charge (res %s, hp %.0f, player posture %.0f)" % [p15_res, player.hp, player.posture], p15_res == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE and player.posture == 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
+	p15_setup.call()
+	Input.action_press("move_left")  # toward the dummy
+	player.press_dash()
+	Input.action_release("move_left")
+	p15_res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: a dash toward the thrust inside its i-frames is the Mikiri: 'mikiri', no player damage, the dummy pays 40 (res %s, hp %.0f, dummy posture %.0f)" % [p15_res, player.hp, dummy.posture], p15_res == "mikiri" and player.hp == player.max_hp and is_equal_approx(dummy.posture, Cfg.MIKIRI_POSTURE))
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+	p15_setup.call()
+	Input.action_press("move_left")
+	player.press_dash()
+	Input.action_release("move_left")
+	await step(10)  # 0.167 s in: the i-frames (0.15) are spent, the dash (0.18) still runs
+	var p15_tail_state := player.state
+	var p15_tail_inv := player.invulnerable
+	p15_res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: the counter window is the whole dash, not the i-frames: a toward dash past its i-frames still Mikiris (state %s, invulnerable %s, res %s)" % [p15_tail_state, p15_tail_inv, p15_res], p15_tail_state == Player.State.DASH and not p15_tail_inv and p15_res == "mikiri")
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+	p15_setup.call()
+	Input.action_press("move_right")  # away from the dummy
+	player.press_dash()
+	Input.action_release("move_right")
+	player.invulnerable = false  # strip the dodge: only the direction test can save the player now
+	p15_res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: a dash away from the thrust does not counter: open hit (res %s, hp %.0f)" % [p15_res, player.hp], p15_res == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+	p15_setup.call()
+	Input.action_press("move_down")  # perpendicular to the dummy bearing
+	player.press_dash()
+	Input.action_release("move_down")
+	player.invulnerable = false
+	p15_res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("P15 D25: a perpendicular dash does not counter either: open hit (res %s, hp %.0f)" % [p15_res, player.hp], p15_res == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+	p15_setup.call()
+	Input.action_press("move_left")  # toward the dummy, but the kind is a sweep
+	player.press_dash()
+	Input.action_release("move_left")
+	player.invulnerable = false
+	p15_res = player.take_strike(Cfg.SWEEP_DAMAGE, 0.0, dummy, false, "sweep")
+	check("P15 D25: the counter is thrust-only: a toward dash into a sweep (i-frames stripped) still eats it (res %s, hp %.0f)" % [p15_res, player.hp], p15_res == "sweep" and player.hp == player.max_hp - Cfg.SWEEP_DAMAGE)
+	player.hp = player.max_hp  # fixture restore for what follows
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+
 	# -- teardown -----------------------------------------------------------------------------
 	var sfx_out := get_first_node_in_group("sfx") as Sfx
 	if sfx_out != null:
@@ -1630,7 +1724,10 @@ func _run_feel_v2_suite() -> void:
 	check("F1 deflect fires the deflect tier once (4 px / 0.14 s)", o == "deflect" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_DEFLECT_PX and fired[0][1] == Cfg.SHAKE_DEFLECT_TIME and shake.amplitude == Cfg.SHAKE_DEFLECT_PX)
 	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
 	fired.clear()
-	player.press_guard()
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+	player.facing_angle = player.angle_to(enemy)  # D25: the dash runs along facing (no move input held), straight at the stub
+	player.press_dash()
+	await step(1)
 	o = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, enemy, true, "thrust")
 	check("F1 mikiri fires the mikiri tier once (6 px / 0.18 s)", o == "mikiri" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_MIKIRI_PX and fired[0][1] == Cfg.SHAKE_MIKIRI_TIME and shake.amplitude == Cfg.SHAKE_MIKIRI_PX)
 	await wait_until(func(): return player.state == Player.State.IDLE and not shake.is_shaking(), 60)
@@ -1641,6 +1738,7 @@ func _run_feel_v2_suite() -> void:
 	check("F1 a block fires its own impact tier once (2 px / 0.10 s) + 2-frame hitstop, on top of the guard ring flash (feel pass v3)", o == "block" and fired.size() == 1 and fired[0][0] == Cfg.SHAKE_BLOCK_PX and fired[0][1] == Cfg.SHAKE_BLOCK_TIME and shake.amplitude == Cfg.SHAKE_BLOCK_PX and Hitstop.active())
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
 	fired.clear()
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)  # D25: the mikiri dash above spent the cooldown
 	player.press_dash()
 	await step(1)
 	o = player.take_strike(Cfg.ENEMY_DAMAGE_HEAVY, 0.0, enemy, true)
@@ -1763,8 +1861,16 @@ func _run_feel_v2_suite() -> void:
 	var chain_rows: Array = []
 	for i in 6:
 		await wait_until(func(): return player.state == Player.State.IDLE, 60)
-		player.press_guard()
-		var kind: String = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, enemy, true, "thrust") if i == 1 else player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
+		var kind: String
+		if i == 1:
+			# D25: the chain's Mikiri step is a dash INTO the thrust, not a guard
+			await wait_until(func(): return player.dash_cooldown <= 0.0, 60)
+			player.facing_angle = player.angle_to(enemy)
+			player.press_dash()
+			kind = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, enemy, true, "thrust")
+		else:
+			player.press_guard()
+			kind = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
 		var spark := root.get_node_or_null("MikiriStomp" if i == 1 else "DeflectSpark") as Node2D
 		var pitch := 0.0
 		for e in sfx_log:
@@ -2524,17 +2630,21 @@ func _run_feel_v6_suite() -> void:
 		if dummy.state == TrainingDummy.State.WINDUP:
 			leaked += 1
 	check("D16 phase 4 gating: at ring range the dummy holds its guard and never sweeps (attacks started %d of 12 decisions)" % leaked, leaked == 0)
-	# advancement: one Mikiri on the phase's own lunge (P10's timing: a guard
-	# pressed 0.10 s into the dash is inside the window at dash end)
+	# advancement: one Mikiri on the phase's own lunge (D25: a dash INTO the
+	# thrust, started 0.10 s into the dummy's dash so the player is mid-DASH
+	# at dash end)
 	dummy.plane = Vector2(8.0, 12.0)
 	player.plane = dummy.plane + Vector2(2.8, 0.0)
 	player.hp = player.max_hp
 	dummy.peril_cooldown = 0.0
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.state_time = Cfg.DUMMY_PATTERN_GAP  # the decision comes at once
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
 	var lunged := await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE and dummy.attack_kind == "lunge", 120)
 	await step(6)
-	player.press_guard()
+	Input.action_press("move_left")  # toward the dummy: the player sits at +x of it
+	player.press_dash()
+	Input.action_release("move_left")
 	var mikiri_ok := await wait_until(func(): return dummy.phase == 5, 120)
 	check("D16 phase 4: the phase AI lunges from its band (lunged %s) and one Mikiri advances to phase 5, completing the walk in order (phase %d, trail %s)" % [lunged, dummy.phase, str(phase_trail)], lunged and mikiri_ok and dummy.phase == 5 and phase_trail == [2, 3, 4, 5])
 	# phase 5: feel pass v9 (D19) amended this block: phase 5 now opens with
@@ -3361,6 +3471,11 @@ func _run_feel_v10_suite() -> void:
 	res = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
 	check("D20 the deflect charge scales on the ATTACKER's missing HP: 26 x 1.5 = 39 (got %.1f)" % dummy.posture, res == "deflect" and is_equal_approx(dummy.posture, 39.0))
 	dummy.posture = 0.0
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
+	Input.action_press("move_down")  # D25: the Mikiri is a dash INTO the thrust; the dummy sits at +y of the player
+	player.press_dash()
+	Input.action_release("move_down")
 	res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
 	check("D20 the Mikiri charge scales the same way: 40 x 1.5 = 60 (got %.1f)" % dummy.posture, res == "mikiri" and is_equal_approx(dummy.posture, 60.0))
 	# ... and symmetrically when the player is the wounded defender.

@@ -411,7 +411,8 @@ const SWEEP_DAMAGE := 22.0
 
 ## Perilous lunge: a committed thrust along the facing locked at windup end.
 ## The hit test runs at dash end (within LUNGE_HIT_RANGE tiles and
-## LUNGE_HIT_ARC_RAD of the lunge direction); guard does nothing, Mikiri does.
+## LUNGE_HIT_ARC_RAD of the lunge direction); guard does nothing at all
+## (D25); the dash into it (the Mikiri) does.
 ## Feel pass v3 (D13): windup 0.62 (was 0.50) so the draw-back reads.
 const LUNGE_WINDUP := 0.62
 const LUNGE_DASH_DIST := 2.2
@@ -420,12 +421,21 @@ const LUNGE_HIT_RANGE := 0.9
 const LUNGE_HIT_ARC_RAD := deg_to_rad(30.0)
 const LUNGE_DAMAGE := 30.0
 
-## Mikiri counter: a lunge thrust that lands inside the player's deflect window.
-## No damage or posture to the player; the dummy pays MIKIRI_POSTURE, is shoved
-## MIKIRI_SHOVE tiles and recovers for DUMMY_RECOVER_TIME + MIKIRI_EXTRA_RECOVER.
+## Mikiri counter (D25): a lunge thrust that resolves while the player is
+## dashing INTO it. No damage or posture to the player; the dummy pays
+## MIKIRI_POSTURE, is shoved MIKIRI_SHOVE tiles and recovers for
+## DUMMY_RECOVER_TIME + MIKIRI_EXTRA_RECOVER. Guard never answers a thrust:
+## a raised guard, timed or not, eats it whole.
 const MIKIRI_POSTURE := 40.0
 const MIKIRI_SHOVE := 0.3
 const MIKIRI_EXTRA_RECOVER := 0.4
+## The dash direction test: dash_dir . direction-to-attacker must exceed
+## this dot. 0.5 means the dash runs within 60 degrees of straight at the
+## attacker: a straight dash scores 1.0, the natural 45-degree diagonal
+## 0.71, a perpendicular dash 0.0 and a dash away negative, so the boundary
+## sits between the diagonal that must count and the perpendicular that
+## must never.
+const MIKIRI_DASH_DOT := 0.5
 
 ## Perilous AI: one cooldown shared by sweep and lunge; the sweep roll only
 ## inside the ring, the lunge roll only inside its separation band (tiles).

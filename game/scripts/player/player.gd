@@ -732,9 +732,11 @@ func _resolve_guard(attacker_bearing: float, attacker: Combatant, kind: String) 
 	if state != State.GUARD:
 		return "none"
 	if kind == "thrust":
-		# Moveset v1: a lunge thrust is Mikiri-countered by a deflect-timed guard;
-		# a late guard does nothing at all (no block, the thrust goes through).
-		return "mikiri" if guard_age <= Cfg.DEFLECT_WINDOW else "none"
+		# D25 (superseding moveset v1): perilous. A thrust is never deflected,
+		# blocked, or countered by a guard, whatever the guard age: a raised
+		# guard eats it whole. The Mikiri counter belongs to the dash
+		# (_resolve_dash below), not to this answer.
+		return "none"
 	if kind == "sweep":
 		return "none"  # unblockable and undeflectable (Combatant.take_strike forces this too)
 	var frontal := absf(angle_difference(facing_angle, attacker_bearing)) <= Cfg.GUARD_ARC_RAD
@@ -745,6 +747,23 @@ func _resolve_guard(attacker_bearing: float, attacker: Combatant, kind: String) 
 	if guard_age <= Cfg.DEFLECT_WINDOW:
 		return "deflect"
 	return "block"
+
+
+## D25: the Mikiri counter. A thrust resolving while the player dashes
+## INTO it is stomped: the dash direction must point at the attacker (the
+## dot with the direction to the attacker above Cfg.MIKIRI_DASH_DOT:
+## within 60 degrees of straight at them; a straight dash scores 1.0, the
+## 45-degree diagonal 0.71, perpendicular 0.0, away negative). Consulted
+## before the i-frame miss, so a qualifying dash counters instead of
+## whiffing; the window is the whole DASH state, not only the i-frames.
+## Thrust only: sweeps and stabs earn no counter here.
+func _resolve_dash(attacker: Combatant, kind: String) -> String:
+	if kind != "thrust" or state != State.DASH or attacker == null:
+		return ""
+	var to_attacker := attacker.plane - plane
+	if to_attacker.length() < 0.001 or dash_dir == Vector2.ZERO:
+		return ""
+	return "mikiri" if dash_dir.dot(to_attacker.normalized()) > Cfg.MIKIRI_DASH_DOT else ""
 
 
 func is_guarding() -> bool:
@@ -1048,6 +1067,12 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		body_flash_time = BODY_FLASH_TIME
 		_apply_body_flash()
 		_spawn_stomp_flash()
+		# D25: the stomp ends the dash that delivered it - the foot plants
+		# on the blade and the run stops, so the dash's leftover travel
+		# cannot body-shove the dummy past the Mikiri shove (the contact
+		# resolution above resolves mid-dash by design).
+		if state == State.DASH:
+			_enter(State.IDLE)
 	if kind == "block":
 		# Feel pass v3 (D13): the player's own block sparks warm at the contact.
 		_spawn_block_spark(attacker)

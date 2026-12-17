@@ -34,13 +34,14 @@ The deathblow is the one beat that does not use hitstop. Its 0.45 s length is th
 
 Combatant.take_strike is the single place a strike resolves. Its inputs are the damage, the posture charge the defender pays on a block (zero means the generic block cost), the attacker, whether the swing is heavy, and the strike kind. It proceeds in a fixed order:
 
-1. If the defender is invulnerable (dash i-frames), the outcome is miss. Nothing else happens to either fighter.
-2. The defender's guard answer is computed (Section 3.3 for the player, Section 4.3 for the dummy).
-3. If the strike kind is sweep, the guard answer is discarded and replaced with none. A sweep can never be deflected, blocked, or countered, whatever the guard says.
-4. The outcome branch runs, exactly one per strike per defender:
+1. The defender's dash answer is computed (player only, Section 3.4): a thrust resolving while the player dashes toward its attacker is the Mikiri counter. This step runs first, because a qualifying dash is inside its i-frames at the resolve and must produce the counter, not the miss below.
+2. If the defender is invulnerable (dash i-frames), the outcome is miss. Nothing else happens to either fighter.
+3. The defender's guard answer is computed (Section 3.3 for the player, Section 4.3 for the dummy).
+4. If the strike kind is sweep, the guard answer is discarded and replaced with none. A sweep can never be deflected, blocked, or countered, whatever the guard says.
+5. The outcome branch runs, exactly one per strike per defender:
 
 - Deflect: the attacker pays posture (26, or 34 if the deflected swing is heavy). The attacker is shoved 0.5 tiles away from the defender. Hitstop 0.09 s (about 5 ticks). The deflect camera tier fires. The strike_resolved signal emits deflect on the defender. The attacker's deflected hook runs (the player recoils, the dummy does nothing).
-- Mikiri: only a thrust can produce this (Section 3.3). The attacker pays 40 posture, is shoved 0.3 tiles, and is committed to its extended recover. Hitstop 0.12 s (about 7 ticks). No damage or posture reaches the defender.
+- Mikiri: only a thrust can produce this, and only against a player dashing into it (Section 3.4). The attacker pays 40 posture, is shoved 0.3 tiles, and is committed to its extended recover. Hitstop 0.12 s (about 7 ticks). No damage or posture reaches the defender.
 - Block: the defender pays posture: the strike's own charge if it carries one (the player's swings charge the dummy 8, 8, or 12 by swing), otherwise 14, or 20 if heavy. The defender is pushed 0.12 tiles. Hitstop 0.03 s (about 2 ticks).
 - Hit (guard answer none): the defender loses HP, clamped so HP never reports below zero. Death is decided here (Section 2.1). The victim enters its hit reaction. Knockback is 0.35 tiles, or 0.45 if heavy. Hitstop 0.05 s (3 ticks). No floor decal spawns (D24). A landed sweep reports its outcome under the kind sweep and takes the heavy shake tier, but is otherwise this branch.
 - Miss: no resource, position, or timer changes on either side. It still counts as a contact resolution for the pressure rules (Section 4.5), because the strike reached the defender's space and was answered by invulnerability.
@@ -100,7 +101,7 @@ Early exits: the player's own swing being deflected enters RECOIL (only from ATT
 
 GUARD lasts exactly 0.34 s (exits on tick 21). Its age, guard_age, decides the guard answer for any strike that reaches the player:
 
-- Strike kind thrust: mikiri if guard_age is at most 0.16 s (9.6 ticks), otherwise none. A thrust is never blocked.
+- Strike kind thrust: none, always (D25). A thrust is never deflected, blocked, or countered by a guard, whatever the guard age; the Mikiri counter belongs to the dash (Section 3.4).
 - Strike kind sweep: none, always (also forced in take_strike).
 - Any other kind: the strike must be frontal, meaning the attacker's bearing is within 75 degrees of facing, or the attacker is the lock-on target. If not frontal, none. If frontal: deflect if guard_age is at most 0.16 s, block if it is past 0.16 s.
 
@@ -109,6 +110,8 @@ Releasing the deflect input does nothing; the guard ends on its timer only. A gu
 ### 3.4 DASH
 
 Duration 0.18 s (exits on tick 11). Speed 16 tiles per second for a total of 2.88 tiles, eased out over the final 0.06 s so the stop is not a wall. Direction is the movement input, or facing if no input. Invulnerability (i-frames) holds while state time is under 0.15 s (9 ticks). The dash cooldown is 0.8 s (48 ticks) from dash start. Three body afterimages spawn at 0.03 s intervals, each fading over 0.15 s. Entering any state other than DASH clears invulnerability, so i-frames can never leak into another state.
+
+The dash is also the Mikiri instrument (D25). At a thrust's resolve, if the player is in DASH and the dot product of dash_dir with the direction to the attacker exceeds 0.5 (MIKIRI_DASH_DOT: the dash runs within 60 degrees of straight at the attacker; a straight dash scores 1.0, a 45 degree diagonal 0.71, a perpendicular dash 0.0, a dash away negative), the strike resolves mikiri instead of miss or hit. The counter window is the whole DASH state, not only the i-frames: past 0.15 s a non-qualifying dash no longer dodges and the thrust lands, while a qualifying dash still counters. The dash answer is thrust-only: a sweep met mid-dash is an i-frame miss or a landed sweep, never a counter. A Mikiri delivered by the dash ends the dash on the spot (the player enters IDLE), so the dash's leftover travel cannot body-shove the attacker past the Mikiri shove.
 
 ### 3.5 HITSTUN
 
@@ -165,7 +168,7 @@ STRIKE duration (the active phase) is 0.12 s for a slash, 0.10 s for a stab, 0.1
 - Slash: player within 1.7 tiles and a 60 degree half-arc of facing. Damage 18, or 28 if heavy.
 - Stab: player within 1.9 tiles and a 12 degree half-arc. Damage 18.
 - Sweep: every living combatant within 1.1 tiles, all directions. Damage 22, kind sweep.
-- Lunge: the dummy dashes 2.2 tiles over the 0.22 s along the locked facing. At dash end, the player is hit if within 0.9 tiles and 30 degrees of the lunge direction. Damage 30, kind thrust.
+- Lunge: the dummy dashes 2.2 tiles over the 0.22 s along the locked facing. At dash end, the player is hit if within 0.9 tiles and 30 degrees of the lunge direction. Damage 30, kind thrust. One exception (D25): a player dashing into the thrust (the Section 3.4 direction test) inside that same range and arc resolves the strike at first contact instead of dash end, because the body collision between the two dashing fighters can otherwise carry the player out of the test before dash end and whiff a correct Mikiri.
 
 After a slash or stab resolves, the dummy waits out the rest of the active phase plus the swing's gap, then either starts the next swing's WINDUP or, after the last swing, enters RECOVER. After a sweep or lunge it enters RECOVER at the end of the active phase.
 
@@ -259,7 +262,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-6. A guard press during a live guard never re-arms the deflect window. The only renewal is the buffered one in the final 0.06 s, and it starts only after the live guard expires. Coverage: scenario checked (mash-proof checks, D14 and D15 suites).
 - INV-7. A strike against the guarding player resolves deflect only if guard age is at most 0.16 s and the strike is frontal (75 degree arc or the lock-on target); block only if past the window and frontal; otherwise hit. Coverage: scenario checked for slash kinds, including behind-arc cases.
 - INV-8. A sweep never resolves as deflect, block, or mikiri against any defender, whatever the guard state. Coverage: scenario checked (phase 3 and sweep checks).
-- INV-9. A thrust against the guarding player resolves mikiri if and only if guard age is at most 0.16 s; it never resolves block. Coverage: scenario checked for the facing-forward case. There is no facing condition on the mikiri branch at all, and no check covers a back-turned mikiri (GAP-6).
+- INV-9. A thrust against the player resolves mikiri if and only if at the resolve the player is in DASH and the dash direction points toward the attacker (the dot of the dash direction with the direction to the attacker is greater than 0.5); against a guarding player it resolves as an open hit at any guard age, never deflect, block, or mikiri. Coverage: point checked (P15) and scenario checked (P10, D16 phase 4). The direction condition is inherent to the counter, so the old guard-branch facing hole (GAP-6) no longer exists.
 - INV-10. Each swing resolves at most once per defender. Coverage: scenario checked implicitly by event counts in the resolution-waiting helpers.
 
 ### Posture and breaks
@@ -331,7 +334,7 @@ Ranking weighs how bad a silent violation would be against how plausible it is, 
 - GAP-3. No per-tick sweeps. INV-1, INV-2, and INV-36 are asserted at scenario points only. A transient violation that self-corrects between the suite's observation points (a one-tick posture overshoot, a one-frame body overlap during a dash through a corner) would pass unnoticed. This is the structural gap the invariant-assertion work exists to close: assert the bounds every tick in a debug harness run rather than at chosen moments.
 - GAP-4. Simultaneous death events (INV-3). Two lethal resolutions in the same tick (a deathblow and an HP death, or mutual kills) are not exercised. The code's guards (just_died, idempotent _enter_dead) look right, but nothing proves died and the streak increment fire exactly once when both paths race.
 - GAP-5. The pressure clock during the dummy's own attacks (INV-18). The clock's conditions include WINDUP, STRIKE, and RECOVER while the player is out of range, which is how the code reads, but the suite only proves the camping case from guard states. If running the clock mid-swing is not the design intent, the spec and the code are wrong together and only a check will surface it.
-- GAP-6. The Mikiri facing hole (INV-9). The thrust branch of the player's guard answer has no facing condition, so a deflect-timed guard answers a lunge from behind. This is a known open decision for the CEO, recorded here because the spec must describe the code as it is: today, facing is irrelevant to Mikiri. Until it is decided, no check should pin either behavior.
+- GAP-6 (closed by D25, 2026-12-17). The Mikiri facing hole. The guard branch it tracked was removed by the CEO's ruling: perilous thrusts ignore guard entirely, and the counter is a dash into the thrust, which carries a direction condition (dot greater than 0.5 toward the attacker) by construction. P15 pins both directions of that condition.
 - GAP-7. Hitstop's own rules (INV-30, INV-31) are only partially proven. Input capture during a freeze and the state freeze are checked; the max-never-shortens rule and the freeze of every individual timer class (peril cooldown, guard counter window, deflect chain) are not. A timer class that quietly ticked during hitstop would desynchronize the deterministic replay the suite depends on.
 - GAP-8. Cross-phase number identity (INV-39) is assumed, not compared. The phases share code paths, so a violation would require a phase-conditional number to creep in, which is exactly the kind of change a future pass could add innocently. A cheap check exists: run one identical scripted exchange in each phase and compare every resulting number.
 - GAP-9. Respawn completeness. The respawn reset list (Section 4.10) is long and hand-maintained, and its history includes a presentation leak (a strike wedge surviving death) that was fixed by hand. No check asserts the full reset state after a respawn: every transient field and every presentation node's visibility. Each new transient field added by a future pass is a fresh chance to leak.

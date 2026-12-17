@@ -551,7 +551,7 @@ func phase_prompt() -> String:
 		3:
 			return "THE SWEEP CANNOT BE BLOCKED OR DEFLECTED - dash out of the ring untouched, a hit you eat does not count (%d / %d)" % [phase_sweeps, Cfg.TEACH_SWEEPS]
 		4:
-			return "THE LUNGE IGNORES GUARD - answer it with a deflect-timed guard: the MIKIRI counter"
+			return "THE LUNGE IGNORES GUARD - dash INTO the thrust as it lands: the MIKIRI counter"
 		_:
 			# Feel pass v9 (D19): phase 5's one-time lessons come first -
 			# the guard lesson, then the flask lesson once it arms - and
@@ -765,6 +765,16 @@ func _tick_strike(delta: float) -> void:
 	if attack_kind == "lunge":
 		plane += Vector2.from_angle(lunge_angle) * Cfg.LUNGE_DASH_DIST / Cfg.LUNGE_DASH_TIME * delta
 		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		# D25: a player dashing INTO the thrust meets the blade at first
+		# contact, not only at dash end. The two bodies collide mid-dash and
+		# the collision separation can carry the player out of the dash-end
+		# test entirely (a hair of lunge tilt seeds it), which would whiff a
+		# correct Mikiri; the same range x arc test, watched on the way in,
+		# resolves the strike the moment a qualifying dash-in enters it.
+		# Every other case keeps the dash-end test untouched, so a dash
+		# away still escapes exactly as before.
+		if not swing_resolved and _lunge_contact_dash_in():
+			_resolve_now()
 		if not swing_resolved and state_time >= active:
 			_resolve_now()
 		if state_time >= active:
@@ -780,6 +790,23 @@ func _tick_strike(delta: float) -> void:
 	elif state_time >= active + _swing_time("gap", 0.0):
 		_cap_swing_trail()
 		_advance_swing()
+
+## D25: is the player dashing into this lunge's hit test right now (the
+## Mikiri entry)? The dash-end test's range x arc, plus the dash direction
+## test of Player._resolve_dash (dot with the direction to the attacker
+## above Cfg.MIKIRI_DASH_DOT). Watched per tick during the lunge's STRIKE
+## so a qualifying dash-in resolves at first contact.
+func _lunge_contact_dash_in() -> bool:
+	var p := _player()
+	if p == null or p.dead or p.state != Player.State.DASH:
+		return false
+	var to_player := p.plane - plane
+	if to_player.length() > Cfg.LUNGE_HIT_RANGE or to_player.length() < 0.001:
+		return false
+	if absf(angle_difference(lunge_angle, to_player.angle())) > Cfg.LUNGE_HIT_ARC_RAD:
+		return false
+	return p.dash_dir.dot(-to_player.normalized()) > Cfg.MIKIRI_DASH_DOT
+
 
 func _resolve_now() -> void:
 	swing_resolved = true

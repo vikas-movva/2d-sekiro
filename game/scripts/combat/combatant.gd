@@ -71,12 +71,16 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 	# posture.
 	# kind (moveset v1): "slash" | "stab" | "sweep" | "thrust". The sweep is
 	# unblockable and undeflectable: whatever _resolve_guard answers, it resolves
-	# "none". The thrust lets a deflect-timed guard answer "mikiri" (Player).
+	# "none". The thrust (D25): guard never answers it either; the only counter
+	# is the dash answer (_resolve_dash), consulted before the i-frame miss
+	# because a qualifying dash is inside its i-frames at the resolve.
 	var attacker_bearing := angle_to(attacker)
-	if invulnerable:
-		strike_resolved.emit("miss", attacker, self)
-		return "miss"
-	var outcome := _resolve_guard(attacker_bearing, attacker, kind)
+	var outcome := _resolve_dash(attacker, kind)
+	if outcome == "":
+		if invulnerable:
+			strike_resolved.emit("miss", attacker, self)
+			return "miss"
+		outcome = _resolve_guard(attacker_bearing, attacker, kind)
 	if kind == "sweep":
 		outcome = "none"
 	match outcome:
@@ -224,11 +228,20 @@ func angle_to(other: Combatant) -> float:
 
 # -- virtuals: subclasses override these -------------------------------------
 
-## kind is the strike's kind (see take_strike): the Player answers "mikiri" to
-## a "thrust" inside its deflect window; "sweep" never reaches here as a guard
-## result (take_strike forces it to "none").
+## kind is the strike's kind (see take_strike). "sweep" never reaches here
+## as a guard result (take_strike forces it to "none"), and since D25 a
+## "thrust" never resolves through the guard either: the Player's guard
+## answer to it is "none" at every guard age.
 func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: String) -> String:
 	return "none"
+
+
+## D25: the dash answer, consulted by take_strike BEFORE the i-frame miss
+## and the guard answer. The Player returns "mikiri" for a thrust met by a
+## dash toward the attacker; the base (and every non-player combatant)
+## returns "" (no dash answer).
+func _resolve_dash(_attacker: Combatant, _kind: String) -> String:
+	return ""
 
 
 func is_guarding() -> bool:

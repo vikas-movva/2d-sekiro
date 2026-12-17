@@ -280,7 +280,7 @@ static func defeat_text(kind: String) -> String:
 		"sweep":
 			return "DEFEAT - THE SWEEP CANNOT BE GUARDED: DASH OUT OF THE RING"
 		"thrust":
-			return "DEFEAT - THE LUNGE IGNORES GUARD: ANSWER WITH THE MIKIRI COUNTER"
+			return "DEFEAT - THE LUNGE IGNORES GUARD: DASH INTO IT FOR THE MIKIRI COUNTER"
 		# Feel pass v9 (D19): the stab has its own silhouette and timing
 		# (a straight thrust, deflectable like a slash), so it names its
 		# own lesson instead of the generic deflect line.
