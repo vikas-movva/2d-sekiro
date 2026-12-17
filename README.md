@@ -33,8 +33,9 @@ godot --headless --fixed-fps 60 --path game --script res://tests/test_combat.gd
 | Attack / deathblow | J or left click |
 | Deflect / block | K or right click |
 | Dash | L or Shift |
-| Mikiri | Shift toward a thrust |
-| Lock on | Q or middle click |
+| Mikiri | Deflect a lunge as it lands (K) |
+| Lock on | Tab or middle click |
+| Heal | Q |
 | Pause | Esc |
 | Reset | R |
 
@@ -61,16 +62,15 @@ godot --headless --path game --export-release Web "$PWD/site/builds/$BUILD/index
 Then:
 
 1. Add the new build to the top of the `builds` array in `site/content.js`. The first entry is featured as the latest build. Include its own `controls` and `tip` so older builds keep the correct instructions.
-2. Add a matching post to the `posts` array. Posts can also exist without a build for general development notes.
-3. Add a 1152 by 648 screenshot under `site/assets/` and reference it from the build entry.
-4. Test `site/index.html` and `site/play.html` through a local HTTP server:
+2. Add a 1152 by 648 screenshot under `site/assets/` and reference it from the build entry. Only the latest build's screenshot is shown, so delete the previous one.
+3. Test `site/index.html` through a local HTTP server:
 
    ```sh
    python3 -m http.server 8000 --directory site
    ```
 
    Open `http://localhost:8000/` and play the new build. Godot Web exports do not run correctly by double-clicking their HTML file.
-5. Commit and push to `main`. GitHub Actions publishes the `site/` directory to GitHub Pages.
+4. Commit and push to `main`. GitHub Actions publishes the `site/` directory to GitHub Pages.
 
 Do not overwrite an older build directory when publishing a new version. Keeping each export intact makes the archive useful for comparing game feel and design changes over time.
 

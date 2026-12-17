@@ -1,76 +1,58 @@
 (() => {
-  const { builds, posts } = window.SEKIRO_DATA;
+  const { builds } = window.SEKIRO_DATA;
+  const [latest, ...older] = builds;
+  const $ = (id) => document.getElementById(id);
+  const chip = (key) => `<kbd>${key}</kbd>`;
+  const date = (iso) =>
+    new Date(iso + "T00:00:00Z").toLocaleDateString("en-US", {
+      timeZone: "UTC", month: "long", day: "numeric", year: "numeric"
+    });
 
-  const formatDate = (date) => new Intl.DateTimeFormat("en", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC"
-  }).format(new Date(`${date}T00:00:00Z`));
+  // Latest build: poster, label, controls, notes
+  $("build-label").textContent = `Build ${latest.number}, ${date(latest.date)}`;
+  $("game-poster").src = latest.image;
+  $("game-poster").alt = `Screenshot of build ${latest.number}`;
+  $("new-tab").href = latest.path;
+  $("tip").textContent = latest.tip;
+  $("controls-table").innerHTML =
+    "<thead><tr><th scope=\"col\">Action</th><th scope=\"col\">Keyboard / mouse</th><th scope=\"col\">Gamepad</th></tr></thead>" +
+    `<tbody>${latest.controls
+      .map((c) => `<tr><th scope="row">${c.action}</th><td>${c.keys.map(chip).join(" / ")}</td><td>${c.pad}</td></tr>`)
+      .join("")}</tbody>`;
+  $("changes-title").textContent = `What's new in build ${latest.number}`;
+  $("change-list").innerHTML = latest.changes.map((line) => `<li>${line}</li>`).join("");
 
-  const playUrl = (build) => `play.html?build=${encodeURIComponent(build.id)}`;
-  const latest = builds[0];
+  // The build is a 32 MB download, so it loads on request rather than on page load.
+  $("play").addEventListener("click", () => {
+    const frame = document.createElement("iframe");
+    frame.src = latest.path;
+    frame.title = `2D Sekiro, build ${latest.number}`;
+    frame.allow = "autoplay; fullscreen; gamepad";
+    frame.allowFullscreen = true;
+    $("game-shell").replaceChildren(frame);
+    $("fullscreen").disabled = false;
+    frame.addEventListener("load", () => frame.contentWindow?.focus());
+  });
 
-  document.getElementById("latest-build").innerHTML = `
-    <article class="latest-card">
-      <div class="latest-copy">
-        <div class="latest-label"><span class="status-dot"></span> Latest playable build</div>
-        <p class="build-number">Build ${latest.number} <span>/</span> ${formatDate(latest.date)}</p>
-        <h2>${latest.title}</h2>
-        <p class="latest-summary">${latest.summary}</p>
-        <div class="tag-list">${latest.tags.map((tag) => `<span>${tag}</span>`).join("")}</div>
-        <div class="button-row">
-          <a class="button button-primary" href="${playUrl(latest)}">Play build ${latest.number} <span aria-hidden="true">&rarr;</span></a>
-          <a class="button button-secondary" href="#post-${latest.postId}">Read the dev log</a>
+  $("fullscreen").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else $("game-shell").requestFullscreen?.();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    $("fullscreen").textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+  });
+
+  // Earlier builds
+  $("build-list").innerHTML = older
+    .map((b) => `
+      <li>
+        <div class="build-head">
+          <span class="num">${b.number}</span>
+          <a href="${b.path}">${b.title}</a>
+          <time datetime="${b.date}">${date(b.date)}</time>
         </div>
-      </div>
-      <a class="latest-image" href="${playUrl(latest)}" aria-label="Play build ${latest.number}: ${latest.title}">
-        <img src="${latest.image}" alt="The player faces the training dummy in a grid-lined combat arena" width="1152" height="648">
-        <span class="image-play">Play in browser <span aria-hidden="true">&nearr;</span></span>
-      </a>
-    </article>`;
-
-  document.getElementById("build-count").textContent = `${builds.length} playable ${builds.length === 1 ? "build" : "builds"}`;
-  document.getElementById("build-list").innerHTML = builds.map((build, index) => `
-    <article class="build-row">
-      <div class="build-index">${build.number}</div>
-      <div class="build-row-copy">
-        <div class="build-row-meta">
-          <time datetime="${build.date}">${formatDate(build.date)}</time>
-          <span>${build.milestone}</span>
-          ${index === 0 ? '<span class="latest-badge">Latest</span>' : ""}
-        </div>
-        <h3>${build.title}</h3>
-        <p>${build.summary}</p>
-      </div>
-      <div class="build-actions">
-        <a class="button button-secondary" href="${playUrl(build)}">Play build</a>
-        <a class="text-link" href="#post-${build.postId}">Build notes <span aria-hidden="true">&rarr;</span></a>
-      </div>
-    </article>`).join("");
-
-  document.getElementById("post-list").innerHTML = posts.map((post, index) => {
-    const build = builds.find((item) => item.id === post.buildId);
-    return `
-      <details class="post" id="post-${post.id}" ${index === 0 ? "open" : ""}>
-        <summary>
-          <span class="post-date"><time datetime="${post.date}">${formatDate(post.date)}</time><span>${post.label}</span></span>
-          <span class="post-title"><strong>${post.title}</strong><span>${post.summary}</span></span>
-        </summary>
-        <div class="post-body">
-          ${post.sections.map((section) => `
-            <section>
-              <h3>${section.heading}</h3>
-              ${section.paragraphs.map((paragraph) => `<p>${paragraph}</p>`).join("")}
-              ${section.list ? `<ul>${section.list.map((item) => `<li>${item}</li>`).join("")}</ul>` : ""}
-            </section>`).join("")}
-          ${build ? `<p class="post-play"><a class="button button-primary" href="${playUrl(build)}">Play build ${build.number}</a></p>` : ""}
-        </div>
-      </details>`;
-  }).join("");
-
-  if (window.location.hash.startsWith("#post-")) {
-    const target = document.querySelector(window.location.hash);
-    if (target?.tagName === "DETAILS") target.open = true;
-  }
+        <p>${b.summary}</p>
+        <p class="keys">${b.controls.map((c) => `${c.action}: ${c.keys.map(chip).join(" / ")}`).join(" · ")}</p>
+      </li>`)
+    .join("");
 })();

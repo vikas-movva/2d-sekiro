@@ -1,113 +1,64 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Playable development builds and dev-log entries for 2D Sekiro, a top-down sword-fighting game made with Godot.">
-  <meta property="og:title" content="2D Sekiro: Development Archive">
-  <meta property="og:description" content="Play the latest combat build and follow the game's development one build at a time.">
+  <meta name="description" content="2D Sekiro: a top-down sword-fighting game with Sekiro-style deflects, built in Godot. Play the latest build in your browser.">
+  <meta property="og:title" content="2D Sekiro">
+  <meta property="og:description" content="A top-down sword-fighting game with Sekiro-style deflects. Play the latest build in your browser.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vikas-movva.github.io/2d-sekiro/">
-  <meta property="og:image" content="https://vikas-movva.github.io/2d-sekiro/assets/build-001.png">
+  <meta property="og:image" content="https://vikas-movva.github.io/2d-sekiro/assets/build-002.png">
   <meta name="twitter:card" content="summary_large_image">
-  <title>2D Sekiro: Development Archive</title>
+  <title>2D Sekiro</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23b63a32'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='Arial' font-size='30' font-weight='700' fill='white'%3E2D%3C/text%3E%3C/svg%3E">
-  <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
   <script src="content.js" defer></script>
   <script src="site.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Skip to content</a>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="index.html" aria-label="2D Sekiro development archive">
-        <span class="brand-mark" aria-hidden="true">2D</span>
-        <span class="brand-name">Sekiro <small>Development archive</small></span>
-      </a>
-      <nav class="site-nav" aria-label="Main navigation">
-        <a href="#builds">Builds</a>
-        <a href="#devlog">Dev log</a>
-        <a href="#controls">Controls</a>
-        <button class="text-button" type="button" data-theme-toggle>Dark theme</button>
-      </nav>
-    </div>
+  <header class="wrap">
+    <a class="brand" href="index.html">2D Sekiro</a>
+    <a class="source" href="https://github.com/vikas-movva/2d-sekiro">GitHub</a>
   </header>
 
-  <main id="main-content">
-    <section class="hero wrap" aria-labelledby="page-title">
-      <div class="hero-heading">
-        <p class="eyebrow">A game in progress</p>
-        <h1 id="page-title">Every build tells<br>part of the story.</h1>
-      </div>
-      <div class="hero-intro">
-        <p>Follow a top-down sword-fighting game from its first duel to a complete adventure. Play each release, read what changed, and see how the combat takes shape.</p>
-        <a class="text-link" href="#builds">Browse the archive <span aria-hidden="true">&darr;</span></a>
-      </div>
-    </section>
+  <main class="wrap">
+    <p class="intro">A top-down sword-fighting game with Sekiro-style deflects and posture combat, built in Godot 4.8. In development.</p>
 
-    <section class="wrap latest-section" aria-label="Latest playable build">
-      <div id="latest-build"></div>
-      <noscript>
-        <p><a href="builds/001-combat-prototype/index.html">Play build 001 directly</a>. Enable JavaScript to browse the archive.</p>
-      </noscript>
-    </section>
-
-    <section class="wrap content-section" id="builds" aria-labelledby="builds-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Playable history</p>
-          <h2 id="builds-title">Build archive</h2>
+    <section class="play" aria-label="Latest build">
+      <div class="play-main">
+        <div class="game" id="game-shell">
+          <img id="game-poster" src="assets/build-002.png" width="1152" height="648" alt="Screenshot of build 002">
+          <button id="play" type="button">Play</button>
         </div>
-        <p class="section-meta" id="build-count"></p>
+        <div class="game-bar">
+          <span id="build-label">Build 002</span>
+          <span class="game-bar-actions">
+            <button id="fullscreen" type="button" disabled>Fullscreen</button>
+            <a id="new-tab" href="builds/002-combat-feel/index.html" target="_blank" rel="noopener">Open in a new tab</a>
+          </span>
+        </div>
+        <noscript>
+          <p class="noscript">JavaScript is off, so the game can't load here. <a href="builds/002-combat-feel/index.html">Open build 002 in its own page</a>.</p>
+        </noscript>
       </div>
-      <div class="build-list" id="build-list"></div>
+      <aside class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">Controls</h2>
+        <table id="controls-table"></table>
+        <p class="note">Keyboard or gamepad required. Click the game once to give it keyboard focus.</p>
+        <p id="tip" class="note"></p>
+      </aside>
     </section>
 
-    <section class="wrap content-section" id="devlog" aria-labelledby="devlog-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Notes from development</p>
-          <h2 id="devlog-title">Dev log</h2>
-        </div>
-        <p class="section-meta">Decisions, changes, and what comes next</p>
-      </div>
-      <div class="post-list" id="post-list"></div>
+    <section aria-labelledby="changes-title">
+      <h2 id="changes-title">What's new</h2>
+      <ul id="change-list"></ul>
     </section>
 
-    <section class="wrap content-section controls-section" id="controls" aria-labelledby="controls-title">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">Before you play</p>
-          <h2 id="controls-title">Controls</h2>
-        </div>
-        <p class="section-meta">Keyboard and gamepad supported</p>
-      </div>
-      <div class="controls-grid">
-        <dl class="controls-list">
-          <div><dt>Move</dt><dd><kbd>WASD</kbd> or <kbd>Arrow keys</kbd></dd></div>
-          <div><dt>Aim</dt><dd>Mouse or right stick</dd></div>
-          <div><dt>Attack</dt><dd><kbd>J</kbd> or left click</dd></div>
-          <div><dt>Deflect / block</dt><dd><kbd>K</kbd> or right click</dd></div>
-          <div><dt>Dash</dt><dd><kbd>L</kbd> or <kbd>Shift</kbd></dd></div>
-        </dl>
-        <dl class="controls-list">
-          <div><dt>Mikiri</dt><dd><kbd>Shift</kbd> toward a thrust</dd></div>
-          <div><dt>Deathblow</dt><dd><kbd>J</kbd> near a broken enemy</dd></div>
-          <div><dt>Lock on</dt><dd><kbd>Q</kbd> or middle click</dd></div>
-          <div><dt>Pause</dt><dd><kbd>Esc</kbd> or gamepad View</dd></div>
-          <div><dt>Reset</dt><dd><kbd>R</kbd> or gamepad Start</dd></div>
-        </dl>
-      </div>
-      <p class="fine-print">Click inside the game to give it keyboard focus. Touch controls are not available in this build.</p>
+    <section aria-labelledby="older-title">
+      <h2 id="older-title">Earlier builds</h2>
+      <ol id="build-list"></ol>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>2D Sekiro is built with Godot 4.8. All builds are development snapshots.</p>
-      <a class="text-link" href="https://github.com/vikas-movva/2d-sekiro">Source on GitHub <span aria-hidden="true">&nearr;</span></a>
-    </div>
-  </footer>
 </body>
 </html>
