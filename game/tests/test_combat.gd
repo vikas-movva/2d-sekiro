@@ -152,6 +152,7 @@ func _run() -> void:
 	await _run_d33_suite()
 	await _run_d32_suite()
 	await _run_d34_suite()
+	await _run_d35_suite()
 	_finish()
 
 
@@ -5887,3 +5888,503 @@ func _run_d34_suite() -> void:
 	box.queue_free()
 	await step(3)
 	Hitstop.remaining = 0.0
+
+# -- D35: transition-table model checking --------------------------------------
+# The Section 8 model-checking item, in the D32 monitor's end-of-tick
+# form: the monitor now also asserts that every observed state change
+# is an edge of the legal transition tables it carries (derived from
+# spec Sections 3 and 4 reconciled against the code; the derivation
+# and the disagreements are recorded in D35). Part 1 pins the tables'
+# shape. Part 2 drives directed duel fixtures for the rare edges (the
+# recoil, the two break sources, the deathblow beat, the closing dash,
+# the deaths). Part 3 runs an extended free-running soak and accounts
+# for every legal edge: exercised, or named in the expected-unexercised
+# set with its reason in D35. An exercised ILLEGAL transition anywhere
+# in the block fails it.
+
+func _run_d35_suite() -> void:
+	# -- Part 1: the tables' shape -------------------------------------------------
+	var pt := InvariantMonitor.PLAYER_TRANSITIONS
+	var dt := InvariantMonitor.DUMMY_TRANSITIONS
+	check("D35 tables: one row per state (player %d rows for %d states, dummy %d rows for %d states)" % [
+		pt.size(), Player.State.size(), dt.size(), TrainingDummy.State.size()],
+		pt.size() == Player.State.size() and dt.size() == TrainingDummy.State.size())
+	var self_ok := true
+	var p_edges := 0
+	for from_state in pt.keys():
+		if not (pt[from_state] as Array).has(from_state):
+			self_ok = false
+		p_edges += (pt[from_state] as Array).size() - 1
+	var d_edges := 0
+	for from_state in dt.keys():
+		if not (dt[from_state] as Array).has(from_state):
+			self_ok = false
+		d_edges += (dt[from_state] as Array).size() - 1
+	check("D35 tables: every row carries its self-loop (a state persisting across a tick boundary)", self_ok)
+	check("D35 tables: legal non-self edges number %d (player) and %d (dummy)" % [p_edges, d_edges],
+		p_edges == 56 and d_edges == 24)
+	check("D35 tables: the player's DEAD is terminal on an instance (its row is DEAD alone; the retry is a fresh instance)",
+		(pt[Player.State.DEAD] as Array) == [Player.State.DEAD])
+	check("D35 tables: DEATHBLOW_EXEC has exactly one exit, the timer to IDLE",
+		(pt[Player.State.DEATHBLOW_EXEC] as Array).size() == 2
+		and (pt[Player.State.DEATHBLOW_EXEC] as Array).has(Player.State.IDLE))
+	check("D35 tables: the player's STAGGERED never reaches HITSTUN (a non-killing hit inside the stagger is a no-op)",
+		not (pt[Player.State.STAGGERED] as Array).has(Player.State.HITSTUN))
+	check("D35 tables: the dummy's DEAD respawns on the same instance (DEAD reaches IDLE_GUARD)",
+		(dt[TrainingDummy.State.DEAD] as Array).has(TrainingDummy.State.IDLE_GUARD))
+	check("D35 tables: the dummy's RECOVER has no STAGGERED edge (an open state has no posture source)",
+		not (dt[TrainingDummy.State.RECOVER] as Array).has(TrainingDummy.State.STAGGERED))
+	check("D35 tables: the dummy's DEAD is entered only from the open states (RECOVER, STAGGERED)",
+		not (dt[TrainingDummy.State.IDLE_GUARD] as Array).has(TrainingDummy.State.DEAD)
+		and not (dt[TrainingDummy.State.WINDUP] as Array).has(TrainingDummy.State.DEAD)
+		and not (dt[TrainingDummy.State.DASH] as Array).has(TrainingDummy.State.DEAD))
+
+	# -- Part 2: directed fixtures ---------------------------------------------------
+	# Each fixture returns plain records (violations and edges copied
+	# out of its monitor), because the monitors themselves die with
+	# their fixture boxes.
+	var runs: Array = []
+	runs.append_array(await _d35_player_fixture())
+	runs.append_array(await _d35_duel_fixture())
+	runs.append_array(await _d35_death_fixture())
+
+	# -- Part 3: the free-running soak -------------------------------------------------
+	var soak_edges := {}
+	var soak_violations: Array = []
+	var total_ticks := 0
+	var segments := 0
+	while total_ticks < 7200 and segments < 6:
+		segments += 1
+		var res := await _d35_soak_segment(3600, soak_edges)
+		total_ticks += int(res["ticks"])
+		soak_violations.append_array(res["violations"])
+		runs.append(res)
+		for e in res["edges"]:
+			soak_edges[e] = true
+	check("D35 soak: %d free-running ticks in %d segment(s) with zero illegal transitions" % [total_ticks, segments],
+		_no_illegal(soak_violations) and total_ticks >= 3600)
+
+	# -- Coverage accounting over every run the block made -------------------------
+	var all_edges := {}
+	for r in runs:
+		for e in r["edges"]:
+			all_edges[e] = true
+	var illegal: Array = []
+	for r in runs:
+		for line in r["violations"]:
+			if String(line).contains("illegal transition"):
+				illegal.append(line)
+	check("D35 fixtures: zero illegal transitions across every directed fixture (found: %s)" % [
+		illegal[0] if not illegal.is_empty() else "none"], illegal.is_empty())
+	var required := [
+		"player:IDLE>ATTACK", "player:ATTACK>IDLE", "player:IDLE>GUARD", "player:GUARD>IDLE",
+		"player:GUARD>ATTACK", "player:GUARD>DASH", "player:GUARD>DRINK", "player:ATTACK>GUARD",
+		"player:IDLE>DASH", "player:DASH>IDLE", "player:DASH>ATTACK", "player:IDLE>DRINK",
+		"player:DRINK>IDLE", "player:DRINK>HITSTUN", "player:IDLE>HITSTUN", "player:HITSTUN>IDLE",
+		"player:HITSTUN>ATTACK", "player:GUARD>STAGGERED", "player:ATTACK>STAGGERED",
+		"player:STAGGERED>ATTACK", "player:STAGGERED>IDLE", "player:ATTACK>RECOIL",
+		"player:RECOIL>IDLE", "player:ATTACK>DEATHBLOW_EXEC", "player:DEATHBLOW_EXEC>IDLE",
+		"player:STAGGERED>DEAD", "player:IDLE>DEAD",
+		"dummy:IDLE_GUARD>ADVANCE", "dummy:ADVANCE>IDLE_GUARD", "dummy:IDLE_GUARD>WINDUP",
+		"dummy:WINDUP>STRIKE", "dummy:STRIKE>WINDUP", "dummy:STRIKE>RECOVER",
+		"dummy:RECOVER>IDLE_GUARD", "dummy:IDLE_GUARD>STAGGERED", "dummy:WINDUP>STAGGERED",
+		"dummy:ADVANCE>STAGGERED", "dummy:STRIKE>STAGGERED", "dummy:STAGGERED>IDLE_GUARD",
+		"dummy:STAGGERED>DEAD", "dummy:RECOVER>DEAD", "dummy:DEAD>IDLE_GUARD",
+		"dummy:IDLE_GUARD>DASH", "dummy:DASH>WINDUP",
+	]
+	var missing: Array = []
+	for e in required:
+		if not all_edges.has(e):
+			missing.append(e)
+	check("D35 coverage: the directed fixtures and the soak exercised the %d required edges (missing: %s)" % [
+		required.size(), ", ".join(missing) if not missing.is_empty() else "none"], missing.is_empty())
+	# Every legal non-self edge the block did not exercise must be one
+	# of the expected-unexercised set (the structural break sources, the
+	# buffer variants, the forced-starter edges and the same-tick death
+	# races; each is accounted for in D35). Anything else going
+	# unexercised fails here, so the coverage claim cannot silently rot.
+	var allowed_unexercised := [
+		"player:IDLE>STAGGERED", "player:DASH>STAGGERED", "player:HITSTUN>STAGGERED",
+		"player:RECOIL>STAGGERED", "player:DRINK>STAGGERED",
+		"player:ATTACK>DASH", "player:ATTACK>DRINK", "player:ATTACK>HITSTUN", "player:ATTACK>DEAD",
+		"player:GUARD>HITSTUN", "player:GUARD>DEAD",
+		"player:DASH>GUARD", "player:DASH>DRINK", "player:DASH>HITSTUN", "player:DASH>DEAD",
+		"player:HITSTUN>GUARD", "player:HITSTUN>DASH", "player:HITSTUN>DRINK", "player:HITSTUN>DEAD",
+		"player:RECOIL>ATTACK", "player:RECOIL>GUARD", "player:RECOIL>DASH", "player:RECOIL>DRINK",
+		"player:RECOIL>HITSTUN", "player:RECOIL>DEAD",
+		"player:STAGGERED>GUARD", "player:STAGGERED>DASH", "player:STAGGERED>DRINK",
+		"player:DRINK>DEAD",
+		"dummy:ADVANCE>WINDUP", "dummy:ADVANCE>DASH", "dummy:WINDUP>DASH",
+		"dummy:STRIKE>DASH", "dummy:RECOVER>WINDUP", "dummy:RECOVER>DASH",
+		"dummy:DASH>STAGGERED",
+	]
+	var unexpected: Array = []
+	var unexercised: Array = []
+	for machine in ["player", "dummy"]:
+		var table: Dictionary = InvariantMonitor.PLAYER_TRANSITIONS if machine == "player" else InvariantMonitor.DUMMY_TRANSITIONS
+		var names: Array = Player.State.keys() if machine == "player" else TrainingDummy.State.keys()
+		for from_state in table.keys():
+			for to_state in table[from_state]:
+				if int(to_state) == int(from_state):
+					continue
+				var edge := "%s:%s>%s" % [machine, String(names[int(from_state)]), String(names[int(to_state)])]
+				if not all_edges.has(edge):
+					unexercised.append(edge)
+					if not allowed_unexercised.has(edge):
+						unexpected.append(edge)
+	print("D35 coverage report: %d of %d legal non-self edges exercised; unexercised: %s" % [
+		p_edges + d_edges - unexercised.size(), p_edges + d_edges,
+		", ".join(unexercised) if not unexercised.is_empty() else "none"])
+	check("D35 coverage: every unexercised edge is in the expected set (unexpected: %s)" % [
+		", ".join(unexpected) if not unexpected.is_empty() else "none"], unexpected.is_empty())
+
+
+func _no_illegal(lines: Array) -> bool:
+	for line in lines:
+		if String(line).contains("illegal transition"):
+			return false
+	return true
+
+
+## Fixture P: the player's own edges, with the dummy parked beyond its
+## aggro range so its AI never decides and never interferes.
+func _d35_player_fixture() -> Array:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())
+	var pp := PLAYER_SCENE.instantiate() as Player
+	var pd := DUMMY_SCENE.instantiate() as TrainingDummy
+	box.add_child(pp)
+	box.add_child(pd)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	pp.plane = Vector2(2.0, 2.0)
+	pd.plane = Vector2(14.0, 14.0)
+	await step(5)
+	# Attack cycle.
+	pp.press_attack()
+	await wait_until(func(): return pp.state == Player.State.ATTACK, 10)
+	await wait_until(func(): return pp.state == Player.State.IDLE, 60)
+	await step(3)
+	# Guard hold and release.
+	Input.action_press("deflect")
+	pp.press_guard()
+	await step(6)
+	Input.action_release("deflect")
+	await wait_until(func(): return pp.state == Player.State.IDLE, 30)
+	# Dash.
+	pp.press_dash()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 40)
+	# A full drink.
+	pp.press_heal()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 90)
+	# Guard cancels: past the window, each press leaves the guard at once.
+	Input.action_press("deflect")
+	pp.press_guard()
+	await step(14)  # past the 0.16 s window, in the block phase
+	pp.press_attack()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 60)
+	Input.action_press("deflect")
+	pp.press_guard()
+	await step(14)
+	pp.press_dash()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 60)
+	Input.action_release("deflect")
+	Input.action_press("deflect")
+	pp.press_guard()
+	await step(14)
+	pp.press_heal()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 90)
+	Input.action_release("deflect")
+	# A guard press in the attack's recovery tail buffers out of the
+	# attack (the D34 path): ATTACK > GUARD.
+	pp.press_attack()
+	await wait_until(func(): return pp.swing_time >= 0.30, 40)
+	Input.action_press("deflect")
+	pp.press_guard()
+	await wait_until(func(): return pp.state == Player.State.GUARD, 40)
+	Input.action_release("deflect")
+	await wait_until(func(): return pp.state == Player.State.IDLE, 40)
+	# An attack press inside the dash buffers out of its end: DASH > ATTACK.
+	pp.press_dash()
+	await step(2)
+	pp.press_attack()
+	await wait_until(func(): return pp.state == Player.State.IDLE, 80)
+	check("D35 fixture P: the player's own edges fired with no illegal transition (violations %s)" % [str(mon.violations)],
+		_no_illegal(mon.violations))
+	var rec := {"violations": mon.violations.duplicate(), "edges": mon.transitions_seen.keys()}
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+	return [rec]
+
+
+## Fixture D: the duel edges - breaks, the recoil, the deathblow beat,
+## the closing dash, and the staggered death. The beats share one live
+## duel, so each re-seats the fighters adjacent and tops the player's
+## HP up first: the dummy fights back during the long waits, and an
+## unattended player dies mid-fixture (the first draft of this fixture
+## lost its player exactly that way, at the D10b beat).
+func _d35_duel_fixture() -> Array:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())
+	var dp := PLAYER_SCENE.instantiate() as Player
+	var dd := DUMMY_SCENE.instantiate() as TrainingDummy
+	box.add_child(dp)
+	box.add_child(dd)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dd.phase = 1
+	await step(3)
+	dp.toggle_lock_on()
+	# D4 first, before the dummy's first decision: a block against the
+	# standing guard breaks it (posture set a hair under maximum), and
+	# the deathblow follows inside the window.
+	dd.posture = dd.max_posture - 5.0
+	dp.press_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.STAGGERED, 40)
+	dp.press_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.DEAD, 60)
+	await wait_until(func(): return dp.state == Player.State.IDLE, 60)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 200)  # the respawn
+	# The respawn left the dummy at its spawn point; re-seat the duel.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	await step(2)
+	# D1: the teach slash hits the idle player, and a press during the
+	# hitstun buffers out of its end.
+	await wait_until(func(): return dd.state == TrainingDummy.State.WINDUP, 90)
+	await wait_until(func(): return dp.state == Player.State.HITSTUN, 90)
+	dp.press_attack()
+	await wait_until(func(): return dp.state == Player.State.ATTACK, 40)
+	await wait_until(func(): return dp.state == Player.State.IDLE, 80)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 120)
+	# D3: a drink interrupted by a forced combo.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dd.start_combo(0)
+	dp.press_heal()
+	await wait_until(func(): return dp.state == Player.State.HITSTUN, 90)
+	await wait_until(func(): return dp.state == Player.State.IDLE, 60)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 160)
+	dp.hp = dp.max_hp
+	# D5: the player's guard breaks on a blocked slash; a press during
+	# the stagger fires on its exit.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dp.posture = dp.max_posture - 5.0
+	Input.action_press("deflect")
+	dp.press_guard()
+	dd.start_combo(0)
+	await wait_until(func(): return dp.state == Player.State.STAGGERED, 90)
+	dp.press_attack()
+	await wait_until(func(): return dp.state == Player.State.ATTACK, 90)
+	Input.action_release("deflect")
+	await wait_until(func(): return dp.state == Player.State.IDLE, 80)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 160)
+	dp.hp = dp.max_hp
+	dp.posture = 0.0
+	# D10a: a block during the windup breaks the dummy out of it. The
+	# window-expiry wait runs with the player parked out of range, so
+	# the recovered dummy has nobody to kill.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dd.posture = dd.max_posture - 5.0
+	dd.start_combo(0)
+	await step(4)
+	dp.press_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.STAGGERED, 60)
+	dp.plane = Vector2(2.0, 2.0)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 220)  # window expiry
+	# D9: the dummy's own strike, deflected, breaks the dummy out of STRIKE.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dp.hp = dp.max_hp
+	dd.posture = dd.max_posture - 20.0
+	dd.start_combo(0)
+	await wait_until(func(): return dd.state == TrainingDummy.State.STRIKE, 60)
+	Input.action_press("deflect")
+	dp.press_guard()
+	await wait_until(func(): return dd.state == TrainingDummy.State.STAGGERED, 40)
+	Input.action_release("deflect")
+	dp.plane = Vector2(2.0, 2.0)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 220)
+	# D10b: phase 3's advance closes to 1.2 tiles, inside strike range,
+	# so a block can land while the dummy is still advancing.
+	dd.phase = 3
+	dd.posture = dd.max_posture - 5.0
+	dd.plane = Vector2(12.0, 8.0)
+	dp.plane = Vector2(6.0, 8.0)
+	dp.hp = dp.max_hp
+	await wait_until(func(): return dd.state == TrainingDummy.State.ADVANCE, 90)
+	# The press goes out early, at 2.55 tiles: the swing needs 12 ticks
+	# to resolve, the dummy closes 1.0 of them, and it must still be
+	# inside its advance (which ends at 1.2) when the block lands.
+	await wait_until(func(): return dp.distance_to(dd) < 2.55, 120)
+	dp.press_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.STAGGERED, 60)
+	dp.plane = Vector2(2.0, 2.0)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 220)
+	dd.phase = 5
+	# D6: the earned arm deflects the player's swing into the recoil,
+	# and the riposte runs its course. (The fiat arm carries its live
+	# window with it, as the real arming write does - INV-23's family
+	# holds the three fields together.)
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dp.hp = dp.max_hp
+	dd.deflect_armed = true
+	dd.guard_count = 3
+	dd.guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
+	dp.press_attack()
+	await wait_until(func(): return dp.state == Player.State.RECOIL, 60)
+	await wait_until(func(): return dp.state == Player.State.IDLE, 80)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 160)
+	dp.hp = dp.max_hp
+	# D7: the same deflect with the player's posture a hair under the
+	# break: the break wins over the recoil.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dd.deflect_armed = true
+	dd.guard_count = 3
+	dd.guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
+	dp.posture = dp.max_posture - 20.0
+	dp.press_attack()
+	await wait_until(func(): return dp.state == Player.State.STAGGERED, 60)
+	await wait_until(func(): return dp.state == Player.State.IDLE, 90)
+	dp.hp = dp.max_hp
+	# D8: the closing dash and its follow-up, started from the standing
+	# guard (the D7 riposte must have run its course first, or the dash
+	# would be entered from RECOVER instead).
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 200)
+	dd.dash_cooldown = 0.0
+	dd.plane = Vector2(11.0, 8.0)
+	dp.plane = Vector2(6.0, 8.0)
+	dd.start_dash_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.WINDUP, 90)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 200)
+	dp.hp = dp.max_hp
+	dp.posture = 0.0
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	await step(2)
+	# D11: an HP kill on the open dummy in RECOVER, then its respawn.
+	dd.start_combo(0)
+	await wait_until(func(): return dd.state == TrainingDummy.State.RECOVER, 260)
+	dd.hp = 5.0
+	dp.press_attack()
+	await wait_until(func(): return dd.state == TrainingDummy.State.DEAD, 60)
+	await wait_until(func(): return dd.state == TrainingDummy.State.IDLE_GUARD, 200)
+	# D12: the staggered death - a killing hit inside the player's
+	# stagger goes straight to DEAD, never through HITSTUN.
+	dp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	dp.hp = 10.0
+	dp.apply_posture(dp.max_posture)
+	dd.start_combo(0)
+	await wait_until(func(): return dp.state == Player.State.DEAD, 120)
+	check("D35 fixture D: the duel edges fired with no illegal transition (violations %s)" % [str(mon.violations)],
+		_no_illegal(mon.violations))
+	var rec := {"violations": mon.violations.duplicate(), "edges": mon.transitions_seen.keys()}
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+	return [rec]
+
+
+## Fixture E: the plain death - a killing hit on the idle player.
+func _d35_death_fixture() -> Array:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())
+	var ep := PLAYER_SCENE.instantiate() as Player
+	var ed := DUMMY_SCENE.instantiate() as TrainingDummy
+	box.add_child(ep)
+	box.add_child(ed)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	ep.plane = Vector2(6.0, 8.0)
+	ed.plane = Vector2(7.3, 8.0)
+	ed.phase = 1
+	ep.hp = 10.0
+	await step(3)
+	ed.start_combo(0)
+	await wait_until(func(): return ep.state == Player.State.DEAD, 120)
+	check("D35 fixture E: the killing hit on the idle player fired with no illegal transition (violations %s)" % [str(mon.violations)],
+		_no_illegal(mon.violations))
+	var rec := {"violations": mon.violations.duplicate(), "edges": mon.transitions_seen.keys()}
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+	return [rec]
+
+
+## One soak segment, the D32 policy on the real main scene, returning
+## the monitor's violations and every edge it saw. A segment ends when
+## the player dies or the tick budget runs out.
+func _d35_soak_segment(budget: int, _shared: Dictionary) -> Dictionary:
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	var s_player := main.get_node("Player") as Player
+	var s_dummy := main.get_node("TrainingDummy") as TrainingDummy
+	var mon := InvariantMonitor.new()
+	(main.get_node("Arena") as Node).add_child(mon)
+	s_dummy.phase = 5
+	s_player.toggle_lock_on()
+	var ticks := 0
+	var want_guard_prev := false
+	var mikiri_tried := false
+	while ticks < budget and not s_player.dead:
+		var to_dummy := s_dummy.plane - s_player.plane
+		var dist := to_dummy.length()
+		var mx := 0.0
+		var my := 0.0
+		if dist > 1.45:
+			mx = to_dummy.x
+			my = to_dummy.y
+		elif dist < 0.9:
+			mx = -to_dummy.x
+			my = -to_dummy.y
+		var dashing_in := false
+		if s_dummy.state == TrainingDummy.State.WINDUP and s_dummy.attack_kind == "lunge":
+			if not mikiri_tried and dist > 1.7 and dist < 3.8 and s_dummy.state_time >= 0.30:
+				mx = to_dummy.x
+				my = to_dummy.y
+				dashing_in = true
+				mikiri_tried = true
+		else:
+			mikiri_tried = false
+		var closing := not dashing_in and s_player.state == Player.State.IDLE \
+			and dist > 2.4 and s_player.dash_cooldown <= 0.0 and (ticks % 90) == 0
+		_set_move_input(mx, my)
+		if dashing_in or closing:
+			s_player.press_dash()
+		var want_guard := s_dummy.state == TrainingDummy.State.WINDUP and dist < 2.3 \
+			and (ticks % 3) != 0 and not dashing_in
+		if want_guard and not want_guard_prev:
+			s_player.press_guard()
+		_set_action_level("deflect", want_guard)
+		want_guard_prev = want_guard
+		if s_player.state == Player.State.IDLE and dist <= 1.6 and not want_guard and not dashing_in:
+			s_player.press_attack()
+		# Deathblow: a staggered dummy in reach gets the execution press
+		# (the D32 policy never pressed into the window, so the beat's
+		# edges stayed unexercised there).
+		if s_dummy.state == TrainingDummy.State.STAGGERED and dist <= 1.6 \
+				and s_player.state == Player.State.IDLE:
+			s_player.press_attack()
+		if s_player.hp < 45.0 and s_player.flask_charges > 0 and s_player.state == Player.State.IDLE \
+				and s_dummy.state != TrainingDummy.State.WINDUP and s_dummy.state != TrainingDummy.State.STRIKE \
+				and not want_guard:
+			s_player.press_heal()
+		await step(1)
+		ticks += 1
+	_release_all_input()
+	var result := {"ticks": ticks, "violations": mon.violations.duplicate(),
+		"edges": mon.transitions_seen.keys()}
+	main.queue_free()
+	await step(3)
+	return result

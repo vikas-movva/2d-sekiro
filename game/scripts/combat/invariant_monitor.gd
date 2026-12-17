@@ -44,6 +44,27 @@ extends Node
 ## Sections 3 and 4 give it, the machine's own timers out of range) is
 ## reported as SM-player / SM-dummy: the invariant there is the machine
 ## definition itself, and the detail names the state and the bound.
+##
+## D35 (the Section 8 model-checking item): the same SM-player /
+## SM-dummy labels also carry transition-table legality. The monitor
+## remembers each fighter's previous end-of-tick state and asserts that
+## every observed change is an edge of the legal table below
+## (PLAYER_TRANSITIONS / DUMMY_TRANSITIONS, derived from the spec's
+## Sections 3 and 4 reconciled against every _enter call site in
+## player.gd and training_dummy.gd; the derivation is recorded in
+## D35). The tables are stated at end-of-tick granularity: a state a
+## machine passes through inside one tick (the player's _end_action
+## enters IDLE and may immediately consume a buffer into ATTACK, GUARD,
+## DASH or DRINK) is not an observation point, so the tables license
+## the end-of-tick edge directly (HITSTUN -> ATTACK, never a phantom
+## HITSTUN -> IDLE -> ATTACK pair). A fighter's first observation is a
+## spawn, not a transition: the player's DEAD has no exit on one
+## instance (the retry is a scene reload, a fresh instance whose first
+## observed state is IDLE), while the dummy's respawn IS an edge
+## (DEAD -> IDLE_GUARD on the same instance). Every observed edge,
+## self-loops included, is counted in `transitions_seen`, and
+## unexercised_edges() reports the legal edges no observation has
+## exercised yet, for coverage accounting.
 
 const EPS := 0.0001
 const TICK := 1.0 / 60.0  # one physics tick of slack on duration bounds
@@ -58,6 +79,108 @@ var ticks_observed := 0
 var _sightings := {}
 var _snapshots := {}  # combatant instance id -> last tick's record
 var _prev_hitstop := 0.0
+
+## D35: every observed state-to-state edge, keyed "player:IDLE>ATTACK"
+## or "dummy:WINDUP>STRIKE", self-loops included, with a tick count.
+## Coverage tooling: the suite reads this to prove the rare edges were
+## exercised, and unexercised_edges() lists what is still unproven.
+var transitions_seen := {}
+
+## D35: the legal transition tables, at end-of-tick granularity (see
+## the header). Rows are keyed by the from-state; every row carries its
+## self-loop (a state persisting across a tick boundary, which also
+## covers the re-entries this granularity cannot see: the player's
+## chained swing inside ATTACK, a fresh hit inside HITSTUN).
+##
+## Player derivation (spec Section 3; player.gd). The committed states
+## exit through _end_action, which enters IDLE and consumes live
+## buffers in one tick, so ATTACK, GUARD, DASH, HITSTUN, RECOIL,
+## STAGGERED and DRINK each reach IDLE, ATTACK, GUARD, DASH and DRINK
+## directly at this granularity (DRINK is the exception: no press
+## handler buffers out of a drink and every entry path clears the
+## buffers, so a finished drink reaches IDLE only). The guard's
+## cancels add GUARD -> ATTACK / DASH / DRINK inside the hold itself.
+## STAGGERED is entered from _on_posture_break, which neither the
+## spec ("from any state", Sections 3.1 and 3.7) nor apply_posture
+## gates by state - only death refuses it - so every state but DEAD
+## and DEATHBLOW_EXEC lists it; in play posture only rises in GUARD
+## (a block charge) and ATTACK (a deflected swing's charge), and the
+## other sources are structural edges, recorded as such in D35.
+## DEATHBLOW_EXEC lists only its timer exit: during the beat the sole
+## enemy is dead (execute_deathblow runs on entry), so no strike or
+## posture source exists that could move the player out of it, and
+## Section 3.8 gives the state exactly one exit. DEAD is terminal on
+## an instance (Section 3.11). STAGGERED never reaches HITSTUN: a
+## non-killing hit inside the stagger is an explicit no-op in
+## Player._on_hit, and a killing one reaches DEAD, which is listed.
+const PLAYER_TRANSITIONS := {
+	Player.State.IDLE: [Player.State.IDLE, Player.State.ATTACK, Player.State.GUARD,
+		Player.State.DASH, Player.State.DRINK, Player.State.HITSTUN,
+		Player.State.STAGGERED, Player.State.DEAD],
+	Player.State.ATTACK: [Player.State.ATTACK, Player.State.IDLE, Player.State.GUARD,
+		Player.State.DASH, Player.State.DRINK, Player.State.DEATHBLOW_EXEC,
+		Player.State.RECOIL, Player.State.HITSTUN, Player.State.STAGGERED,
+		Player.State.DEAD],
+	Player.State.GUARD: [Player.State.GUARD, Player.State.IDLE, Player.State.ATTACK,
+		Player.State.DASH, Player.State.DRINK, Player.State.HITSTUN,
+		Player.State.STAGGERED, Player.State.DEAD],
+	Player.State.DASH: [Player.State.DASH, Player.State.IDLE, Player.State.ATTACK,
+		Player.State.GUARD, Player.State.DRINK, Player.State.HITSTUN,
+		Player.State.STAGGERED, Player.State.DEAD],
+	Player.State.HITSTUN: [Player.State.HITSTUN, Player.State.IDLE, Player.State.ATTACK,
+		Player.State.GUARD, Player.State.DASH, Player.State.DRINK,
+		Player.State.STAGGERED, Player.State.DEAD],
+	Player.State.STAGGERED: [Player.State.STAGGERED, Player.State.IDLE,
+		Player.State.ATTACK, Player.State.GUARD, Player.State.DASH,
+		Player.State.DRINK, Player.State.DEAD],
+	Player.State.DEATHBLOW_EXEC: [Player.State.DEATHBLOW_EXEC, Player.State.IDLE],
+	Player.State.DEAD: [Player.State.DEAD],
+	Player.State.RECOIL: [Player.State.RECOIL, Player.State.IDLE, Player.State.ATTACK,
+		Player.State.GUARD, Player.State.DASH, Player.State.DRINK,
+		Player.State.HITSTUN, Player.State.STAGGERED, Player.State.DEAD],
+	Player.State.DRINK: [Player.State.DRINK, Player.State.IDLE, Player.State.HITSTUN,
+		Player.State.STAGGERED, Player.State.DEAD],
+}
+
+## Dummy derivation (spec Section 4; training_dummy.gd). The AI's own
+## choices are narrower than the table: the forced starters
+## (start_combo, start_sweep, start_lunge, start_dash_attack) refuse
+## only while dead or staggered, so WINDUP and the closing DASH are
+## code-legal from every fighting state, and the riposte enters WINDUP
+## from any guarding state the deflect fired in. STAGGERED's sources
+## are the guarding states: posture reaches the dummy only as a block
+## charge (IDLE_GUARD, ADVANCE, WINDUP, STRIKE, DASH), a deflect
+## charge on its own deflected strike (STRIKE), or the Mikiri charge
+## (STRIKE) - RECOVER is open, takes hits only, and has no posture
+## source, so RECOVER -> STAGGERED is not an edge. DEAD's sources are
+## the open states the same way: HP damage requires the open branch
+## of take_strike, whose guard answer is "none" only outside the
+## guarding states, and the deathblow requires STAGGERED (Section
+## 4.8), so DEAD is entered from RECOVER or STAGGERED only. The
+## respawn is DEAD -> IDLE_GUARD on the same instance (Section 4.10).
+const DUMMY_TRANSITIONS := {
+	TrainingDummy.State.IDLE_GUARD: [TrainingDummy.State.IDLE_GUARD,
+		TrainingDummy.State.ADVANCE, TrainingDummy.State.WINDUP,
+		TrainingDummy.State.DASH, TrainingDummy.State.STAGGERED],
+	TrainingDummy.State.ADVANCE: [TrainingDummy.State.ADVANCE,
+		TrainingDummy.State.IDLE_GUARD, TrainingDummy.State.WINDUP,
+		TrainingDummy.State.DASH, TrainingDummy.State.STAGGERED],
+	TrainingDummy.State.WINDUP: [TrainingDummy.State.WINDUP,
+		TrainingDummy.State.STRIKE, TrainingDummy.State.DASH,
+		TrainingDummy.State.STAGGERED],
+	TrainingDummy.State.STRIKE: [TrainingDummy.State.STRIKE,
+		TrainingDummy.State.WINDUP, TrainingDummy.State.RECOVER,
+		TrainingDummy.State.DASH, TrainingDummy.State.STAGGERED],
+	TrainingDummy.State.RECOVER: [TrainingDummy.State.RECOVER,
+		TrainingDummy.State.IDLE_GUARD, TrainingDummy.State.WINDUP,
+		TrainingDummy.State.DASH, TrainingDummy.State.DEAD],
+	TrainingDummy.State.STAGGERED: [TrainingDummy.State.STAGGERED,
+		TrainingDummy.State.IDLE_GUARD, TrainingDummy.State.DEAD],
+	TrainingDummy.State.DEAD: [TrainingDummy.State.DEAD,
+		TrainingDummy.State.IDLE_GUARD],
+	TrainingDummy.State.DASH: [TrainingDummy.State.DASH,
+		TrainingDummy.State.WINDUP, TrainingDummy.State.STAGGERED],
+}
 
 
 func _physics_process(_delta: float) -> void:
@@ -84,6 +207,7 @@ func _run_checks() -> void:
 			_check_dummy(c)
 	for fx in effects:
 		_check_effect(fx)
+	_check_transitions(combatants)
 	_check_slices(combatants)
 	_update_snapshots(combatants)
 	_prev_hitstop = Hitstop.remaining
@@ -368,12 +492,17 @@ func _check_dummy(d: TrainingDummy) -> void:
 		_violate("INV-15", subject, "is_deathblow_ready() disagrees with (not dead and STAGGERED)")
 	# INV-19 slice: the pressure clock and the engagement flag are
 	# written in the same block of the same tick, so a clock at or past
-	# PRESSURE_TIME is never observed without pressure engaged. (The
-	# clock's reset half - any contact resolution zeroes it - is an
-	# event property, covered by the suite's pressure checks.)
+	# PRESSURE_TIME is never observed without pressure engaged. The
+	# comparison uses the code's exact threshold, no EPS slack: the
+	# accumulated clock can sit a float residue below PRESSURE_TIME for
+	# one tick with pressure correctly disengaged, and an EPS band
+	# flags that tick as a false positive (found by D35's fixture P,
+	# proven at full precision there; D35). (The clock's reset half -
+	# any contact resolution zeroes it - is an event property, covered
+	# by the suite's pressure checks.)
 	if d.no_resolution_time < -EPS:
 		_violate("INV-19", subject, "no_resolution_time %.4f is negative" % d.no_resolution_time)
-	elif d.no_resolution_time >= Cfg.PRESSURE_TIME - EPS and not d.pressure:
+	elif d.no_resolution_time >= Cfg.PRESSURE_TIME and not d.pressure:
 		_violate("INV-19", subject, "pressure clock %.4f at/past %.4f with pressure disengaged" % [
 			d.no_resolution_time, Cfg.PRESSURE_TIME])
 	# The deflect bookkeeping: the count and its window are written
@@ -479,6 +608,74 @@ func _check_slices(combatants: Array) -> void:
 				if absf(fighter.posture - prev_posture) > EPS:
 					_violate("INV-30", subject, "posture moved %.3f -> %.3f under hitstop" % [
 						prev_posture, fighter.posture])
+
+
+# ---------------------------------------------------------------------------
+# Transition-table legality (D35): each fighter's end-of-tick state is
+# compared with the previous tick's record for the same instance. A
+# first observation (no record, or a record left by a different node
+# whose instance id was recycled) is a spawn and checks nothing - that
+# is what makes the player's death-and-reload a non-event here, while
+# the dummy's same-instance respawn is observed as DEAD -> IDLE_GUARD
+# and checked like any other edge. The violation subject carries the
+# edge itself, so each distinct illegal edge is recorded once, not
+# collapsed into the first.
+
+func _check_transitions(combatants: Array) -> void:
+	for c in combatants:
+		var fighter := c as Combatant
+		var machine := ""
+		var table: Dictionary = {}
+		var names: Array = []
+		if fighter is Player:
+			machine = "player"
+			table = PLAYER_TRANSITIONS
+			names = Player.State.keys()
+		elif fighter is TrainingDummy:
+			machine = "dummy"
+			table = DUMMY_TRANSITIONS
+			names = TrainingDummy.State.keys()
+		else:
+			continue
+		var cur := _state_of(fighter)
+		if cur < 0 or cur >= names.size():
+			continue  # outside the enum: _check_player / _check_dummy names it
+		var rec: Dictionary = _snapshots.get(fighter.get_instance_id(), {})
+		if rec.is_empty() or rec.get("node") != fighter:
+			continue  # first observation of this instance: a spawn, not a transition
+		var prev := int(rec.get("state", -9999))
+		if prev < 0 or prev >= names.size():
+			continue
+		var edge := "%s:%s>%s" % [machine, String(names[prev]), String(names[cur])]
+		transitions_seen[edge] = int(transitions_seen.get(edge, 0)) + 1
+		var legal: Array = table.get(prev, [])
+		if not legal.has(cur):
+			_violate("SM-" + machine, "%s %s" % [String(fighter.name), edge],
+				"illegal transition %s -> %s: no such edge in the %s transition table" % [
+					String(names[prev]), String(names[cur]), machine])
+
+
+## D35 coverage accounting: was this edge observed, on any tick, by
+## this monitor? Names are the enum keys ("player", "IDLE", "ATTACK").
+func edge_seen(machine: String, from_name: String, to_name: String) -> bool:
+	return transitions_seen.has("%s:%s>%s" % [machine, from_name, to_name])
+
+
+## D35 coverage accounting: the legal edges (self-loops included) this
+## monitor has never observed, as "machine:FROM>TO" strings, sorted.
+## An unexercised legal edge is a coverage note, not a violation.
+func unexercised_edges() -> Array[String]:
+	var out: Array[String] = []
+	for machine in ["player", "dummy"]:
+		var table: Dictionary = PLAYER_TRANSITIONS if machine == "player" else DUMMY_TRANSITIONS
+		var names: Array = Player.State.keys() if machine == "player" else TrainingDummy.State.keys()
+		for from_state in table.keys():
+			for to_state in table[from_state]:
+				var edge := "%s:%s>%s" % [machine, String(names[int(from_state)]), String(names[int(to_state)])]
+				if not transitions_seen.has(edge):
+					out.append(edge)
+	out.sort()
+	return out
 
 
 func _update_snapshots(combatants: Array) -> void:
