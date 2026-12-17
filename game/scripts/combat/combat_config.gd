@@ -143,6 +143,12 @@ const DUMMY_MOVE_SPEED := 5.0
 ## cannot hold distance forever; the burst exists only inside ADVANCE, so
 ## no windup, strike or drift number changes). Pressure ends on the next
 ## strike resolution on either side.
+## D33: the burst now belongs only to enemies whose dash-attack is
+## disabled by their dash_attack_aggression parameter. A dash-enabled
+## enemy (the dummy at its default) keeps ADVANCE at DUMMY_MOVE_SPEED
+## under pressure and closes with the closing dash instead (see the
+## DASH_ATTACK block below); the clock, the decay pause and the contact
+## reset above are untouched.
 const PRESSURE_TIME := 2.5
 const PRESSURE_ADVANCE_SPEED := 9.0
 ## Guard overhaul (D29): block-punish, the in-range mirror of pressure. While
@@ -163,6 +169,30 @@ const BLOCK_PUNISH_DELAY := 0.75
 const BLOCK_PUNISH_GAP := 0.25
 const BLOCK_PUNISH_RECOVER := 0.55
 const BLOCK_PUNISH_GRACE := 0.25
+## Enemy dash-attack (D33): the closing dash replaces the fast run as the
+## mid-distance closure. From inside the band (MIN_RANGE to MAX_RANGE tiles;
+## the lower edge is the lunge band's upper edge, so the two never compete),
+## at its decision points and behind the perilous roll, the enemy may dash
+## instead of advancing: a GATHER-second coil, then travel at SPEED on a
+## line locked at dash start to the usual 2.2 tile approach stop, then
+## exactly one light slash at the shortened WINDUP, then a normal recover.
+## The travel is movement only: no hitbox, no floor telegraph. COOLDOWN
+## runs from dash start and ROLL is the selection probability at an
+## eligible decision point (plus one roll per advance entry into the band,
+## the lunge's idiom); both scale by the enemy's own dash_attack_aggression
+## export (effective cooldown = COOLDOWN / aggression, effective roll =
+## ROLL * aggression clamped to 1; 0 disables the dash for that enemy).
+## Phase 5 only. Pressure composition: for a dash-enabled enemy the
+## PRESSURE_ADVANCE_SPEED burst is retired - pressure-engaged ADVANCE
+## stays at DUMMY_MOVE_SPEED and the dash does the closing; the burst
+## survives only for an enemy whose dash is disabled by its parameter.
+const DASH_ATTACK_MIN_RANGE := 3.4
+const DASH_ATTACK_MAX_RANGE := 8.0
+const DASH_ATTACK_SPEED := 14.0
+const DASH_ATTACK_GATHER := 0.12
+const DASH_ATTACK_COOLDOWN := 4.0
+const DASH_ATTACK_ROLL := 0.6
+const DASH_ATTACK_WINDUP := 0.40
 ## Feel pass v8 (D18): pressure proof. The clock now resets only on CONTACT
 ## resolutions (a strike that actually reaches a guard, a body, or a dash's
 ## i-frames); a swing that resolves into air changes nothing, and the dummy's

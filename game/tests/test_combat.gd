@@ -149,6 +149,7 @@ func _run() -> void:
 	await _run_d29_suite()
 	await _run_d30_suite()
 	await _run_d31_suite()
+	await _run_d33_suite()
 	_finish()
 
 
@@ -4141,6 +4142,31 @@ func _force_dummy_deflect(far: bool) -> bool:
 			return ev != null and ev[0] == "deflect" and player.state == Player.State.RECOIL
 	return false
 
+## Dash-attack (D33): the separation-holding kite (the D17 fixture's
+## idiom): the player is moved by direct plane steps to hold a
+## mid-distance separation band while the dummy's AI runs completely
+## free; retreat steps are rotated so the kite circles the arena instead
+## of pinning on a wall. Returns the number of times the dummy entered
+## its DASH state across the run.
+func _kite_hold_separation(ticks: int, low: float, high: float) -> int:
+	var dashes := 0
+	var was_dash := false
+	for i in ticks:
+		player.hp = player.max_hp
+		var to_dummy := dummy.plane - player.plane
+		var sep_now := to_dummy.length()
+		if sep_now < low and sep_now > 0.001:
+			player.plane = (player.plane - to_dummy.normalized().rotated(0.6) * Cfg.PLAYER_MOVE_SPEED / FPS).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		elif sep_now > high and sep_now > 0.001:
+			player.plane = (player.plane + to_dummy.normalized() * Cfg.PLAYER_MOVE_SPEED / FPS).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		await physics_frame
+		var in_dash := dummy.state == TrainingDummy.State.DASH
+		if in_dash and not was_dash:
+			dashes += 1
+		was_dash = in_dash
+	return dashes
+
+
 ## Feel pass v9 (D19): polls until the dummy's riposte resolves on the
 ## player. Returns [kind, form, saw_guard]: the resolution kind, the
 ## riposte's form read off the dummy's live attack_kind during its windup
@@ -5012,16 +5038,20 @@ func _run_d29_suite() -> void:
 	player.facing_angle = player.angle_to(dummy)
 	var both := await wait_until(func(): return dummy.pressure, 300)
 	check("D29 composition: at 2.2 tiles both systems run at once (pressure %s, punishing %s)" % [dummy.pressure, dummy.punishing], both and dummy.punishing)
-	# in the overlap the advance speed is pressure's 9.0 - punish adds no speed
-	# (measured at 2.6 tiles: past the approach slack, so the advance actually
-	# runs instead of handing off to a decision)
+	# in the overlap the advance speed is the walk - punish adds no speed.
+	# D33 update: this dummy is dash-enabled, so pressure's 9.0 burst is
+	# retired for it (the dash does the closing) and the advance runs at
+	# DUMMY_MOVE_SPEED while both systems run; the burst itself is covered
+	# where it survives, in the D33 block (dash_attack_aggression 0).
+	# (Measured at 2.6 tiles: past the approach slack, so the advance
+	# actually runs instead of handing off to a decision.)
 	player.plane = dummy.plane + Vector2(-2.6, 0.0)
 	player.facing_angle = player.angle_to(dummy)
 	var adv_from := dummy.plane
 	dummy.state = TrainingDummy.State.ADVANCE
 	await step(2)
 	var adv_speed := adv_from.distance_to(dummy.plane) / (2.0 / FPS)
-	check("D29 composition: the advance runs at pressure's 9.0 while both run, not a stack (measured %.1f tiles/s)" % adv_speed, absf(adv_speed - Cfg.PRESSURE_ADVANCE_SPEED) < 0.6)
+	check("D29 composition (D33 terms): the advance runs at the 5.0 walk while both run, not a stack and not the retired burst (measured %.1f tiles/s)" % adv_speed, absf(adv_speed - Cfg.DUMMY_MOVE_SPEED) < 0.6)
 	# a blocked strike is a contact resolution: pressure resets, punish holds
 	player.plane = dummy.plane + Vector2(-2.2, 0.0)
 	player.facing_angle = player.angle_to(dummy)
@@ -5214,3 +5244,399 @@ func _run_d31_suite() -> void:
 	arena.queue_free()
 	await step(3)
 	check("D31 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
+# -- ENEMY DASH-ATTACK (D33) ---------------------------------------------------
+# The design's 12 harness checks (files/enemy-dash-attack-design.md): the
+# maneuver against the real states, cue counts for the once-per-event
+# claims, and free-running scenarios wherever the claim is about real
+# play, because D30 taught that fixture-driven checks hide systems that
+# never fire. The forced starter (start_dash_attack) enters the maneuver
+# deterministically, like start_combo / start_sweep / start_lunge do for
+# theirs; selection itself is proven at the real decision points and in
+# the free-running pair.
+func _run_d33_suite() -> void:
+	print("-- enemy dash-attack (D33) suite --")
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	var cue_count := func(cue: String) -> int:
+		return sfx_log.filter(func(e: Array) -> bool: return e[0] == cue).size()
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	TrainingDummy.retry_phase = 0
+	# isolate the dash lesson: the guard and flask lessons count as shown
+	# for this run, so the dash lesson is the one the prompt owes
+	TrainingDummy.p5_guard_lesson_shown = true
+	TrainingDummy.p5_flask_lesson_shown = true
+	TrainingDummy.p5_dash_lesson_shown = false
+	player.plane = Vector2(8, 5)
+	dummy.plane = Vector2(8, 10)
+	await step(3)
+	player.toggle_lock_on()
+	dummy.phase = 5
+	dummy.peril_cooldown = 999.0  # perilous moves off unless a block says otherwise
+
+	# a scenario reset: both fighters whole, the dummy calm in guard at a
+	# scripted separation (the player due north of the dummy)
+	var reset_pair := func(sep: float) -> void:
+		dummy.knock_velocity = Vector2.ZERO
+		player.knock_velocity = Vector2.ZERO
+		dummy.posture = 0.0
+		dummy.posture_pause = 0.0
+		player.posture = 0.0
+		player.hp = player.max_hp
+		dummy.hp = dummy.max_hp
+		dummy.dash_cooldown = 0.0
+		dummy.peril_cooldown = 999.0
+		dummy.pressure = false
+		dummy.no_resolution_time = 0.0
+		dummy.punishing = false
+		dummy.punish_clock = 0.0
+		dummy.guard_count = 0
+		dummy.guard_count_time = 0.0
+		dummy.deflect_armed = false
+		dummy.plane = Vector2(8, 10)
+		player.plane = dummy.plane + Vector2(0, -sep)
+		player.facing_angle = player.angle_to(dummy)
+		dummy.facing_angle = dummy.angle_to(player)
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.state_time = 0.0
+
+	# -- 1: trigger and state sequence ---------------------------------------
+	reset_pair.call(5.0)
+	events.clear()
+	var started := dummy.start_dash_attack()
+	check("D33 the forced starter enters the dash (started %s, state %s)" % [started, TrainingDummy.State.keys()[dummy.state]], started and dummy.state == TrainingDummy.State.DASH)
+	check("D33 the first trigger arms the phase 5 dash lesson (lesson %s)" % dummy.phase5_lesson_id(), dummy.dash_lesson_armed and dummy.phase5_lesson_id() == "dash")
+	var seq: Array = []
+	var gather_still := true
+	var dash_start_plane := dummy.plane
+	var f := 0
+	var follow_event: Variant = null
+	while f < 240 and dummy.state != TrainingDummy.State.RECOVER:
+		await physics_frame
+		f += 1
+		if seq.is_empty() or seq[seq.size() - 1] != dummy.state:
+			seq.append(dummy.state)
+		if dummy.state == TrainingDummy.State.DASH and dummy.state_time < Cfg.DASH_ATTACK_GATHER and dummy.plane != dash_start_plane:
+			gather_still = false
+		for e in events:
+			if e[2] == player:
+				follow_event = e
+	check("D33 the gather holds the dummy in place for its 0.12 s (still %s)" % gather_still, gather_still)
+	check("D33 the maneuver runs dash, windup, strike, recover in order (seq %s)" % str(seq), seq == [TrainingDummy.State.DASH, TrainingDummy.State.WINDUP, TrainingDummy.State.STRIKE, TrainingDummy.State.RECOVER])
+	check("D33 the follow-up resolves as a light slash for 18 on an undefended player (event %s, hp %.0f)" % [follow_event[0] if follow_event != null else "none", player.hp], follow_event != null and follow_event[0] == "hit" and is_equal_approx(player.hp, player.max_hp - Cfg.ENEMY_DAMAGE_LIGHT))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- 2: band edges across repeated decision points ------------------------
+	# A decision point is forced by seating the dummy in IDLE_GUARD with
+	# its pattern gap already spent, and the state is read after exactly
+	# one tick (the decision tick, before any advance movement can carry
+	# the separation into the band and earn a legitimate dash there).
+	for sep: float in [3.39, 8.01]:
+		var dashed_outside := false
+		for attempt in 14:
+			reset_pair.call(sep)
+			dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+			await step(1)
+			if dummy.state == TrainingDummy.State.DASH:
+				dashed_outside = true
+		check("D33 no dash is chosen at %.2f tiles across repeated decision points (dashed %s)" % [sep, dashed_outside], not dashed_outside)
+	for sep: float in [3.4, 8.0]:
+		var dashed_inside := false
+		for attempt in 40:
+			reset_pair.call(sep)
+			dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+			await step(1)
+			if dummy.state == TrainingDummy.State.DASH:
+				dashed_inside = true
+				break
+		check("D33 a dash is chosen at %.1f tiles across repeated decision points (dashed %s)" % [sep, dashed_inside], dashed_inside)
+
+	# -- 3: cooldown and the dash_attack_aggression parameter ------------------
+	reset_pair.call(5.0)
+	var cd1_ok := dummy.start_dash_attack()
+	var cd1 := dummy.dash_cooldown
+	var cd_refused := not dummy.start_dash_attack()
+	check("D33 the cooldown runs from dash start (%.2f s at aggression 1.0) and a second start inside it is refused" % cd1, cd1_ok and is_equal_approx(cd1, Cfg.DASH_ATTACK_COOLDOWN) and cd_refused)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	reset_pair.call(5.0)
+	dummy.dash_attack_aggression = 2.0
+	var cd2_ok := dummy.start_dash_attack()
+	var cd2 := dummy.dash_cooldown
+	check("D33 at aggression 2.0 the cooldown halves (%.2f s)" % cd2, cd2_ok and is_equal_approx(cd2, Cfg.DASH_ATTACK_COOLDOWN / 2.0))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	dummy.dash_attack_aggression = 1.0
+	# aggression 0: the starter refuses, and the pressure burst survives
+	reset_pair.call(6.0)
+	dummy.dash_attack_aggression = 0.0
+	check("D33 at aggression 0 the forced starter refuses outright", not dummy.start_dash_attack())
+	dummy.pressure = true
+	dummy.state = TrainingDummy.State.ADVANCE
+	var burst_from := dummy.plane
+	await step(2)
+	var burst_speed := burst_from.distance_to(dummy.plane) / (2.0 / FPS)
+	check("D33 at aggression 0 the pressure burst is intact: the advance runs at 9.0 under pressure (measured %.1f tiles/s)" % burst_speed, absf(burst_speed - Cfg.PRESSURE_ADVANCE_SPEED) < 0.6)
+	dummy.dash_attack_aggression = 1.0
+	dummy.pressure = false
+
+	# -- 4: the dash cannot hit -------------------------------------------------
+	reset_pair.call(5.0)
+	events.clear()
+	var hp_before := player.hp
+	var posture_before := player.posture
+	var travel_clean := true
+	var min_sep := 99.0
+	dummy.start_dash_attack()
+	f = 0
+	while f < 120 and dummy.state == TrainingDummy.State.DASH:
+		await physics_frame
+		f += 1
+		min_sep = minf(min_sep, dummy.plane.distance_to(player.plane))
+		if player.hp != hp_before or player.posture != posture_before or not events.is_empty():
+			travel_clean = false
+	check("D33 the travel cannot hit: a player standing in the path takes no event, no damage, no posture across the whole dash (clean %s, min separation %.2f)" % [travel_clean, min_sep], travel_clean and min_sep >= Cfg.PLAYER_BODY_RADIUS + Cfg.ENEMY_BODY_RADIUS - 0.01)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	# the same, with the player walking into the path head-on: body
+	# collision, not the dash, owns the separation, and it holds
+	reset_pair.call(5.0)
+	events.clear()
+	hp_before = player.hp
+	posture_before = player.posture
+	travel_clean = true
+	min_sep = 99.0
+	dummy.start_dash_attack()
+	f = 0
+	while f < 120 and dummy.state == TrainingDummy.State.DASH:
+		var toward := (dummy.plane - player.plane)
+		if toward.length() > 0.001:
+			player.plane = (player.plane + toward.normalized() * Cfg.PLAYER_MOVE_SPEED / FPS).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		await physics_frame
+		f += 1
+		min_sep = minf(min_sep, dummy.plane.distance_to(player.plane))
+		if player.hp != hp_before or player.posture != posture_before or not events.is_empty():
+			travel_clean = false
+	check("D33 body collision holds the separation on a head-on meeting (clean %s, min separation %.2f of %.2f)" % [travel_clean, min_sep, Cfg.PLAYER_BODY_RADIUS + Cfg.ENEMY_BODY_RADIUS], travel_clean and min_sep >= Cfg.PLAYER_BODY_RADIUS + Cfg.ENEMY_BODY_RADIUS - 0.02)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- 5: follow-up economics ---------------------------------------------------
+	# measured windup: ticks from the follow-up's WINDUP entry to its STRIKE
+	reset_pair.call(4.0)
+	dummy.start_dash_attack()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP, 120)
+	var windup_ticks := 0
+	while dummy.state == TrainingDummy.State.WINDUP and windup_ticks < 60:
+		await physics_frame
+		windup_ticks += 1
+	check("D33 the follow-up's measured windup is 0.40 s (%d ticks)" % windup_ticks, windup_ticks >= 23 and windup_ticks <= 25)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	# deflect: the press lands so the resolve falls inside the window
+	reset_pair.call(4.0)
+	events.clear()
+	dummy.start_dash_attack()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP, 120)
+	await step(20)
+	Input.action_press("deflect")
+	player.press_guard()
+	var defl: Variant = await next_event(player, 120)
+	await step(2)
+	check("D33 the follow-up deflects at the standard window: the dummy pays 26, the player pays nothing (event %s, dummy posture %.1f, player posture %.1f)" % [defl[0] if defl != null else "none", dummy.posture, player.posture], defl != null and defl[0] == "deflect" and is_equal_approx(dummy.posture, Cfg.DEFLECT_POSTURE) and is_equal_approx(player.posture, 0.0))
+	Input.action_release("deflect")
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	# block: a guard raised at the windup and held is past its window at
+	# the resolve, and pays the standing block price; exactly one swing
+	reset_pair.call(4.0)
+	events.clear()
+	dummy.start_dash_attack()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP, 120)
+	Input.action_press("deflect")
+	player.press_guard()
+	var blk: Variant = await next_event(player, 120)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.RECOVER, 120)
+	await step(2)
+	check("D33 the follow-up blocks at the standing price and swings exactly once (event %s, player posture %.1f, hp %.0f, resolutions %d)" % [blk[0] if blk != null else "none", player.posture, player.hp, count_events("block", player) + count_events("hit", player) + count_events("deflect", player)], blk != null and blk[0] == "block" and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE) and is_equal_approx(player.hp, player.max_hp) and count_events("block", player) == 1)
+	Input.action_release("deflect")
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+
+	# -- 6: telegraph and cues ------------------------------------------------------
+	reset_pair.call(4.0)
+	sfx_log.clear()
+	dummy.start_dash_attack()
+	var telegraph_in_travel := false
+	f = 0
+	while f < 120 and dummy.state == TrainingDummy.State.DASH:
+		await physics_frame
+		f += 1
+		if dummy.state == TrainingDummy.State.DASH and (dummy.telegraph_fill.visible or dummy.telegraph_ghost.visible):
+			telegraph_in_travel = true
+	var telegraph_in_windup := false
+	f = 0
+	while f < 60 and dummy.state == TrainingDummy.State.WINDUP:
+		await physics_frame
+		f += 1
+		if dummy.telegraph_fill.visible and dummy.telegraph_ghost.visible:
+			telegraph_in_windup = true
+	check("D33 no floor telegraph during the travel, and the fill telegraph shows across the follow-up's windup (travel %s, windup %s)" % [telegraph_in_travel, telegraph_in_windup], not telegraph_in_travel and telegraph_in_windup)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.RECOVER, 120)
+	check("D33 cues: whoosh_dash fires exactly once in the maneuver and perilous_warn never (dash %d, warn %d)" % [cue_count.call("whoosh_dash"), cue_count.call("perilous_warn")], cue_count.call("whoosh_dash") == 1 and cue_count.call("perilous_warn") == 0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- 7: the reaction floor, measured ------------------------------------------------
+	reset_pair.call(3.4)
+	events.clear()
+	var start_frame := pframes()
+	dummy.start_dash_attack()
+	var ev7: Variant = await next_event(player, 240)
+	var elapsed7 := -1.0
+	if ev7 != null:
+		elapsed7 = float(ev7[4] - start_frame) / FPS
+	check("D33 the reaction floor at the band's lower edge is at least 0.60 s, measured (%.3f s)" % elapsed7, ev7 != null and elapsed7 >= 0.60)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- 8: pressure composition ----------------------------------------------------------
+	reset_pair.call(2.6)
+	dummy.pressure = true
+	dummy.state = TrainingDummy.State.ADVANCE
+	var walk_from := dummy.plane
+	await step(2)
+	var walk_speed := walk_from.distance_to(dummy.plane) / (2.0 / FPS)
+	check("D33 pressure: the dash-enabled advance stays at the 5.0 walk while pressure is engaged (measured %.1f tiles/s)" % walk_speed, absf(walk_speed - Cfg.DUMMY_MOVE_SPEED) < 0.6)
+	reset_pair.call(5.0)
+	dummy.pressure = true
+	dummy.no_resolution_time = 3.0
+	events.clear()
+	dummy.start_dash_attack()
+	var pev: Variant = await next_event(player, 240)
+	check("D33 pressure: the follow-up's contact resolution resets pressure and its clock (event %s, pressure %s, clock %.2f)" % [pev[0] if pev != null else "none", dummy.pressure, dummy.no_resolution_time], pev != null and not dummy.pressure and dummy.no_resolution_time == 0.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	dummy.pressure = true
+	dummy.no_resolution_time = 3.0
+	await step(30)
+	check("D33 pressure: on dash cooldown pressure stays engaged while the enemy closes on foot (pressure %s, cooldown %.2f)" % [dummy.pressure, dummy.dash_cooldown], dummy.pressure and dummy.dash_cooldown > 0.0)
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+
+	# -- 9: punish composition ---------------------------------------------------------------
+	reset_pair.call(5.0)
+	events.clear()
+	Input.action_press("deflect")
+	player.press_guard()
+	var punish_on := await wait_until(func(): return dummy.punishing, 240)
+	check("D33 punish setup: a held block at mid distance engages the punish (punishing %s)" % punish_on, punish_on)
+	events.clear()
+	sfx_log.clear()
+	var dashed_punish := false
+	for attempt in 60:
+		dummy.dash_cooldown = 0.0
+		dummy.plane = Vector2(8, 10)
+		player.plane = dummy.plane + Vector2(0, -5.0)
+		player.facing_angle = player.angle_to(dummy)
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.state_time = Cfg.BLOCK_PUNISH_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.DASH:
+			dashed_punish = true
+			break
+	check("D33 punish: a punishing dummy chooses the dash-attack at its decision point (dashed %s)" % dashed_punish, dashed_punish)
+	var kind9 := ""
+	var form9 := ""
+	var f9 := 0
+	var seen9 := 0
+	while f9 < 240 and kind9 == "":
+		await physics_frame
+		f9 += 1
+		if dummy.state == TrainingDummy.State.WINDUP:
+			form9 = dummy.attack_kind
+		while seen9 < events.size():
+			var e9: Array = events[seen9]
+			seen9 += 1
+			if e9[2] == player:
+				kind9 = e9[0]
+	check("D33 punish: the follow-up stays a light slash and is blocked, never converted by the bias (kind %s, form %s, warn cues %d)" % [kind9, form9, cue_count.call("perilous_warn")], kind9 == "block" and form9 == "slash" and cue_count.call("perilous_warn") == 0)
+	var rec9 := await wait_until(func(): return dummy.state == TrainingDummy.State.RECOVER, 120)
+	check("D33 punish: the dash clears neither the punish nor its clock, and the recover runs the punish tempo (punishing %s, recover %.2f)" % [dummy.punishing, dummy.recover_time], rec9 and dummy.punishing and is_equal_approx(dummy.recover_time, Cfg.BLOCK_PUNISH_RECOVER))
+	Input.action_release("deflect")
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- 10: phase gating over free-running horizons --------------------------------------------
+	for ph: int in [1, 2, 3, 4]:
+		reset_pair.call(5.0)
+		dummy.phase = ph
+		var d_ph := await _kite_hold_separation(600, 4.5, 5.5)
+		check("D33 phase gating: phase %d never dashes over a free-running horizon (dashes %d)" % [ph, d_ph], d_ph == 0)
+	dummy.phase = 5
+	reset_pair.call(5.0)
+	dummy.dash_attack_aggression = 0.0
+	var d_a0 := await _kite_hold_separation(600, 4.5, 5.5)
+	check("D33 phase gating: at aggression 0, phase 5 never dashes either (dashes %d)" % d_a0, d_a0 == 0)
+	dummy.dash_attack_aggression = 1.0
+
+	# -- 11: the free-running pair (the D30 lesson) ---------------------------------------------------
+	reset_pair.call(6.0)
+	dummy.phase = 5
+	var kite_dashes := await _kite_hold_separation(3600, 4.5, 5.5)
+	check("D33 free-running: a player who kites at mid distance is closed on by dash-attacks over 60 s (dashes %d)" % kite_dashes, kite_dashes > 0)
+	reset_pair.call(1.4)
+	var stand_dashes := 0
+	var was_dash_b := false
+	for i in 1200:
+		player.hp = player.max_hp
+		await physics_frame
+		var in_dash_b := dummy.state == TrainingDummy.State.DASH
+		if in_dash_b and not was_dash_b:
+			stand_dashes += 1
+		was_dash_b = in_dash_b
+	check("D33 free-running: a player standing in strike range is never dash-attacked (dashes %d)" % stand_dashes, stand_dashes == 0)
+
+	# -- 12: a block taken during the dash counts toward the deflect arm ----------------------------------
+	reset_pair.call(1.5)
+	events.clear()
+	# the free-running block above leaves the player in whatever state
+	# the dummy's last swing put it in; the press below must start from
+	# a standing player or it buffers behind that state and the whole
+	# alignment shifts
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+	# the state is captured through a one-element array (the tap idiom):
+	# a lambda's writes to a captured value-type local never reach the
+	# outer variable
+	var state_box := [-1]
+	var capture12 := func(_k, _a, _d) -> void:
+		if state_box[0] < 0:
+			state_box[0] = dummy.state
+	dummy.strike_resolved.connect(capture12)
+	player.press_attack()
+	await step(11)
+	var start12_frame := pframes()
+	var started12 := dummy.start_dash_attack()
+	var ev12: Variant = await next_event(dummy, 60)
+	dummy.strike_resolved.disconnect(capture12)
+	check("D33 a player strike blocked during the dash counts toward the deflect arm, exactly as an advance block (started %s, event %s, dummy state at the resolve %s, count %d)" % [started12, ev12[0] if ev12 != null else "none", TrainingDummy.State.keys()[state_box[0]] if state_box[0] >= 0 else "?", dummy.guard_count], started12 and ev12 != null and ev12[0] == "block" and ev12[4] >= start12_frame and state_box[0] == TrainingDummy.State.DASH and dummy.guard_count == 1)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+
+	# -- teardown -------------------------------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D33 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)

@@ -42,8 +42,17 @@ extends Combatant
 ## Phase 3 counts only sweeps the player took no damage from, and a player
 ## death records the live phase so the retry reload restores the lesson
 ## instead of returning to phase 1 (a cold start still begins at phase 1).
+## Dash-attack (D33): in phase 5 the dummy may close mid distance with a
+## DASH instead of running at the player (the CEO's playtest direction):
+## a 0.12 s gather, travel at 14.0 tiles per second on a line locked at
+## dash start to the usual 2.2 tile stop, then exactly one light slash at
+## a 0.40 s windup. The travel is movement only (no hitbox) and the dash
+## is a guarding state whose blocks count toward the deflect arm like
+## ADVANCE blocks. For a dash-enabled enemy the pressure burst is
+## retired: pressure-engaged ADVANCE stays at walk speed and the dash
+## does the closing (the burst survives at dash_attack_aggression 0).
 
-enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD }
+enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD, DASH }
 
 ## Feel pass v3 (D13): 9.0 rad/s (was 6.0) toward the player while guarding and
 ## winding up - the playtest circled the dummy faster than the old arc could
@@ -97,6 +106,9 @@ const DEFLECT_RING_COLOR := Color(1.0, 0.85, 0.4)
 ## once per run (the statics below), in the prompt's established voice.
 const P5_GUARD_LESSON := "THE GUARD LEARNS - watch the gold ring: blocked swings arm its deflect"
 const P5_FLASK_LESSON := "YOU ARE HURT - drink the flask (Q / D-pad up) when the dance gives you room"
+## Dash-attack (D33): the third phase 5 lesson, in the same form - armed
+## by the first dash-attack trigger in a run, shown once per run.
+const P5_DASH_LESSON := "IT DASHES TO CLOSE - deflect the swing that follows"
 const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
@@ -126,6 +138,15 @@ const HITBOX_TELEGRAPH_GHOST_COLOR := Color(1.0, 0.25, 0.2, 0.08)
 # retracts toward the body. Presentation only; no timing changes.
 const LUNGE_COIL_PX := 10.0
 const LUNGE_COIL_SWORD_PX := 16.0
+# Dash-attack (D33): the closing dash's gather coil (the same draw-back
+# language as the lunge's, on the dash's own numbers) and the forward
+# lean the body carries through the travel. Presentation only.
+const DASH_COIL_PX := 8.0
+const DASH_COIL_SWORD_PX := 12.0
+const DASH_LEAN_PX := 4.0
+## Dash-attack (D33): the afterimage's starting alpha, the player's own
+## dash value (player.gd's DASH_GHOST_ALPHA) - one dash language.
+const DASH_GHOST_ALPHA := 0.35
 # D28: the thrust lance (interim code-drawn, until Art's thrust trail
 # sheet lands): a tapered lance with a white-hot core along the locked
 # lunge direction, extending past the blade over the dash.
@@ -161,6 +182,9 @@ static var retry_phase := 0
 ## a run; a cold start teaches again.
 static var p5_guard_lesson_shown := false
 static var p5_flask_lesson_shown := false
+## Dash-attack (D33): the dash lesson's shown latch, static like the two
+## above so it survives respawns and the death-retry reload inside a run.
+static var p5_dash_lesson_shown := false
 
 var phase := 1
 var phase_deflects := 0                # phase 1: player deflects of this dummy's strikes
@@ -171,6 +195,10 @@ var _phase_player_bound := false       # the player's strike_resolved is tapped 
 ## Feel pass v9 (D19): the flask lesson's arm - set when this dummy first
 ## hurts the player in phase 5 while the player still holds charges.
 var flask_lesson_armed := false
+## Dash-attack (D33): the dash lesson's arm - set on the first
+## dash-attack trigger (start_dash_attack), so the lesson appears before
+## the player's first answer to the maneuver is judged.
+var dash_lesson_armed := false
 var combo: Array = []                  # Array of {"type", "windup", "gap", "heavy"}; one Cfg.DUMMY_COMBOS row
 var swing_index := 0
 var last_combo_index := 0              # start_combo(-1) never repeats this one
@@ -231,6 +259,21 @@ var no_resolution_time := 0.0
 var punish_clock := 0.0
 var punishing := false
 var _punish_clear_time := 0.0
+## Dash-attack (D33): the closing dash, per-enemy temperament on the
+## block_punish_aggression precedent. dash_attack_aggression scales the
+## shared Cfg timings: the effective cooldown is Cfg.DASH_ATTACK_COOLDOWN
+## / aggression and the effective selection roll is Cfg.DASH_ATTACK_ROLL
+## * aggression (clamped to 1.0); 1.0 is the standard dummy, 0 disables
+## the dash for this enemy outright (and restores its pressure burst),
+## 2.0 halves the cooldown. dash_dir and dash_target are locked at dash
+## start: the travel runs at the player's position at dash start and
+## stops 2.2 tiles short of it, and never tracks or curves after.
+@export var dash_attack_aggression := 1.0
+var dash_cooldown := 0.0
+var dash_dir := Vector2.ZERO
+var dash_target := Vector2.ZERO
+var dash_ghosts_spawned := 0
+var was_in_dash_band := false         # one dash roll per entry into the band while advancing
 ## Feel pass v8 (D18): the guard escalation. guard_count is the number of
 ## player attacks this guard has BLOCKED inside the live window
 ## (guard_count_time, sliding: each counted block refreshes it); at
@@ -426,6 +469,7 @@ func _on_enter_state(next: State) -> void:
 				Sfx.play_from(get_tree(), "perilous_warn")
 		State.ADVANCE:
 			was_in_lunge_band = false  # one lunge roll per entry into the band
+			was_in_dash_band = false  # D33: one dash roll per entry into its band
 		State.RECOVER:
 			# D29: a recover entered while punishing runs at the punish
 			# tempo; _on_mikiri lengthens it after entering.
@@ -489,6 +533,7 @@ func _tick_state(delta: float) -> void:
 	body_flash_time = maxf(0.0, body_flash_time - delta)
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
 	peril_cooldown = maxf(0.0, peril_cooldown - delta)
+	dash_cooldown = maxf(0.0, dash_cooldown - delta)  # D33: the dash-attack's own clock
 	# Feel pass v8 (D18): the deflect window is sliding - when it lapses the
 	# counted blocks and the arm die with it, so spaced attacks never arm it.
 	if guard_count_time > 0.0:
@@ -503,6 +548,8 @@ func _tick_state(delta: float) -> void:
 		State.ADVANCE:
 			_face_player(delta)
 			_tick_advance(delta)
+		State.DASH:
+			_tick_dash(delta)
 		State.WINDUP:
 			_face_player(delta)
 			_tick_windup_drift(delta)
@@ -584,6 +631,57 @@ func _start_perilous(kind: String) -> bool:
 	attack_kind = kind
 	_enter(State.WINDUP)
 	return true
+
+## Dash-attack (D33): the closing dash's deterministic entry point, for
+## tests and the AI alike (the start_combo / start_sweep / start_lunge
+## pattern). Bypasses phase and band gating like the other forced
+## starters; refuses while the dummy cannot fight, while its cooldown
+## runs, or when this enemy's dash_attack_aggression disables the dash.
+## On entry the cooldown starts, the travel line locks at the player's
+## current position (the stop is the usual 2.2 tiles short of it), the
+## phase 5 dash lesson arms, and the whoosh_dash cue fires once - the
+## player's own dash cue, fired by the attacker as the dash starts.
+func start_dash_attack() -> bool:
+	if dead or state == State.DEAD or state == State.STAGGERED:
+		return false
+	if dash_attack_aggression <= 0.0 or dash_cooldown > 0.0:
+		return false
+	var player := _player()
+	if player == null:
+		return false
+	dash_cooldown = Cfg.DASH_ATTACK_COOLDOWN / dash_attack_aggression
+	var to_player := player.plane - plane
+	var dist := to_player.length()
+	dash_dir = to_player / dist if dist > 0.001 else Vector2.from_angle(facing_angle)
+	dash_target = player.plane - dash_dir * (Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK)
+	if dist <= Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+		dash_target = plane  # already inside the stop (a forced start): the gather alone, no travel
+	dash_ghosts_spawned = 0
+	combo = []
+	swing_index = 0
+	attack_kind = "slash"  # the maneuver's only strike is the follow-up slash
+	dash_lesson_armed = true
+	Sfx.play_from(get_tree(), "whoosh_dash")
+	_enter(State.DASH)
+	return true
+
+## Dash-attack (D33): the AI's dash choice, shared by the idle-guard
+## decision and the advance's band entry. Every trigger condition lives
+## here: phase 5 only, separation inside the band, the cooldown ready,
+## the parameter live, and the selection roll (scaled by the enemy's
+## aggression, the obvious direction). Returns true when the dash began.
+func _try_dash_attack() -> bool:
+	if phase < 5 or dash_attack_aggression <= 0.0 or dash_cooldown > 0.0:
+		return false
+	var player := _player()
+	if player == null:
+		return false
+	var dist := distance_to(player)
+	if dist < Cfg.DASH_ATTACK_MIN_RANGE or dist > Cfg.DASH_ATTACK_MAX_RANGE:
+		return false
+	if randf() >= clampf(Cfg.DASH_ATTACK_ROLL * dash_attack_aggression, 0.0, 1.0):
+		return false
+	return start_dash_attack()
 
 # -- teaching phases (feel pass v6, D16) ----------------------------------------
 
@@ -671,12 +769,16 @@ func phase_prompt() -> String:
 					return P5_GUARD_LESSON
 				"flask":
 					return P5_FLASK_LESSON
+				"dash":
+					return P5_DASH_LESSON
 			return "FULL MOVESET - the lesson is over, the duel is real"
 
 
 ## Feel pass v9 (D19): which phase 5 lesson is owed, if any: "guard" on
 ## first entry into phase 5, then "flask" once the flask lesson has armed
-## and not yet shown. Empty when no lesson is owed.
+## and not yet shown. Dash-attack (D33): then "dash" once the dash lesson
+## has armed (the first dash-attack trigger) and not yet shown. Empty
+## when no lesson is owed.
 func phase5_lesson_id() -> String:
 	if phase < 5:
 		return ""
@@ -684,6 +786,8 @@ func phase5_lesson_id() -> String:
 		return "guard"
 	if flask_lesson_armed and not p5_flask_lesson_shown:
 		return "flask"
+	if dash_lesson_armed and not p5_dash_lesson_shown:
+		return "dash"
 	return ""
 
 
@@ -694,6 +798,8 @@ func mark_phase5_lesson(id: String) -> void:
 		p5_guard_lesson_shown = true
 	elif id == "flask":
 		p5_flask_lesson_shown = true
+	elif id == "dash":
+		p5_dash_lesson_shown = true
 
 
 ## Phase 1's only attack: combo A swing 1 alone (Cfg.DUMMY_TEACH_SLASH), so
@@ -826,6 +932,13 @@ func _tick_idle_guard() -> void:
 					return
 			if _try_perilous(dist):
 				return
+			# D33: the dash-attack is chosen here, behind the perilous
+			# roll (the lunge keeps priority where the bands touch at
+			# 3.4 tiles), in place of the advance it replaces. Inside
+			# the band a passed roll dashes; outside it, or on a failed
+			# roll, the standing flow below runs unchanged.
+			if _try_dash_attack():
+				return
 			if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
 				_enter(State.ADVANCE)
 			else:
@@ -850,12 +963,67 @@ func _tick_advance(delta: float) -> void:
 		was_in_lunge_band = true
 		if _try_perilous(dist):
 			return
+	# Dash-attack (D33): one dash roll each time the approach crosses
+	# into the dash band, on the lunge's idiom above. A pure approach
+	# contains no idle-guard decision point, so without this the dash
+	# could never fire inside one - and the approach from far away is
+	# the very case the maneuver exists for. The perilous roll above
+	# runs first where the bands touch, as at the decision point.
+	var in_dash_band := dist >= Cfg.DASH_ATTACK_MIN_RANGE and dist <= Cfg.DASH_ATTACK_MAX_RANGE
+	if in_dash_band and not was_in_dash_band:
+		was_in_dash_band = true
+		if _try_dash_attack():
+			return
 	if dist > 0.001:
 		# Feel pass v7 (D17): pressure turns the advance into a burst at
 		# PRESSURE_ADVANCE_SPEED; every other movement number is untouched.
-		var speed := Cfg.PRESSURE_ADVANCE_SPEED if pressure else Cfg.DUMMY_MOVE_SPEED
+		# Dash-attack (D33): the burst now belongs only to an enemy whose
+		# dash is disabled by its parameter. A dash-enabled enemy keeps
+		# the walk under pressure and closes with the dash instead.
+		var speed := Cfg.DUMMY_MOVE_SPEED
+		if pressure and dash_attack_aggression <= 0.0:
+			speed = Cfg.PRESSURE_ADVANCE_SPEED
 		plane += (player.plane - plane) / dist * speed * delta
 		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+## Dash-attack (D33): the closing dash's tick. The first
+## DASH_ATTACK_GATHER seconds are the gather: the enemy coils in place
+## (the coil is presentation, in _update_coil) and does not travel - the
+## gather is the first frame of the tell. Then the travel: a locked
+## straight line at DASH_ATTACK_SPEED toward the point locked at dash
+## start, body afterimages on the player's dash schedule, facing along
+## the line. The travel has no hitbox and resolves nothing; body
+## collision (BodyCollision, deferred after every physics frame) still
+## separates the fighters if the player steps into the path. Arrival
+## hands off to the follow-up's WINDUP.
+func _tick_dash(delta: float) -> void:
+	if state_time < Cfg.DASH_ATTACK_GATHER:
+		return  # the gather: coiled, announced, not yet moving
+	facing_angle = dash_dir.angle()
+	while dash_ghosts_spawned < Cfg.DASH_GHOSTS \
+			and state_time - Cfg.DASH_ATTACK_GATHER >= float(dash_ghosts_spawned) * Cfg.DASH_GHOST_INTERVAL:
+		_spawn_dash_ghost()
+		dash_ghosts_spawned += 1
+	var to_target := dash_target - plane
+	var step_len := Cfg.DASH_ATTACK_SPEED * delta
+	if to_target.length() <= step_len:
+		plane = dash_target.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		_start_dash_follow_up()
+	else:
+		plane += to_target.normalized() * step_len
+		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+## Dash-attack (D33): the follow-up - exactly one light slash, combo A
+## swing 1's row with the shortened DASH_ATTACK_WINDUP, through the
+## normal windup / strike / recover path (the riposte's one-row idiom).
+## It shows the hitbox fill telegraph as a first swing (swing_index 0),
+## and after it resolves _advance_swing hands off to RECOVER: the
+## maneuver never chains into a combo.
+func _start_dash_follow_up() -> void:
+	combo = [{"type": "slash", "windup": Cfg.DASH_ATTACK_WINDUP, "gap": 0.0, "heavy": false}]
+	swing_index = 0
+	attack_kind = "slash"
+	_enter(State.WINDUP)
 
 ## Moveset v1 AI: the perilous roll, shared by the idle decision and the
 ## approach. The sweep only when the player is already inside its ring, the
@@ -1120,6 +1288,7 @@ func _respawn() -> void:
 	punishing = false
 	punish_clock = 0.0
 	_punish_clear_time = 0.0
+	dash_cooldown = 0.0  # D33: the dash-attack's clock never survives a respawn either
 	# Feel pass v6 (D16): phase and its counters are deliberately NOT reset
 	# here - a deathblow respawn respects the live teaching phase. Only the
 	# scene reload behind the R reset returns the encounter to phase 1.
@@ -1164,8 +1333,8 @@ func _respawn() -> void:
 ## so player strikes cost posture (never HP) and never interrupt a combo.
 ## RECOVER / STAGGERED / DEAD are open: full damage. (Enemy strikes carry the
 ## kinds the PLAYER answers to; nothing guards the dummy against a kind.)
-## Feel pass v8 (D18): in phase 5 the standing guard (IDLE_GUARD / ADVANCE)
-## LEARNS. Each player attack it blocks counts inside the sliding window;
+## Feel pass v8 (D18): in phase 5 the standing guard (IDLE_GUARD / ADVANCE,
+## and the closing dash since D33) LEARNS. Each player attack it blocks counts inside the sliding window;
 ## at Cfg.DUMMY_DEFLECT_BLOCKS counted blocks the dummy is armed, and the
 ## next player swing into the guard resolves "deflect" instead: the
 ## mirrored deflect, so Combatant charges the player the standard deflect
@@ -1188,7 +1357,7 @@ func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String
 			guard_count_time = 0.0
 			deflect_armed = false
 			return "deflect"
-		if state == State.IDLE_GUARD or state == State.ADVANCE:
+		if state == State.IDLE_GUARD or state == State.ADVANCE or state == State.DASH:
 			guard_count += 1
 			guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
 			if guard_count >= Cfg.DUMMY_DEFLECT_BLOCKS:
@@ -1197,7 +1366,7 @@ func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String
 
 func is_guarding() -> bool:
 	match state:
-		State.IDLE_GUARD, State.ADVANCE, State.WINDUP, State.STRIKE:
+		State.IDLE_GUARD, State.ADVANCE, State.WINDUP, State.STRIKE, State.DASH:
 			return true
 		_:
 			return false
@@ -1376,6 +1545,33 @@ func _spawn_deflect_spark(attacker: Combatant) -> void:
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 
 
+## Dash-attack (D33): one dash afterimage - a copy of the body polygon
+## fading out where the travel passed, the player's own dash pattern
+## (player.gd's _spawn_dash_ghost). Tests count them through the
+## "dash_ghosts" group, as they do for the player's dash.
+func _spawn_dash_ghost() -> void:
+	var host := get_parent()
+	if host == null:
+		return
+	var ghost := DashGhost.new()
+	ghost.name = "DashGhost%d" % dash_ghosts_spawned
+	ghost.polygon = body.polygon
+	ghost.color = body.color
+	ghost.modulate = Color(1.0, 1.0, 1.0, DASH_GHOST_ALPHA)
+	host.add_child(ghost)
+	ghost.global_transform = body.global_transform
+
+
+## Inner class: the afterimage. Holds its shape for DASH_GHOST_FADE,
+## fades to invisible and frees itself (the player's DashGhost contract).
+class DashGhost extends Polygon2D:
+	func _ready() -> void:
+		add_to_group("dash_ghosts")
+		var tw := create_tween()
+		tw.tween_property(self, "modulate:a", 0.0, Cfg.DASH_GHOST_FADE)
+		tw.tween_callback(queue_free)
+
+
 ## Feel pass v3 (D13): the block spark, spawned on the parent like every other
 ## flash so it survives the dummy's presentation changes.
 ## D26: the authored block sheet at authored scale (the old tint / 0.6
@@ -1491,6 +1687,20 @@ func _update_coil() -> void:
 		var back := -Iso.project_dir(facing_angle)
 		body.position = back * LUNGE_COIL_PX * k
 		sword.position = back * LUNGE_COIL_SWORD_PX * k
+	elif state == State.DASH and not dead:
+		# Dash-attack (D33): the gather coils on the lunge's pattern (the
+		# draw-back is the dash's first tell), and through the travel the
+		# body leans into the run. Presentation only, like the coil above:
+		# the logic runs on `plane`, never on child positions.
+		if state_time < Cfg.DASH_ATTACK_GATHER:
+			var g := _ease_out(clampf(state_time / Cfg.DASH_ATTACK_GATHER, 0.0, 1.0))
+			var back := -Iso.project_dir(facing_angle)
+			body.position = back * DASH_COIL_PX * g
+			sword.position = back * DASH_COIL_SWORD_PX * g
+		else:
+			var lean := Iso.project_dir(facing_angle) * DASH_LEAN_PX
+			body.position = lean
+			sword.position = lean
 	else:
 		body.position = Vector2.ZERO
 		sword.position = Vector2.ZERO
