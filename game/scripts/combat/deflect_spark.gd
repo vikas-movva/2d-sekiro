@@ -5,6 +5,10 @@ extends Node2D
 ## combatants and freed after LIFE seconds. One node per deflect (rare), no
 ## per-frame allocation in _draw. Feel pass v3 (D13): `tint` lets a blocked
 ## strike reuse it as the smaller, warm-white contact spark.
+## Feel pass v6 (D16): the aging ticks in _physics_process, not _process -
+## the last presentation holdout on the wall clock joins the D14 pattern
+## (bars, shake, HUD ticks), so under --fixed-fps the LIFE is a frame count
+## and the fade the suite reads is the fade the logic runs on.
 
 const LIFE := 0.2
 ## The ring and ticks draw in this color; WHITE is the deflect default.
@@ -19,7 +23,7 @@ const TICK_LEN := 8.0
 var age := 0.0
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	age += delta
 	if age >= LIFE:
 		queue_free()

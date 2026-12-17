@@ -24,6 +24,13 @@ extends Combatant
 ## angle and HOLDS it, windup facing 9 rad/s, longer windups in Cfg), a
 ## perilous warn sting + pulsing telegraphs + a red danger mark, a 2-frame
 ## white silhouette at the deathblow's impact frame, and a block that sparks.
+## Feel pass v6 (D16): the encounter teaches in stages. `phase` (1 to 5)
+## gates which moves the AI may SELECT (never how a move executes): a single
+## teach slash, then combo A, then the sweep alone, then the lunge alone,
+## then the full moveset above. Advancement is by demonstrated answer only
+## (deflects / break + deathblow / sweeps survived / a Mikiri, counted in
+## Cfg.TEACH_*), with no timers and no fail states; a respawn keeps the live
+## phase, and phase_prompt() is the one text the HUD prompt shows.
 
 enum State { IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD }
 
@@ -64,6 +71,12 @@ const GUARD_RING_RADIUS := 22.0
 const GUARD_RING_SEGMENTS := 32
 const GUARD_FLASH_COLOR := Color(1.0, 0.25, 0.1, 0.95)
 const MARKER_HZ := 2.0
+## Feel pass v6 (D16): the deathblow-ready marker speaks the player's payoff
+## language, not the enemy's danger red (D15 reserved red for danger and
+## hitboxes; the marker diamond and its DEATHBLOW label still rendered red).
+## White-hot, the DeathblowArc's tone; _ready pins both scene children to
+## this constant so the scene file cannot drift from it (D15's mechanism).
+const DEATHBLOW_MARKER_COLOR := Color(1.0, 0.98, 0.95)
 const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
@@ -89,6 +102,19 @@ var state: State = State.IDLE_GUARD:
 		entry_sword_offset = sword_offset
 		_on_enter_state(next)
 var state_time := 0.0
+## Feel pass v6 (D16): the teaching phase (1 to 5). Public on purpose: the
+## HUD reads it for the prompt, the suite sets it to reach a phase directly
+## (5 restores the pre-D16 full-moveset AI), and _advance_phase() is the only
+## path that moves it forward in play. Per-phase answer counters sit below;
+## they reset on every advance and persist across respawns inside a phase.
+signal phase_changed(new_phase: int)
+
+var phase := 1
+var phase_deflects := 0                # phase 1: player deflects of this dummy's strikes
+var phase_break_seen := false          # phase 2: a posture break has landed, the deathblow is still owed
+var phase_sweeps := 0                  # phase 3: sweeps the player survived or escaped
+var phase_mikiris := 0                 # phase 4: Mikiri counters landed
+var _phase_player_bound := false       # the player's strike_resolved is tapped once, lazily (spawn order varies)
 var combo: Array = []                  # Array of {"type", "windup", "gap", "heavy"}; one Cfg.DUMMY_COMBOS row
 var swing_index := 0
 var last_combo_index := 0              # start_combo(-1) never repeats this one
@@ -217,6 +243,13 @@ func _ready() -> void:
 	died.connect(_on_died_sfx)  # feel pass v1: deathblow and HP death share the boom
 	strike_resolved.connect(_on_strike_resolved)  # feel pass v2: the block's red guard ring
 	posture_broken.connect(bars.on_posture_broken)  # feel pass v2: the posture bar flashes on a break
+	posture_broken.connect(_on_phase_posture_broken)  # feel pass v6: phase 2 arms on the break
+	# Feel pass v6 (D16): pin the deathblow-ready marker to the white-hot
+	# payoff tone (the scene file carries the same values; this is the
+	# anti-drift pin, D15's mechanism for the player's arc).
+	(marker.get_node("Diamond") as Polygon2D).color = DEATHBLOW_MARKER_COLOR
+	(marker.get_node("Label") as Label).add_theme_color_override("font_color", DEATHBLOW_MARKER_COLOR)
+	_bind_phase_player.call_deferred()  # feel pass v6: the player may spawn after the dummy
 	super._ready()
 	_enter(State.IDLE_GUARD)
 	_update_visuals(0.0)
@@ -259,6 +292,8 @@ func _on_enter_state(next: State) -> void:
 			pass
 
 func _tick_state(delta: float) -> void:
+	if not _phase_player_bound:
+		_bind_phase_player()  # feel pass v6: retry until the player exists
 	state_time += delta
 	pulse_time += delta
 	body_flash_time = maxf(0.0, body_flash_time - delta)
@@ -341,6 +376,86 @@ func _start_perilous(kind: String) -> bool:
 	_enter(State.WINDUP)
 	return true
 
+# -- teaching phases (feel pass v6, D16) ----------------------------------------
+
+## The player's strike_resolved carries this dummy's teaching answers
+## (deflects in phase 1, the Mikiri in phase 4): tapped once, lazily, because
+## the spawn order of the player and the dummy varies by scene.
+func _bind_phase_player() -> void:
+	if _phase_player_bound:
+		return
+	var player := _player()
+	if player == null:
+		return
+	player.strike_resolved.connect(_on_phase_answer)
+	_phase_player_bound = true
+
+
+func _on_phase_answer(kind: String, attacker, _defender) -> void:
+	if attacker != self:
+		return  # only this dummy's own strikes teach its phases
+	match phase:
+		1:
+			if kind == "deflect":
+				phase_deflects += 1
+				if phase_deflects >= Cfg.TEACH_DEFLECTS:
+					_advance_phase()
+		4:
+			if kind == "mikiri":
+				phase_mikiris += 1
+				if phase_mikiris >= Cfg.TEACH_MIKIRIS:
+					_advance_phase()
+
+
+## Phase 2's first half: the break arms the advance; the deathblow (in
+## execute_deathblow) completes it.
+func _on_phase_posture_broken() -> void:
+	if phase == 2:
+		phase_break_seen = true
+
+
+## Exactly one phase forward, only once per completion: the counters reset
+## on entry, so a trigger that already fired cannot fire the next phase too.
+func _advance_phase() -> void:
+	if phase >= 5:
+		return
+	phase += 1
+	phase_deflects = 0
+	phase_break_seen = false
+	phase_sweeps = 0
+	phase_mikiris = 0
+	phase_changed.emit(phase)
+
+
+## The HUD prompt for the live phase: one source for the screen and the
+## suite. Counts ride along in phases 1 and 3, where the phase counts
+## answers; phase 5's line is the completion note the HUD fades.
+func phase_prompt() -> String:
+	match phase:
+		1:
+			return "DEFLECT THE SLASH - press deflect as the blade lands (%d / %d)" % [phase_deflects, Cfg.TEACH_DEFLECTS]
+		2:
+			return "BLOCKING FILLS YOUR POSTURE - DEFLECTING FILLS THEIRS. Break the dummy's posture, then strike the deathblow"
+		3:
+			return "THE SWEEP CANNOT BE BLOCKED OR DEFLECTED - dash out of the ring (%d / %d)" % [phase_sweeps, Cfg.TEACH_SWEEPS]
+		4:
+			return "THE LUNGE IGNORES GUARD - answer it with a deflect-timed guard: the MIKIRI counter"
+		_:
+			return "FULL MOVESET - the lesson is over, the duel is real"
+
+
+## Phase 1's only attack: combo A swing 1 alone (Cfg.DUMMY_TEACH_SLASH), so
+## the first deflect lesson is one readable beat with no follow-up. Same
+## refusal rules as start_combo; the AI is the only caller.
+func _start_teach_slash() -> bool:
+	if dead or state == State.DEAD or state == State.STAGGERED:
+		return false
+	combo = Cfg.DUMMY_TEACH_SLASH
+	swing_index = 0
+	attack_kind = _swing_type()
+	_enter(State.WINDUP)
+	return true
+
 func _is_perilous() -> bool:
 	return attack_kind == "sweep" or attack_kind == "lunge"
 
@@ -389,12 +504,42 @@ func _tick_idle_guard() -> void:
 	var dist := distance_to(player)
 	if dist > Cfg.DUMMY_AGGRO_RANGE:
 		return
-	if _try_perilous(dist):
-		return
-	if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
-		_enter(State.ADVANCE)
-	else:
-		start_combo()
+	# Feel pass v6 (D16): the teaching phases gate move SELECTION here, at the
+	# one decision point. The forced starters (start_combo / start_sweep /
+	# start_lunge) stay ungated - they are how the suite and this AI both
+	# enter a move - and no execution number changes per phase.
+	match phase:
+		1:
+			if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+				_enter(State.ADVANCE)
+			else:
+				_start_teach_slash()
+		2:
+			if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+				_enter(State.ADVANCE)
+			else:
+				start_combo(0)  # combo A only: the phase 1 swing, now chained
+		3:
+			if dist > Cfg.SWEEP_PICK_RANGE:
+				_enter(State.ADVANCE)
+			elif peril_cooldown <= 0.0:
+				start_sweep()
+			# on cooldown at ring range the dummy holds its guard: the next
+			# sweep comes off the shared cooldown like any perilous attack
+		4:
+			if dist > Cfg.LUNGE_PICK_MAX:
+				_enter(State.ADVANCE)
+			elif dist >= Cfg.LUNGE_PICK_MIN and peril_cooldown <= 0.0:
+				start_lunge()
+			# inside the band minimum the dummy holds its guard (D16): the
+			# lunge needs its band, and spacing is the player's lever
+		_:
+			if _try_perilous(dist):
+				return
+			if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+				_enter(State.ADVANCE)
+			else:
+				start_combo()
 
 func _tick_advance(delta: float) -> void:
 	var player := _player()
@@ -402,7 +547,11 @@ func _tick_advance(delta: float) -> void:
 		_enter(State.IDLE_GUARD)
 		return
 	var dist := distance_to(player)
-	if dist <= Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK or dist > Cfg.DUMMY_AGGRO_RANGE:
+	# Feel pass v6 (D16): in phase 3 the approach closes to sweep pick range
+	# before stopping - the strike-range stop would park the dummy outside
+	# its own ring and the sweep lesson would never start.
+	var stop_dist := Cfg.SWEEP_PICK_RANGE if phase == 3 else Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK
+	if dist <= stop_dist or dist > Cfg.DUMMY_AGGRO_RANGE:
 		_enter(State.IDLE_GUARD)
 		return
 	# Moveset v1: one lunge roll each time the approach crosses into the band.
@@ -419,7 +568,12 @@ func _tick_advance(delta: float) -> void:
 ## approach. The sweep only when the player is already inside its ring, the
 ## lunge only from its separation band; both behind the one cooldown. Returns
 ## true when one started.
+## Feel pass v6 (D16): the roll is a phase 5 behavior - the teaching phases
+## start their one perilous attack directly from the idle decision, so a
+## phase can never leak the other perilous move through the approach roll.
 func _try_perilous(dist: float) -> bool:
+	if phase < 5:
+		return false
 	if peril_cooldown > 0.0:
 		return false
 	if dist < Cfg.SWEEP_PICK_RANGE and randf() < Cfg.SWEEP_PICK_CHANCE:
@@ -492,6 +646,14 @@ func _resolve_swing() -> void:
 					continue
 				if distance_to(target) <= Cfg.SWEEP_RADIUS:
 					target.take_strike(Cfg.SWEEP_DAMAGE, 0.0, self, false, "sweep")
+			# Feel pass v6 (D16): phase 3 counts a sweep the player SURVIVED
+			# or ESCAPED - dashed, out of the ring, or eaten and still
+			# standing. _player() skips the dead, so a killing sweep (or a
+			# player who was already down) counts for nothing.
+			if phase == 3 and _player() != null:
+				phase_sweeps += 1
+				if phase_sweeps >= Cfg.TEACH_SWEEPS:
+					_advance_phase()
 		"lunge":
 			var player := _player()
 			if player == null:
@@ -580,6 +742,9 @@ func _respawn() -> void:
 	swing_resolved = false
 	recover_time = Cfg.DUMMY_RECOVER_TIME
 	peril_cooldown = 0.0
+	# Feel pass v6 (D16): phase and its counters are deliberately NOT reset
+	# here - a deathblow respawn respects the live teaching phase. Only the
+	# scene reload behind the R reset returns the encounter to phase 1.
 	silhouette_time = 0.0  # feel pass v3: never respawn into a pending hide
 	danger_mark.visible = false
 	sword_offset = 0.0
@@ -638,6 +803,12 @@ func execute_deathblow() -> void:
 	CombatHud.flash_screen(get_tree(), Cfg.DEATHBLOW_FLASH_ALPHA, float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0)
 	Sfx.play_from(get_tree(), "deflect", Cfg.DEATHBLOW_PING_PITCH)
 	_enter_dead(true)
+	# Feel pass v6 (D16): phase 2 completes on a posture break FOLLOWED BY a
+	# deathblow - this is the only deathblow path, and phase_break_seen is
+	# its gate, so an HP-threshold deathblow with no break before it (or a
+	# break that never gets its deathblow) leaves the phase where it is.
+	if phase == 2 and phase_break_seen:
+		_advance_phase()
 
 func _on_posture_break() -> void:
 	if dead:

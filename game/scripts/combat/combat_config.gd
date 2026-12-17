@@ -332,3 +332,22 @@ const SWEEP_PICK_CHANCE := 0.35
 const LUNGE_PICK_MIN := 1.8
 const LUNGE_PICK_MAX := 3.4
 const LUNGE_PICK_CHANCE := 0.45
+
+## Feel pass v6 (D16): staged teaching phases. The encounter's phase (1 to 5,
+## owned by the dummy) gates move SELECTION only: no execution, damage,
+## posture, or timing number changes per phase. Phase 1 throws only the
+## teach slash below (combo A swing 1 alone, so the chained version the
+## player meets in phase 2 is the same swing with follow-ups); phase 2 runs
+## only combo A; phase 3 only the sweep; phase 4 only the lunge; phase 5 is
+## the full mixed moveset above. Advancement is by demonstrated answer only:
+## TEACH_DEFLECTS deflects end phase 1, a posture break followed by a
+## deathblow ends phase 2, TEACH_SWEEPS sweeps survived or escaped end
+## phase 3, TEACH_MIKIRIS Mikiri counters end phase 4. The phase 5
+## completion prompt fades after TEACH_COMPLETE_TIME.
+const DUMMY_TEACH_SLASH: Array = [
+	{"type": "slash", "windup": 0.55, "gap": 0.0, "heavy": false},
+]
+const TEACH_DEFLECTS := 3
+const TEACH_SWEEPS := 2
+const TEACH_MIKIRIS := 1
+const TEACH_COMPLETE_TIME := 3.0

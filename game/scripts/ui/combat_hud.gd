@@ -18,6 +18,12 @@ extends CanvasLayer
 ## screen flash (flash_screen takes a tint now, white by default). The bar /
 ## ghost / feedback / flash ticks run in _physics_process so --fixed-fps makes
 ## them deterministic.
+## Feel pass v6 (D16): a teaching prompt label (top center, built in _ready
+## like the screen flash) shows the dummy's phase_prompt() for the live
+## teaching phase and retires as the phases advance; phase 5's completion
+## line fades after Cfg.TEACH_COMPLETE_TIME. The DEATHBLOW feedback callout
+## moves from red to the white-hot payoff tone (DEATHBLOW_FEEDBACK_COLOR):
+## red is enemy danger only (D15), and the payoff no longer borrows it.
 
 const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
 const FEEDBACK_TIME := 0.3
@@ -32,6 +38,11 @@ const POSTURE_BREAK_FLASH := 0.25  # seconds the posture bar flashes white on a 
 const CHAIN_FADE := 0.3             # the chain count fades over the window's last stretch
 ## Feel pass v3 (D13): the HP damage ghost and the deathblow screen flash.
 const HP_GHOST_COLOR := Color(0.45, 0.08, 0.08)
+## Feel pass v6 (D16): the deathblow callout's white-hot payoff tone (the
+## DeathblowArc's 1.0 / 0.98 / 0.95), and the teaching prompt's guidance
+## yellow (the chain count's color: instruction, not danger, not payoff).
+const DEATHBLOW_FEEDBACK_COLOR := Color(1.0, 0.98, 0.95)
+const TEACH_PROMPT_COLOR := Color(1.0, 0.85, 0.2)
 
 @onready var hp_fill: ColorRect = %HpFill
 @onready var posture_fill: ColorRect = %PostureFill
@@ -66,6 +77,11 @@ var screen_flash_alpha := 0.0
 var screen_flash_duration := 0.001
 ## Feel pass v4 (D14): the live flash's tint (white unless a caller passes one).
 var screen_flash_tint := Color.WHITE
+## Feel pass v6 (D16): the teaching prompt - the label (built in _ready), the
+## dummy it reads, and the phase 5 completion line's remaining show time.
+var teach_label: Label
+var teach_dummy: TrainingDummy = null
+var teach_complete_time := 0.0
 
 
 func _ready() -> void:
@@ -95,6 +111,24 @@ func _ready() -> void:
 	hp_ghost.position = hp_fill.position
 	hp_ghost.size = hp_fill.size
 	bar.move_child(hp_ghost, hp_fill.get_index())
+	# Feel pass v6 (D16): the teaching prompt - top center, clear of the bars
+	# (top-left) and the feedback flash (centered at 30% height). Built in
+	# code like the screen flash so the scene file stays untouched.
+	teach_label = Label.new()
+	teach_label.name = "TeachPrompt"
+	teach_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	teach_label.offset_left = -420.0
+	teach_label.offset_right = 420.0
+	teach_label.offset_top = 76.0
+	teach_label.offset_bottom = 104.0
+	teach_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	teach_label.add_theme_font_size_override("font_size", 17)
+	teach_label.add_theme_color_override("font_color", TEACH_PROMPT_COLOR)
+	teach_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	teach_label.add_theme_constant_override("outline_size", 4)
+	teach_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	teach_label.visible = false
+	add_child(teach_label)
 	get_tree().node_added.connect(_on_node_added)
 	_bind_all.call_deferred()
 
@@ -114,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	_tick_chain_label()
 	_tick_hp_ghost(delta)
 	_tick_screen_flash(delta)
+	_tick_teach_prompt(delta)
 
 
 func _on_node_added(_node: Node) -> void:
@@ -139,6 +174,18 @@ func _bind_all() -> void:
 		bound_enemy_ids.append(enemy.get_instance_id())
 		enemy.posture_broken.connect(_on_enemy_posture_broken)
 		enemy.died.connect(_on_enemy_died)
+	# Feel pass v6 (D16): the teaching prompt reads the first live training
+	# dummy (the stub enemies of the test suites are not TrainingDummies and
+	# never bind). Rebinds when a bound dummy has been freed and a new one
+	# spawns, like the player binding above.
+	if teach_dummy == null or not is_instance_valid(teach_dummy):
+		teach_dummy = null
+		for node in get_tree().get_nodes_in_group("enemies"):
+			var td := node as TrainingDummy
+			if td != null:
+				teach_dummy = td
+				td.phase_changed.connect(_on_teach_phase_changed)
+				break
 
 # -- bars ---------------------------------------------------------------------
 
@@ -267,6 +314,34 @@ func _tick_chain_label() -> void:
 	chain_label.self_modulate.a = clampf((Cfg.DEFLECT_CHAIN_WINDOW - since) / CHAIN_FADE, 0.0, 1.0)
 	chain_label.visible = true
 
+# -- teaching prompt (feel pass v6, D16) ---------------------------------------
+
+## The phase 5 entry starts the completion line's clock; phases 1 to 4 show
+## their prompt for as long as the phase lasts (they retire on the advance,
+## never on a timer).
+func _on_teach_phase_changed(new_phase: int) -> void:
+	if new_phase >= 5:
+		teach_complete_time = Cfg.TEACH_COMPLETE_TIME
+
+
+## The prompt text is the dummy's own phase_prompt() - one source, so what
+## the player reads is what the suite asserts. Ticks in _physics_process
+## with the rest of the HUD's asserted presentation (D14).
+func _tick_teach_prompt(delta: float) -> void:
+	if teach_dummy == null or not is_instance_valid(teach_dummy):
+		teach_label.visible = false
+		return
+	if teach_dummy.phase >= 5:
+		if teach_complete_time <= 0.0:
+			teach_label.visible = false
+			return
+		teach_complete_time = maxf(0.0, teach_complete_time - delta)
+		teach_label.text = teach_dummy.phase_prompt()
+		teach_label.visible = teach_complete_time > 0.0
+		return
+	teach_label.text = teach_dummy.phase_prompt()
+	teach_label.visible = teach_label.text != ""
+
 # -- center feedback ----------------------------------------------------------
 
 func _on_strike_resolved(kind: String, _attacker, defender) -> void:
@@ -283,7 +358,10 @@ func _on_enemy_posture_broken() -> void:
 
 
 func _on_enemy_died() -> void:
-	_show_feedback("DEATHBLOW", Color.RED)
+	# Feel pass v6 (D16): white-hot, not red - the deathblow is the player's
+	# payoff, and red is reserved for enemy danger (D15). DEFEAT above stays
+	# red: that one IS the danger, the player's own death (D14).
+	_show_feedback("DEATHBLOW", DEATHBLOW_FEEDBACK_COLOR)
 
 
 ## Puts the text up at full alpha; _process fades it out over FEEDBACK_TIME.

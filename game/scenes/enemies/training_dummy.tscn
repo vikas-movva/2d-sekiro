@@ -26,7 +26,7 @@ visible = false
 
 [node name="Diamond" type="Polygon2D" parent="DeathblowMarker"]
 position = Vector2(0, -56)
-color = Color(1, 0.15, 0.15, 1)
+color = Color(1, 0.98, 0.95, 1)
 polygon = PackedVector2Array(0, -7, 5, 0, 0, 7, -5, 0)
 
 [node name="Label" type="Label" parent="DeathblowMarker"]
@@ -34,7 +34,7 @@ offset_left = -48.0
 offset_top = -82.0
 offset_right = 48.0
 offset_bottom = -66.0
-theme_override_colors/font_color = Color(1, 0.2, 0.2, 1)
+theme_override_colors/font_color = Color(1, 0.98, 0.95, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 10

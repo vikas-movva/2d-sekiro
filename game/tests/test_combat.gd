@@ -137,6 +137,7 @@ func _run() -> void:
 	await _run_feel_v2_suite()
 	await _run_feel_v3_suite()
 	await _run_feel_v5_suite()
+	await _run_feel_v6_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -942,7 +943,7 @@ func _run_dummy_suite() -> void:
 	check("DEATHBLOW_EXEC -> IDLE", player.state == Player.State.IDLE)
 	check("deathblow costs the player no HP", player.hp == hp_before_exec)
 	check("dummy dead: state DEAD, hidden", dummy.state == TrainingDummy.State.DEAD and not dummy.visible)
-	check("HUD showed DEATHBLOW (text %s)" % hud.feedback_label.text, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == Color.RED)
+	check("HUD showed DEATHBLOW (text %s)" % hud.feedback_label.text, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == CombatHud.DEATHBLOW_FEEDBACK_COLOR)  # D16: white-hot since v6 (was Color.RED)
 	check("deathblow flash spawned and held through the beat", root.get_node_or_null("DeathblowFlash") != null)
 	await step(1)
 	check("lock-on cleared when the deathblow target died", player.lock_on_target == null and not hud.locked_label.visible)
@@ -1231,6 +1232,10 @@ func _run_dummy_suite() -> void:
 	# AI gates: the roll never fires outside its range gates, fires inside the
 	# band / the ring, and a running cooldown silences it. Decisions are forced
 	# by fast-forwarding the idle gap (state_time), one physics frame each.
+	# D16: these checks exercise the full-moveset AI, which is phase 5 now;
+	# the teaching phases gate the same decision point and have their own
+	# suite (feel pass v6 below).
+	dummy.phase = 5
 	seed(20261215)
 	player.plane = Vector2(8.0, 8.0)
 	dummy.plane = Vector2(8.0, 9.5)  # 1.5 tiles: outside both gates
@@ -2084,6 +2089,240 @@ func _run_feel_v5_suite() -> void:
 	await step(2)
 
 
+# -- FEEL PASS V6 (D16) ---------------------------------------------------------------------
+# Teach the loop in the room. The encounter's phase state gates the dummy's
+# move SELECTION only, the HUD prompt carries the live lesson, and advancement
+# is by demonstrated answer alone. The phase checks are one scripted
+# playthrough against the real dummy, phase 1 to phase 5 in order, with the
+# phase_trail as the order proof; the gating checks reuse P10's fast-forward
+# decision forcing (state_time = the pattern gap, one physics frame each).
+# The two leftover checks (a real dash press inside a hitstop, DeflectSpark
+# on the physics clock) run against the stub first, like the v5 suite.
+func _run_feel_v6_suite() -> void:
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	var stub := StubEnemy.new()
+	enemy = stub
+	root.add_child(stub)
+	stub.plane = Vector2(8.0, 11.0)  # 3 tiles below: inside lock-on range, outside attack range
+	await step(10)
+
+	# -- D16: Cfg mirrors the teaching numbers --------------------------------------------------
+	check("D16 Cfg mirrors the teaching table: 3 deflects / break + deathblow / 2 sweeps / 1 Mikiri; the completion line fades at 3.0 s; the teach slash is combo A swing 1 alone (0.55, light, no follow-up)", Cfg.TEACH_DEFLECTS == 3 and Cfg.TEACH_SWEEPS == 2 and Cfg.TEACH_MIKIRIS == 1 and Cfg.TEACH_COMPLETE_TIME == 3.0 and Cfg.DUMMY_TEACH_SLASH == [{"type": "slash", "windup": 0.55, "gap": 0.0, "heavy": false}])
+
+	# -- D16 leftover: a real dash press inside a hitstop is captured ----------------------------
+	player.toggle_lock_on()
+	await step(2)
+	player.press_guard()
+	var outcome := player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	check("D16 setup: the strike deflects and the 0.09 s freeze is live (outcome %s)" % outcome, outcome == "deflect" and Hitstop.active() and player.state == Player.State.GUARD)
+	_key(KEY_L, true)  # a real dash press, injected while the freeze is live
+	await step(2)  # it registers on a frozen tick: polling runs during the freeze (D15)
+	check("D16 a real dash press landing inside the hitstop is captured, not dropped (frozen %s, dash buffer %.3f)" % [Hitstop.active(), player.dash_buffer], Hitstop.active() and player.dash_buffer > 0.0)
+	_key(KEY_L, false)
+	var dashed := await wait_until(func(): return player.state == Player.State.DASH, 90)
+	check("D16 ... and the buffered dash fires the tick the guard ends (the last input-trust permutation: attack and guard were covered in D15)", dashed)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
+
+	# -- D16 leftover: DeflectSpark ages on the physics clock -------------------------------------
+	player.press_guard()
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	var spark := root.get_node_or_null("DeflectSpark") as DeflectSpark
+	check("D16 setup: a deflect spawns its spark at age 0 (outcome %s)" % outcome, outcome == "deflect" and spark != null and spark.age == 0.0)
+	await step(6)  # six physics frames, most of them inside the deflect's own hitstop
+	check("D16 the spark ages in physics frames, straight through the hitstop (age %.3f after 6 frames; alpha %.2f, fading on the same clock)" % [spark.age, spark.modulate.a], spark != null and is_instance_valid(spark) and absf(spark.age - 6.0 / FPS) < 1.5 / FPS and spark.modulate.a < 1.0 and spark.modulate.a > 0.0)
+	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 30)
+	check("D16 the spark frees at its 0.2 s LIFE on the physics clock (12 frames of age)", spark_freed)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+
+	# -- swap the stub for the real dummy: the scripted phase walk ---------------------------------
+	stub.queue_free()
+	await step(2)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	dummy.spawn_plane = Vector2(8.0, 12.0)
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	var phase_trail: Array = []
+	dummy.phase_changed.connect(func(p: int): phase_trail.append(p))
+	await step(5)
+	if player.lock_on_target != dummy:
+		player.toggle_lock_on()
+	await step(2)
+
+	# -- Phase 1: a single light slash, the deflect lesson ------------------------------------------
+	check("D16 a fresh encounter starts in phase 1, and the HUD prompt shows the dummy's own phase text", dummy.phase == 1 and hud.teach_dummy == dummy and hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("DEFLECT"))
+	# gating: inside the sweep ring the phase 1 AI may only pick the teach slash
+	player.plane = Vector2(8.0, 8.0)
+	dummy.plane = Vector2(8.0, 8.9)  # 0.9 tiles: inside the sweep ring
+	var leaked := 0
+	var teach_picks := 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP:
+			if dummy.attack_kind == "slash" and dummy.combo == Cfg.DUMMY_TEACH_SLASH:
+				teach_picks += 1
+			else:
+				leaked += 1
+	check("D16 phase 1 gating: 12 decisions inside the sweep ring pick only the single teach slash, never a sweep (teach %d, leaked %d)" % [teach_picks, leaked], leaked == 0 and teach_picks == 12)
+	dummy.plane = Vector2(8.0, 10.8)  # 2.8 tiles: inside the lunge band
+	leaked = 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind != "slash":
+			leaked += 1
+	check("D16 phase 1 gating: no lunge is ever picked from its band (leaked %d of 12 decisions; the dummy advances instead)" % leaked, leaked == 0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	# advancement: 3 real deflects of the teach slash, counted on the player
+	dummy.plane = player.plane + Vector2(1.4, 0.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.hp = player.max_hp
+	var n1 := events.size()
+	var frames := 0
+	while dummy.phase == 1 and frames < 1800:
+		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP and player.state == Player.State.IDLE:
+			if dummy._windup_time() - dummy.state_time <= 0.05:
+				player.press_guard()
+		await physics_frame
+	var p1_deflects := events.slice(n1).filter(func(e): return e[0] == "deflect" and e[2] == player).size()
+	check("D16 phase 1 advances on the 3rd deflect, exactly one phase (deflects %d, phase %d, trail %s)" % [p1_deflects, dummy.phase, str(phase_trail)], dummy.phase == 2 and p1_deflects == Cfg.TEACH_DEFLECTS and phase_trail == [2])
+	check("D16 the prompt follows the phase: phase 2 names the posture economy", hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("YOUR POSTURE"))
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+
+	# -- Phase 2: combo A only, the posture economy ---------------------------------------------------
+	dummy.plane = player.plane + Vector2(0.9, 0.0)  # inside the sweep ring again
+	leaked = 0
+	var combo_a_picks := 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP:
+			if dummy.combo == Cfg.DUMMY_COMBOS[0] and not dummy._is_perilous():
+				combo_a_picks += 1
+			else:
+				leaked += 1
+	check("D16 phase 2 gating: 12 decisions inside the sweep ring pick only combo A, never a perilous attack (combo A %d, leaked %d)" % [combo_a_picks, leaked], leaked == 0 and combo_a_picks == 12)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	# advancement: deflect combo A until the posture breaks - the break alone
+	# must NOT advance - then the deathblow completes the lesson
+	dummy.plane = player.plane + Vector2(1.4, 0.0)
+	dummy.posture = 0.0
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.hp = player.max_hp
+	frames = 0
+	while dummy.state != TrainingDummy.State.STAGGERED and frames < 2400:
+		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP and player.state == Player.State.IDLE:
+			if dummy._windup_time() - dummy.state_time <= 0.05:
+				player.press_guard()
+		await physics_frame
+	check("D16 phase 2: repeated deflects break the dummy (state %s) and the break alone does not advance (phase %d, break seen %s)" % [TrainingDummy.State.keys()[dummy.state], dummy.phase, dummy.phase_break_seen], dummy.state == TrainingDummy.State.STAGGERED and dummy.phase == 2 and dummy.phase_break_seen)
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	place_enemy(1.4)  # the deflect shoves moved the dummy; re-place inside deathblow range
+	player.press_attack()
+	var got_exec := await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
+	check("D16 phase 2: the deathblow after the break advances to phase 3 (phase %d, trail %s)" % [dummy.phase, str(phase_trail)], got_exec and dummy.dead and dummy.phase == 3 and phase_trail == [2, 3])
+	check("D16 the HUD deathblow callout is white-hot, not red (modulate %s)" % hud.feedback_label.modulate, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == CombatHud.DEATHBLOW_FEEDBACK_COLOR and not (hud.feedback_label.modulate.r > hud.feedback_label.modulate.g + 0.3))
+	# the deathblow-ready marker speaks the same payoff language (D15's red is gone)
+	var diamond := dummy.marker.get_node("Diamond") as Polygon2D
+	var marker_label := dummy.marker.get_node("Label") as Label
+	var dcol := diamond.color
+	var lcol := marker_label.get_theme_color("font_color")
+	check("D16 the deathblow-ready marker and its label are white-hot, not red-dominant (diamond %s, label %s)" % [dcol, lcol], dcol == TrainingDummy.DEATHBLOW_MARKER_COLOR and lcol == TrainingDummy.DEATHBLOW_MARKER_COLOR and not (dcol.r > dcol.g + 0.3 and dcol.r > dcol.b + 0.3))
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+	await wait_until(func(): return not dummy.dead, 400)
+	await step(1)
+	check("D16 the respawn respects the live phase: back at phase 3, prompt updated (phase %d)" % dummy.phase, dummy.phase == 3 and dummy.state == TrainingDummy.State.IDLE_GUARD and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("SWEEP"))
+
+	# -- Phase 3: the sweep alone, the dash lesson ------------------------------------------------------
+	dummy.plane = player.plane + Vector2(0.9, 0.0)  # inside the ring
+	leaked = 0
+	var sweep_picks := 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP:
+			if dummy.attack_kind == "sweep":
+				sweep_picks += 1
+			else:
+				leaked += 1
+	check("D16 phase 3 gating: 12 decisions at ring range pick only the sweep (sweeps %d, leaked %d)" % [sweep_picks, leaked], leaked == 0 and sweep_picks == 12)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	# advancement: stand off, let the dummy close to its ring and sweep; out
+	# of the ring every sweep is an escape, and 2 escapes end the phase
+	player.hp = player.max_hp
+	player.plane = Vector2(8.0, 8.0)
+	dummy.plane = Vector2(8.0, 12.5)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	frames = 0
+	while dummy.phase == 3 and frames < 3600:
+		frames += 1
+		await physics_frame
+	check("D16 phase 3 advances after 2 sweeps survived or escaped (phase %d, trail %s, player hp %d)" % [dummy.phase, str(phase_trail), player.hp], dummy.phase == 4 and phase_trail == [2, 3, 4] and player.hp > 0.0)
+	check("D16 the prompt follows: phase 4 teaches the Mikiri answer", hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("MIKIRI"))
+
+	# -- Phase 4: the lunge alone, the Mikiri lesson -------------------------------------------------------
+	dummy.plane = player.plane + Vector2(0.9, 0.0)  # inside the sweep ring: phase 4 must not sweep
+	leaked = 0
+	for i in 12:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.peril_cooldown = 0.0
+		dummy.state_time = Cfg.DUMMY_PATTERN_GAP
+		await step(1)
+		if dummy.state == TrainingDummy.State.WINDUP:
+			leaked += 1
+	check("D16 phase 4 gating: at ring range the dummy holds its guard and never sweeps (attacks started %d of 12 decisions)" % leaked, leaked == 0)
+	# advancement: one Mikiri on the phase's own lunge (P10's timing: a guard
+	# pressed 0.10 s into the dash is inside the window at dash end)
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = dummy.plane + Vector2(2.8, 0.0)
+	player.hp = player.max_hp
+	dummy.peril_cooldown = 0.0
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.state_time = Cfg.DUMMY_PATTERN_GAP  # the decision comes at once
+	var lunged := await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE and dummy.attack_kind == "lunge", 120)
+	await step(6)
+	player.press_guard()
+	var mikiri_ok := await wait_until(func(): return dummy.phase == 5, 120)
+	check("D16 phase 4: the phase AI lunges from its band (lunged %s) and one Mikiri advances to phase 5, completing the walk in order (phase %d, trail %s)" % [lunged, dummy.phase, str(phase_trail)], lunged and mikiri_ok and dummy.phase == 5 and phase_trail == [2, 3, 4, 5])
+	# phase 5: the completion line shows, then fades after TEACH_COMPLETE_TIME
+	check("D16 phase 5 shows the completion line (text %s)" % hud.teach_label.text, hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("FULL MOVESET"))
+	await step(int(Cfg.TEACH_COMPLETE_TIME * FPS) + 30)
+	check("D16 ... and the completion line fades after 3.0 s: no prompt in phase 5", not hud.teach_label.visible)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+
+	# -- teardown -----------------------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	OS.delay_msec(250)
+	check("teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
 # -- GAMEPAD (D3) ---------------------------------------------------------------------------
 # Crafted InputEventJoypadMotion / InputEventJoypadButton on PAD_DEVICE, fed through
 # Input.parse_input_event + Input.flush_buffered_events: the path a real pad's
@@ -2279,6 +2518,7 @@ func _run_pause_suite() -> void:
 	var p2: Player = get_first_node_in_group("player")
 	var d2: TrainingDummy = get_first_node_in_group("enemies")
 	check("PAUSE pad Start resets to the start state: fresh scene, player at (8, 8) 100 HP / 0 posture, dummy at (8, 12) 120 HP / 0 posture, unpaused (%s)" % ("new nodes" if p2 != old_p else "SAME nodes"), p2 != null and p2 != old_p and not paused and p2.plane == Vector2(8, 8) and p2.hp == 100.0 and p2.posture == 0.0 and d2 != null and d2.plane == Vector2(8, 12) and d2.hp == 120.0 and d2.posture == 0.0)
+	check("PAUSE reset returns the teaching encounter to phase 1 (D16: the reload is the only phase reset)", d2 != null and d2.phase == 1)
 	# reset works from the paused screen too (R)
 	p2.plane = Vector2(2.0, 2.0)
 	p2.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, d2, false)
