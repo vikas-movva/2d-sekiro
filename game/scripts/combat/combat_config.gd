@@ -7,20 +7,19 @@ class_name Cfg
 const TILE_PX := 48.0
 
 const DEFLECT_WINDOW := 0.16
-## Moveset v1 (D10): the guard is a FIXED-duration state. A press holds GUARD for
-## GUARD_TOTAL seconds; its first DEFLECT_WINDOW is the deflect window, the rest
-## blocks. Exit is by this timer only (the release edge is ignored), so a
-## release that lands inside a deflect's hitstop can no longer leave the player
-## stuck guarding. Feel pass v4 (D14): a press during a live guard is IGNORED
-## (no window re-arm) - the guard runs its full GUARD_TOTAL and only a press
-## after expiry re-arms, so mashing cannot auto-deflect. An attack or dash press
-## past DEFLECT_WINDOW cancels the guard at once; presses inside the window keep
-## the buffered path.
-const GUARD_TOTAL := 0.34
-## Feel pass v5 (D15): a guard press inside the final GUARD_RENEWAL_BUFFER of a
-## live guard buffers a renewal that fires the tick the guard expires. The live
-## guard's deflect window is NOT re-armed (D14 stands); the renewal is a fresh
-## guard that starts only after expiry.
+## Guard overhaul (D29): the guard is HELD, not timed. A press edge raises the
+## guard and opens the deflect window (its first DEFLECT_WINDOW); past the
+## window the guard is a continuous block for as long as the deflect input
+## stays held, and it ends on release, never on a timer (GUARD_TOTAL is
+## retired). A press during a live guard is IGNORED (D14 restated: windows
+## open only on press edges, so mashing cannot widen deflect coverage). An
+## attack or dash press past DEFLECT_WINDOW cancels the guard at once;
+## presses inside the window keep the buffered path and fire the tick the
+## window ends.
+## D29 (was D15's renewal window): the re-grip grace. A press edge within
+## GUARD_RENEWAL_BUFFER of a release that ended a guard which had passed
+## its window resumes in the block phase, guard_age continuing past the
+## window - the grace only ever REMOVES windows, never creates one.
 const GUARD_RENEWAL_BUFFER := 0.06
 const GUARD_ARC_RAD := deg_to_rad(75.0)
 
@@ -146,6 +145,24 @@ const DUMMY_MOVE_SPEED := 5.0
 ## strike resolution on either side.
 const PRESSURE_TIME := 2.5
 const PRESSURE_ADVANCE_SPEED := 9.0
+## Guard overhaul (D29): block-punish, the in-range mirror of pressure. While
+## the player holds a guard in its BLOCK phase (guard_age past DEFLECT_WINDOW,
+## window taps never count) inside this enemy's aggro range, a per-enemy clock
+## runs; at BLOCK_PUNISH_DELAY seconds of continuous block phase (scaled by
+## the enemy's own block_punish_aggression export: effective delay =
+## BLOCK_PUNISH_DELAY / aggression, 0 disables) the enemy PUNISHES: its
+## pattern gap and recover shrink to BLOCK_PUNISH_GAP / BLOCK_PUNISH_RECOVER
+## and, in the phase that has them, its selection prefers a perilous attack
+## when legal - all only at its normal decision points, never interrupting a
+## combo in flight, never shortening the perilous cooldown or a fairness
+## floor. Any tick the conditions fail resets the clock to zero. Punish
+## clears after BLOCK_PUNISH_GRACE seconds continuously out of the block
+## phase, and on respawn, player death, or the enemy's stagger / death.
+## Blocked strikes reset pressure (the existing rule) but never clear punish.
+const BLOCK_PUNISH_DELAY := 0.75
+const BLOCK_PUNISH_GAP := 0.25
+const BLOCK_PUNISH_RECOVER := 0.55
+const BLOCK_PUNISH_GRACE := 0.25
 ## Feel pass v8 (D18): pressure proof. The clock now resets only on CONTACT
 ## resolutions (a strike that actually reaches a guard, a body, or a dash's
 ## i-frames); a swing that resolves into air changes nothing, and the dummy's

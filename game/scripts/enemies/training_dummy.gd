@@ -219,6 +219,18 @@ var lunge_telegraph: Line2D
 ## holds until the next resolution (see _note_resolution).
 var pressure := false
 var no_resolution_time := 0.0
+## Guard overhaul (D29): block-punish, pressure's in-range mirror. While the
+## player holds a guard in its block phase inside aggro range, punish_clock
+## runs; at the effective delay (Cfg.BLOCK_PUNISH_DELAY /
+## block_punish_aggression) punishing turns true and holds until the player
+## has been continuously out of the block phase for Cfg.BLOCK_PUNISH_GRACE.
+## block_punish_aggression is per-enemy temperament: 1.0 is the standard
+## dummy, 0 disables the punish for this enemy outright, higher values
+## punish sooner. The timings it shortens live in Cfg (shared).
+@export var block_punish_aggression := 1.0
+var punish_clock := 0.0
+var punishing := false
+var _punish_clear_time := 0.0
 ## Feel pass v8 (D18): the guard escalation. guard_count is the number of
 ## player attacks this guard has BLOCKED inside the live window
 ## (guard_count_time, sliding: each counted block refreshes it); at
@@ -415,8 +427,19 @@ func _on_enter_state(next: State) -> void:
 		State.ADVANCE:
 			was_in_lunge_band = false  # one lunge roll per entry into the band
 		State.RECOVER:
-			recover_time = Cfg.DUMMY_RECOVER_TIME  # _on_mikiri lengthens it after entering
-		State.IDLE_GUARD, State.STAGGERED, State.DEAD:
+			# D29: a recover entered while punishing runs at the punish
+			# tempo; _on_mikiri lengthens it after entering.
+			recover_time = Cfg.BLOCK_PUNISH_RECOVER if punishing else Cfg.DUMMY_RECOVER_TIME
+		State.STAGGERED, State.DEAD:
+			# D29: the punish never survives the enemy's own stagger or
+			# death (nor the player's death: the clock's conditions fail
+			# and the grace clears it, and the respawn below resets it).
+			punishing = false
+			punish_clock = 0.0
+			_punish_clear_time = 0.0
+			if combo.is_empty():
+				attack_kind = "slash"  # a forced WINDUP/STRIKE with no combo is a slash
+		State.IDLE_GUARD:
 			if combo.is_empty():
 				attack_kind = "slash"  # a forced WINDUP/STRIKE with no combo is a slash
 		_:
@@ -436,6 +459,32 @@ func _tick_state(delta: float) -> void:
 				pressure = true
 				# Feel pass v9 (D19): the pressure sting, once per engagement.
 				Sfx.play_from(get_tree(), "pressure_sting")
+	# Guard overhaul (D29): the block-punish clock. It accumulates only while
+	# EVERY condition holds (a living player - _player() returns none for a
+	# dead one - holding a guard in its block phase with the deflect input
+	# still down, this dummy able to fight, the player inside aggro range);
+	# any failing tick resets it to zero, no grace on the clock. While
+	# punishing, the clear timer runs instead: BLOCK_PUNISH_GRACE of
+	# continuous time out of the block phase ends the punish.
+	var player_node := live_player as Player
+	var in_block_phase := player_node != null \
+		and player_node.state == Player.State.GUARD \
+		and player_node.guard_age > Cfg.DEFLECT_WINDOW \
+		and Input.is_action_pressed("deflect")
+	if in_block_phase and state != State.STAGGERED and state != State.DEAD \
+			and block_punish_aggression > 0.0 \
+			and distance_to(player_node) <= Cfg.DUMMY_AGGRO_RANGE:
+		punish_clock += delta
+		_punish_clear_time = 0.0
+		if punish_clock >= Cfg.BLOCK_PUNISH_DELAY / block_punish_aggression:
+			punishing = true
+	else:
+		punish_clock = 0.0
+		if punishing:
+			_punish_clear_time += delta
+			if _punish_clear_time >= Cfg.BLOCK_PUNISH_GRACE:
+				punishing = false
+				_punish_clear_time = 0.0
 	state_time += delta
 	body_flash_time = maxf(0.0, body_flash_time - delta)
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
@@ -709,7 +758,10 @@ func _swing_arc() -> float:
 	return Cfg.DUMMY_STAB_ARC_RAD if _swing_type() == "stab" else Cfg.ENEMY_STRIKE_ARC_RAD
 
 func _tick_idle_guard() -> void:
-	if state_time < Cfg.DUMMY_PATTERN_GAP:
+	# D29: while punishing, the pattern gap shrinks to BLOCK_PUNISH_GAP; the
+	# decision itself still happens only here, at the normal decision point.
+	var pattern_gap := Cfg.BLOCK_PUNISH_GAP if punishing else Cfg.DUMMY_PATTERN_GAP
+	if state_time < pattern_gap:
 		return
 	var player := _player()
 	if player == null:
@@ -747,6 +799,21 @@ func _tick_idle_guard() -> void:
 			# inside the band minimum the dummy holds its guard (D16): the
 			# lunge needs its band, and spacing is the player's lever
 		_:
+			# D29: while punishing, the phase 5 selection is BIASED, not
+			# rewritten: a perilous attack is preferred when its cooldown
+			# allows and the range is legal (the sweep inside its pick
+			# range, the lunge from its band), ahead of the usual roll -
+			# but the bias never shortens the perilous cooldown, never
+			# breaks a fairness floor, and never unlocks a gated move.
+			# Otherwise the normal flow runs, which starts a full combo
+			# in range. Phases 1-4 get tempo only, never this bias.
+			if punishing and peril_cooldown <= 0.0:
+				if dist < Cfg.SWEEP_PICK_RANGE:
+					start_sweep()
+					return
+				if dist >= Cfg.LUNGE_PICK_MIN and dist <= Cfg.LUNGE_PICK_MAX:
+					start_lunge()
+					return
 			if _try_perilous(dist):
 				return
 			if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
@@ -1039,6 +1106,10 @@ func _respawn() -> void:
 	swing_resolved = false
 	recover_time = Cfg.DUMMY_RECOVER_TIME
 	peril_cooldown = 0.0
+	# D29: a respawn starts the block-punish slate clean.
+	punishing = false
+	punish_clock = 0.0
+	_punish_clear_time = 0.0
 	# Feel pass v6 (D16): phase and its counters are deliberately NOT reset
 	# here - a deathblow respawn respects the live teaching phase. Only the
 	# scene reload behind the R reset returns the encounter to phase 1.
@@ -1164,7 +1235,9 @@ func _on_mikiri() -> void:
 	if broken or state == State.STAGGERED:
 		return
 	_enter(State.RECOVER)
-	recover_time = Cfg.DUMMY_RECOVER_TIME + Cfg.MIKIRI_EXTRA_RECOVER
+	# D29: the Mikiri extension rides on the recover base the entry just set
+	# (the punish tempo while punishing, the standard time otherwise).
+	recover_time += Cfg.MIKIRI_EXTRA_RECOVER
 
 func _on_hit(_damage: float) -> void:
 	if dead:

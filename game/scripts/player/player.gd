@@ -83,6 +83,14 @@ var swing_time := 0.0
 var swing_resolved := false
 var combo_buffer := 0.0
 var guard_age := 0.0
+## D29: the re-grip grace bookkeeping. When a guard ends BY RELEASE, the age
+## it had reached is remembered for Cfg.GUARD_RENEWAL_BUFFER seconds; a fresh
+## press inside that span whose remembered guard had passed its window
+## resumes in the block phase (guard_age continues past the window) instead
+## of opening a new window. Forced exits (a cancel, a break, a hit) leave no
+## memory: the grace is a release phenomenon only.
+var _regrip_age := -1.0  # age of the last release-ended guard; -1 = no memory
+var _regrip_left := 0.0  # seconds left in the grace span
 var dash_cooldown := 0.0
 var dash_dir := Vector2.ZERO
 var lock_on_target: Combatant = null
@@ -281,9 +289,10 @@ func press_attack() -> void:
 				attack_buffer = Cfg.INPUT_BUFFER
 		State.GUARD:
 			# Feel pass v4 (D14): past the deflect window an attack press
-			# cancels the guard at once - the perfect deflect no longer has
-			# the longest dead time. Inside the window the press keeps the
-			# feel-pass-v3 buffered path below (never dropped).
+			# cancels the guard at once (D29: the block phase is the new
+			# past-the-window; the cancel is unchanged) - the perfect deflect
+			# no longer has the longest dead time. Inside the window the
+			# press keeps the feel-pass-v3 buffered path below (never dropped).
 			if guard_age > Cfg.DEFLECT_WINDOW:
 				_cancel_guard()
 				_start_swing(0)
@@ -292,8 +301,10 @@ func press_attack() -> void:
 			# drop - a press in the guard's first 0.16 s landed inside the
 			# deflect window and was ignored. A press INSIDE the window lands
 			# through the rest of the guard (D14 keeps that path; past the
-			# window it cancels, see above): buffer = the remaining guard, so
-			# the attack starts the tick the guard ends.
+			# window it cancels, see above). D29: buffer = the remaining
+			# WINDOW (_state_time_left reads the window in GUARD now), so
+			# the attack starts the tick the window ends and the guard ends
+			# then, even if the button is still held.
 			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 		State.DASH:
 			# Feel pass v2: the whole 0.18 s dash is tail; the attack starts
@@ -309,26 +320,26 @@ func press_attack() -> void:
 
 
 func press_guard() -> void:
-	# D10: a fixed-duration press. From IDLE it starts one.
-	# Feel pass v4 (D14): a press while a guard is already up is IGNORED - no
-	# window re-arm. The guard runs its full GUARD_TOTAL and expires on its
-	# timer; only a press after expiry re-arms the window (the old rule re-armed
-	# the moment the window had expired, so a ~6 Hz mash auto-deflected most
-	# strikes). A mash now covers at most DEFLECT_WINDOW of every GUARD_TOTAL,
-	# and every strike met by the rest of the guard is a block that costs self
-	# posture.
+	# D29: the guard is HELD. From IDLE a press edge raises it and opens the
+	# deflect window - unless the re-grip grace applies: a release that ended
+	# a block-phase guard within Cfg.GUARD_RENEWAL_BUFFER resumes that guard
+	# in its block phase, guard_age continuing past the window, and NO new
+	# window opens (the grace only ever removes windows). A release that
+	# ended a guard still inside its window leaves no memory, so a quick
+	# re-press after a tap re-opens a fresh window as normal.
+	# D14 restated: a press while a guard is already up is IGNORED - no
+	# window re-arm, ever. Windows open only on press edges into a guard
+	# that is not already up, so mashing cannot widen deflect coverage.
 	if state == State.IDLE:
-		guard_age = 0.0
+		if _regrip_left > 0.0 and _regrip_age > Cfg.DEFLECT_WINDOW:
+			guard_age = _regrip_age
+		else:
+			guard_age = 0.0
+		_regrip_age = -1.0
+		_regrip_left = 0.0
 		_enter(State.GUARD)
 		return
 	if state == State.GUARD:
-		# Feel pass v5 (D15): a press inside the guard's final
-		# Cfg.GUARD_RENEWAL_BUFFER buffers a renewal that fires the tick the
-		# guard expires (through _end_action, like every buffered press). The
-		# live guard's window is NOT re-armed (D14 above stands): the renewal
-		# is a fresh guard that starts only after this one ends.
-		if _state_time_left() <= Cfg.GUARD_RENEWAL_BUFFER:
-			guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 		return
 	# Feel pass v2: a press inside an attack's recovery tail, or during the
 	# dash, buffers into a guard raised the moment that state ends.
@@ -350,7 +361,10 @@ func _attack_time_left() -> float:
 func _state_time_left() -> float:
 	match state:
 		State.GUARD:
-			return Cfg.GUARD_TOTAL - guard_age
+			# D29: the guard has no total any more; the only timed span left
+			# is the deflect window, and the window is what the in-window
+			# buffer paths measure against (they fire the tick it ends).
+			return Cfg.DEFLECT_WINDOW - guard_age
 		State.DASH:
 			return Cfg.DASH_TIME - state_time
 		State.HITSTUN:
@@ -381,6 +395,12 @@ func _start_swing(index: int) -> void:
 ## buffer raises the guard; a live dash buffer (feel pass v3) starts the dash
 ## if the cooldown allows. Nothing else changes: no state ran longer.
 func _consume_input_buffers() -> void:
+	# D29: a buffered guard is consumed only if the deflect input is still
+	# held at this tick (a guard is a hold now, not a tap). A tap that ended
+	# before its state did drops the buffer here, before priority runs, so
+	# the dash and heal buffers below keep their chances.
+	if guard_buffer > 0.0 and not Input.is_action_pressed("deflect"):
+		guard_buffer = 0.0
 	if attack_buffer > 0.0:
 		attack_buffer = 0.0
 		guard_buffer = 0.0
@@ -413,10 +433,12 @@ func _end_action() -> void:
 	_consume_input_buffers()
 
 
-## D10: the guard ends on its own timer (see _tick_state), so the release edge
-## is deliberately ignored. A release swallowed by a deflect's hitstop used to
-## leave the player stuck in GUARD forever. Kept as the API twin of press_guard;
-## it does nothing.
+## D29: the release that ends a held guard is the deflect input's LEVEL,
+## polled inside the GUARD tick (see _tick_state), so a release swallowed by
+## a deflect's hitstop is caught on the first unfrozen tick - the D10
+## stuck-guard fix carries over to the hold model. This API twin of
+## press_guard stays a deliberate no-op: the input level is the only
+## release signal, and the suite's historical calls remain harmless.
 func release_guard() -> void:
 	pass
 
@@ -432,10 +454,15 @@ func press_dash() -> void:
 			# Feel pass v4 (D14): past the deflect window the dash cancels the
 			# guard at once - the dash IS the answer to the sweep, and a
 			# player who has just deflected must not wait out the guard to
-			# move. On cooldown the press is refused like an IDLE press and
-			# the guard runs on. Inside the window the buffered path stays.
+			# move. Inside the window the buffered path stays.
+			# D29: past the window with the dash still cooling down, the press
+			# now buffers at the standard window instead of being refused; it
+			# fires if the cooldown ends inside the buffer (the GUARD tick
+			# watches for that), and the guard does NOT end for a dash that
+			# never fires.
 			if guard_age > Cfg.DEFLECT_WINDOW:
 				if dash_cooldown > 0.0:
+					dash_buffer = Cfg.DASH_BUFFER
 					return
 				_cancel_guard()
 				_start_dash()
@@ -443,9 +470,9 @@ func press_dash() -> void:
 			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
 		# Feel pass v3 (D13): the dash is buffered from hitstun, an attack's
 		# recovery tail or the guard's deflect window, and consumed when that
-		# state ends (below the attack and guard buffers). A guard press of a
-		# whole 0.34 s guard is a long lead, but the dash IS the answer to the
-		# sweep, so the press is forgiven the whole way through.
+		# state ends (below the attack and guard buffers). D29: from the guard
+		# the lead is the window only - the buffered dash fires the tick the
+		# window ends, not at some later guard end.
 		State.HITSTUN, State.RECOIL:
 			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
 		State.ATTACK:
@@ -492,7 +519,21 @@ func press_heal() -> void:
 		State.ATTACK:
 			if _attack_time_left() <= Cfg.INPUT_BUFFER:
 				heal_buffer = Cfg.INPUT_BUFFER
-		State.GUARD, State.DASH, State.HITSTUN, State.RECOIL:
+		State.GUARD:
+			# D29, per the guard-overhaul spec's recommendation (the CEO's
+			# own call on flask-from-a-hold is still open in his Decisions
+			# inbox; this follows the spec so a reversal stays a small,
+			# contained change): past the window the heal press cancels the
+			# hold into the drink at once - the flask is a survival action
+			# and waiting out a hold the player is choosing to end is dead
+			# time. Inside the window the press buffers like the other
+			# in-window presses and fires the tick the window ends.
+			if guard_age > Cfg.DEFLECT_WINDOW:
+				_cancel_guard()
+				_start_drink()
+			else:
+				heal_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
+		State.DASH, State.HITSTUN, State.RECOIL:
 			heal_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
@@ -528,6 +569,8 @@ func _tick_state(delta: float) -> void:
 	state_time += delta
 	_bind_streak_enemies()  # feel pass v8: wire any newly spawned enemy into the streak
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if _regrip_left > 0.0:
+		_regrip_left = maxf(0.0, _regrip_left - delta)  # D29: the re-grip grace span runs down
 	if combo_buffer > 0.0:
 		combo_buffer = maxf(0.0, combo_buffer - delta)
 	if lock_on_target != null and (not is_instance_valid(lock_on_target) or lock_on_target.dead):
@@ -539,12 +582,36 @@ func _tick_state(delta: float) -> void:
 			plane += _move_input() * Cfg.PLAYER_MOVE_SPEED * delta
 			_clamp_to_arena()
 		State.GUARD:
+			var prev_age := guard_age
 			guard_age += delta
 			_update_facing(delta)
 			plane += _move_input() * Cfg.PLAYER_MOVE_SPEED * GUARD_MOVE_FRAC * delta
 			_clamp_to_arena()
-			if guard_age >= Cfg.GUARD_TOTAL:
-				_end_action()  # D10: the one exit of the fixed-duration guard
+			if not Input.is_action_pressed("deflect"):
+				# D29: the release ends the hold. The level is polled here,
+				# inside the tick, so a release swallowed by a deflect's
+				# hitstop is caught on the first unfrozen tick. A release
+				# that ends a block-phase guard arms the re-grip grace; a
+				# release inside the window leaves no memory.
+				if guard_age > Cfg.DEFLECT_WINDOW:
+					_regrip_age = guard_age
+					_regrip_left = Cfg.GUARD_RENEWAL_BUFFER
+				else:
+					_regrip_age = -1.0
+					_regrip_left = 0.0
+				_end_action()
+			elif prev_age < Cfg.DEFLECT_WINDOW and guard_age >= Cfg.DEFLECT_WINDOW \
+					and (attack_buffer > 0.0 or dash_buffer > 0.0 or heal_buffer > 0.0):
+				# D29: a press buffered inside the window fires the tick the
+				# window ends, and the guard ends then even if the button is
+				# still held (D14's split, re-based from the old guard end
+				# to the window's end).
+				_end_action()
+			elif guard_age > Cfg.DEFLECT_WINDOW and dash_buffer > 0.0 and dash_cooldown <= 0.0:
+				# D29: a dash pressed in the block phase while its cooldown
+				# was running fires the tick the cooldown ends inside its
+				# buffer; a dash that never fires never ends the guard.
+				_end_action()
 		State.ATTACK:
 			_tick_attack(delta)
 		State.DASH:
