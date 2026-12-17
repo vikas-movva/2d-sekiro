@@ -1,8 +1,6 @@
 # Combat Specification (Formal)
 
-Status: living specification, initial formalization, 2026-12-17. This document describes the combat system as the code implements it today. It is the formal companion to docs/combat-system.md: that document is the design intent and the numbers table, this one is the state machines, the timers, and the invariants a verifier (human, test suite, or model checker) can check. Sources, in the order this document trusts them when they disagree: game/scripts/combat/combat_config.gd (class Cfg), game/scripts/combat/combatant.gd, game/scripts/player/player.gd, game/scripts/enemies/training_dummy.gd. Where the code and the design table disagree, this spec describes the code and flags the disagreement as a gap.
-
-In flight: pass v10 (decision D20) is being implemented in parallel and will change three things described here. The deathblow readiness rule (Section 4.4 and INV-15) loses its HP-threshold path. The posture charges in strike resolution (Section 2) gain scaling by the struck combatant's missing HP. The DeflectSpark lifetime and tracking (INV-43) and the floor mark fade (INV-44) change. Sections touched by v10 are flagged inline with the marker V10.
+Status: living specification, initial formalization 2026-12-17, brought current with pass v10 (decision D20) the same day. This document describes the combat system as the code implements it today. It is the formal companion to docs/combat-system.md: that document is the design intent and the numbers table, this one is the state machines, the timers, and the invariants a verifier (human, test suite, or model checker) can check. Sources, in the order this document trusts them when they disagree: game/scripts/combat/combat_config.gd (class Cfg), game/scripts/combat/combatant.gd, game/scripts/player/player.gd, game/scripts/enemies/training_dummy.gd. Where the code and the design table disagree, this spec describes the code and flags the disagreement as a gap.
 
 ## Terms
 
@@ -47,7 +45,7 @@ Combatant.take_strike is the single place a strike resolves. Its inputs are the 
 - Hit (guard answer none): the defender loses HP, clamped so HP never reports below zero. Death is decided here (Section 2.1). The victim enters its hit reaction. Knockback is 0.35 tiles, or 0.45 if heavy. Hitstop 0.05 s (3 ticks). One floor mark spawns at the contact point. A landed sweep reports its outcome under the kind sweep and takes the heavy shake tier, but is otherwise this branch.
 - Miss: no resource, position, or timer changes on either side. It still counts as a contact resolution for the pressure rules (Section 4.5), because the strike reached the defender's space and was answered by invulnerability.
 
-Posture charges are flat constants today. V10: every posture charge in this section gains a multiplier from the struck combatant's missing HP fraction.
+The posture charges named in this section are full-HP bases. Every charge is multiplied by the receiver's posture_scale (Combatant.posture_scale): 1.0 plus the receiver's missing HP fraction, with HP clamped into the range 0 to max, so 1.0x at full HP, 1.5x at half HP, and 2.0x at zero HP. The receiver is whoever gains the posture: the defender on a block, the attacker on a deflect or a Mikiri. The rule is symmetric by construction: the player's charges scale by the player's missing HP exactly as the dummy's do (D20). HP damage itself never scales.
 
 ### 2.1 Death inside resolution
 
@@ -175,7 +173,7 @@ Combo table (windup, gap after the swing, heavy flag). The last swing of each co
 
 - Combo A: slash 0.55, gap 0.25. Slash 0.48, gap 0.22. Slash 0.62, heavy.
 - Combo B: slash 0.58, gap 0.30. Slash 0.68, heavy.
-- Combo C: stab 0.55, gap 0.20. Stab 0.60, gap 0.24. Slash 0.62, heavy.
+- Combo C: stab 0.62, gap 0.20. Stab 0.65, gap 0.24. Slash 0.62, heavy.
 - Combo D: slash 0.55, gap 0.25. Slash 0.95, delayed flag, gap 0.22. Slash 0.62, heavy.
 - Combo E: slash 0.55, gap 0.25. Slash 0.40, quickened flag, gap 0.22. Slash 0.62, heavy.
 - Teach slash (phase 1 only): slash 0.55, alone.
@@ -204,9 +202,9 @@ While in IDLE_GUARD or ADVANCE in phase 5, each player strike the dummy blocks i
 
 A posture break enters STAGGERED for exactly 3.0 s (180 ticks, DEATHBLOW_WINDOW). The dummy is open in this state. If the window expires, posture is set to 50 percent of maximum, broken clears, the unbroken signal fires, and the dummy returns to IDLE_GUARD.
 
-The dummy is deathblow-ready when it is not dead and either of these holds: it is in STAGGERED, or its HP is at or below 30 percent of maximum (36 of 120). The HP path has no window and lasts until the dummy dies or its HP rises above the threshold (nothing in the prototype heals the dummy, so in practice it lasts until death). V10: the HP path is removed. Readiness then holds only in STAGGERED, and this section and INV-15 change with it.
+The dummy is deathblow-ready exactly when it is not dead and in STAGGERED: the posture break is the only readiness (D20). No HP level makes a dummy ready; HP damage alone never opens a deathblow, and a dummy dies by HP only when a strike takes it to zero. Readiness therefore lasts exactly the 3.0 s window above.
 
-execute_deathblow sets HP to zero, marks the dummy dead, fires hp_changed and died, and enters DEAD with the deathblow impact treatment. Note, as a matter of code fact: execute_deathblow itself checks only that the dummy is not already dead. The readiness condition is enforced by its caller, the player's swing resolution (Section 3.2). See GAP-1.
+execute_deathblow refuses unless the dummy is in STAGGERED and not already dead, so readiness is enforced inside the executor itself, not only by its caller, the player's swing resolution (Section 3.2). When it runs, it sets HP to zero, marks the dummy dead, fires hp_changed and died, and enters DEAD with the deathblow impact treatment.
 
 ### 4.9 RECOVER
 
@@ -223,7 +221,7 @@ An HP death and a deathblow death take the same DEAD path. The only difference i
 Phases advance exactly one step at a time, only through _advance_phase, and only on demonstrated answers. There are no timers and no fail states. Counters reset on each advance and persist across respawns within a phase.
 
 - Phase 1: the dummy throws only the teach slash. Advance: 3 player deflects of the dummy's strikes.
-- Phase 2: the dummy runs only combo A. Advance: a posture break on the dummy, followed by a deathblow while that break's lesson is owed. An HP-threshold deathblow with no break before it does not advance the phase. V10: with the HP path removed, this gate is unchanged in effect, because it already required the break first.
+- Phase 2: the dummy runs only combo A. Advance: a posture break on the dummy, followed by a deathblow while that break's lesson is owed. A deathblow is only possible inside a break window (Section 4.8), so the break always comes first.
 - Phase 3: the dummy throws only the sweep, closing to sweep range first. Advance: 2 sweeps that resolved with no damage to the player while the player lived. A sweep the player eats never counts, and a killing sweep never counts. A sweep answered by dash i-frames counts as contact for pressure but still counts as a survived sweep here, because the player took no damage.
 - Phase 4: the dummy throws only the lunge, and only from its band; inside the band minimum it holds its guard. Advance: 1 Mikiri counter.
 - Phase 5: the full moveset, plus the deflect and riposte system of Section 4.7, plus two one-time lessons delivered through the HUD prompt: the guard lesson on first entry, and the flask lesson armed by the first hit or sweep that hurts the player in phase 5 while flask charges remain. Each lesson shows once per run.
@@ -236,8 +234,8 @@ Phases gate move selection only. No damage, posture, timing, or range number cha
 
 These are visual, but the suite asserts several of them, so they are specified here.
 
-- DeflectSpark: the contact spark lives 0.2 s (12 ticks) on the physics clock, spawned at the screen midpoint between the two fighters at the resolution moment, at a fixed position. V10: it will track the live midpoint of the two fighters and live 0.5 s.
-- Floor marks: at most 32 live. Each spawns at the blade contact point of an open hit (the victim's edge toward the attacker) and expires at 2.0 s (120 ticks). The oldest is evicted first at the cap. V10: the fade becomes 0.5 s.
+- DeflectSpark: the contact spark lives 0.5 s (30 ticks) on the physics clock. It spawns at the screen midpoint between the two fighters at the resolution moment and re-seats every physics tick on their live midpoint, so the deflect shove and knockback carry it with the contact. With only one tracked combatant it rides that one (the Mikiri stomp ring at the player's feet). A tracked combatant freed mid-life simply stops being tracked.
+- Floor marks: at most 32 live. Each spawns at the blade contact point of an open hit (the victim's edge toward the attacker) and expires at 0.5 s (30 ticks). The oldest is evicted first at the cap. A floor mark never tracks; it is floor scenery where the hit landed (D20).
 - Swing trail: a ribbon along the swing arc during the active phase, fading over 0.15 s (9 ticks).
 - Hit flash: the victim's body flashes white for 0.08 s on HP damage. The guarding dummy's ring flashes red for 0.10 s when posture lands through a block.
 - Telegraphs: a perilous telegraph's alpha is a pure function of windup progress, filling from 0.4 to 0.9 and holding 0.9 through the strike. The danger mark's scale is 0.9 plus 0.35 times the same progress.
@@ -246,7 +244,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 502 checks at the time of writing) relates to it. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 518 checks) relates to it. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 
@@ -273,7 +271,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 
 ### Deathblow
 
-- INV-15. A deathblow executes only when the dummy was deathblow-ready at the resolving attack (STAGGERED, or HP at or below 30 percent of maximum) and within 2.5 tiles. V10: the HP clause is removed. Coverage: scenario checked for both paths, including the phase 2 gate. The executor function itself does not re-check readiness (GAP-1).
+- INV-15. A deathblow executes only when the dummy is deathblow-ready at the resolving attack (not dead, in STAGGERED) and within 2.5 tiles. No HP level makes a dummy ready. Coverage: scenario checked, including the phase 2 gate, an HP sweep from full to 1 at zero posture never becoming ready, a real attack at HP 20 landing as a normal hit, and a direct execute_deathblow call on a non-staggered dummy doing nothing: the executor re-checks readiness itself.
 - INV-16. The deathblow beat has exactly one timer, the player's 0.45 s DEATHBLOW_EXEC state. No global hitstop is triggered by a deathblow. Coverage: scenario checked (the deathblow-freeze contract block).
 - INV-17. The dummy's STAGGERED lasts exactly 3.0 s unless death intervenes, and its expiry restores exactly 50 percent posture and clears broken. Coverage: scenario checked.
 
@@ -288,7 +286,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 
 - INV-22. Counted blocks come only from player strikes blocked while the dummy is in IDLE_GUARD or ADVANCE in phase 5. Mid-swing blocks and open hits never count, and phases 1 to 4 never count. Coverage: scenario checked (v8 and v9 suites).
 - INV-23. The arm requires 3 counted blocks inside a sliding 2.5 s window that each counted block refreshes. Window lapse clears both counter and arm. Coverage: scenario checked for arming under spam; the lapse case is checked in the v8 suite.
-- INV-24. An armed dummy deflects exactly the next player swing into its standing guard, exactly once: the arm is consumed, the player pays 26 or 34 posture, and the player enters RECOIL if it was attacking and is neither broken nor dead. Coverage: scenario checked, including the heavy charge and the recoil.
+- INV-24. An armed dummy deflects exactly the next player swing into its standing guard, exactly once: the arm is consumed, the player pays the deflect charge (26 or 34, scaled by the player's own posture_scale per Section 2), and the player enters RECOIL if it was attacking and is neither broken nor dead. Coverage: scenario checked, including the heavy charge and the recoil.
 - INV-25. A riposte follows each dummy deflect exactly once, with a 0.45 s windup, in slash form inside 1.25 tiles of separation at the deflect moment and stab form at or beyond it. It deals light damage and is never perilous. Coverage: scenario checked both forms (v9 suite), including the answer windows against it.
 
 ### Flask, streak, and run state
@@ -319,8 +317,8 @@ Each invariant is a property that must hold on every tick, not only at the momen
 ### Cues and presentation
 
 - INV-42. Each named sound cue fires at most once per triggering event: the attacker whoosh once per swing at active entry; perilous_warn once per perilous windup entry; delayed_hold once per delayed windup, at its 70 percent point; pressure_sting once per engagement (INV-19); the flask cues per INV-27; exactly one contact cue per strike resolution, chosen by its outcome; the stagger cue once per posture break; the deathblow cue once per death. Coverage: scenario checked by cue counts against neighbor events, the standing suite convention since D18. This is the best-covered invariant family in the suite.
-- INV-43. A DeflectSpark lives exactly 0.2 s on the physics clock from its spawn. V10: 0.5 s, tracking the fighters' midpoint. Coverage: scenario checked for lifetime under fixed fps.
-- INV-44. At most 32 floor marks are live, each expiring at 2.0 s, spawned exactly once per open hit at the contact point. V10: the expiry becomes 0.5 s. Coverage: scenario checked (live count after the fade, spawn position).
+- INV-43. A DeflectSpark lives exactly 0.5 s on the physics clock from its spawn and re-seats every tick on the live midpoint of the combatants it tracks (or rides its one tracked combatant). Coverage: scenario checked for lifetime and tracking under fixed fps.
+- INV-44. At most 32 floor marks are live, each expiring at 0.5 s, spawned exactly once per open hit at the contact point. Coverage: scenario checked (live count after the fade, spawn position).
 - INV-45. Trauma stays within 0 and 1, decays linearly at 2.5 per second, and the shake output amplitude is always 10 times trauma squared. Coverage: scenario checked (v9 trauma checks, including stacking and deterministic replay).
 - INV-46. The perilous telegraph alpha and danger mark scale are pure functions of windup progress (Section 5), with no free-running oscillation. Coverage: scenario checked (phase-locked telegraph checks, D14 onward).
 
@@ -328,7 +326,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 
 Ranking weighs how bad a silent violation would be against how plausible it is, given the code as written. These are the candidates for per-tick invariant assertions in debug builds first, and for model checking second.
 
-- GAP-1 (highest risk). execute_deathblow does not verify readiness. INV-15 holds today only because its single caller checks first. Any future caller (a second enemy type, a scripted kill, a new execution path) can execute a healthy, unbroken dummy. Fix direction: assert or guard readiness inside execute_deathblow, and add a suite check that a direct call on a non-ready dummy does nothing.
+- GAP-1 (closed by D20, pass v10). execute_deathblow did not verify readiness, so INV-15 held only because its single caller checked first. D20 added the guard inside execute_deathblow (it refuses outside STAGGERED) and a suite check that a direct call on a non-ready dummy does nothing, so the executor now enforces readiness itself.
 - GAP-2. Arena containment under knockback (INV-37). Knockback integration never clamps the plane. Voluntary movement clamps afterward in most states, but a combatant knocked while in a state whose tick does not clamp (for example the dummy in RECOVER or STAGGERED, the player in HITSTUN) can sit outside the arena until its next moving state, and body collision's residual pass assumes in-bounds starts. No check drives a knockback into a wall.
 - GAP-3. No per-tick sweeps. INV-1, INV-2, and INV-36 are asserted at scenario points only. A transient violation that self-corrects between the suite's observation points (a one-tick posture overshoot, a one-frame body overlap during a dash through a corner) would pass unnoticed. This is the structural gap the invariant-assertion work exists to close: assert the bounds every tick in a debug harness run rather than at chosen moments.
 - GAP-4. Simultaneous death events (INV-3). Two lethal resolutions in the same tick (a deathblow and an HP death, or mutual kills) are not exercised. The code's guards (just_died, idempotent _enter_dead) look right, but nothing proves died and the streak increment fire exactly once when both paths race.
@@ -341,4 +339,4 @@ Ranking weighs how bad a silent violation would be against how plausible it is, 
 
 ## 8. How to use this spec
 
-For a new mechanic, state its transitions and timers here before or alongside its decisions entry, and name the invariants it touches. For QA, GAP-1 to GAP-3 are the first invariant assertions to implement, in that order. For model checking, the tractable core is Sections 3, 4.7, and 4.8 with INV-5 to INV-25: two small state machines, discrete timers, and bounded resources. Presentation invariants (INV-42 to INV-46) are better served by the existing cue-count and fixed-fps checks than by a model.
+For a new mechanic, state its transitions and timers here before or alongside its decisions entry, and name the invariants it touches. For QA, GAP-2 and GAP-3 are the first invariant assertions to implement, in that order (GAP-1 is closed). For model checking, the tractable core is Sections 3, 4.7, and 4.8 with INV-5 to INV-25: two small state machines, discrete timers, and bounded resources. Presentation invariants (INV-42 to INV-46) are better served by the existing cue-count and fixed-fps checks than by a model.
