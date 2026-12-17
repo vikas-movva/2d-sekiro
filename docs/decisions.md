@@ -87,6 +87,12 @@ Suite conventions: the harness contract is green 5 consecutive identical runs; n
 
 - Bug fix: _on_posture_break clears the StrikeFlash of the dummy (visible off, fade timer 0), mirroring _enter_dead. The break-causing strike raises the wedge in the same resolve that breaks the posture, and nothing cleared it, so the red hitbox wedge burned across the break beat into the deathblow window (the recurring red-hitbox-at-the-deathblow report; the v5 restyle removed a different red shape). Non-breaking strikes keep the wedge and its hitstop hold unchanged. Source: QA deathblow red slash investigation, 2026-12-17; regression is suite block P12.
 
+## D23. Sweep radius enlarged. SETTLED 2026-12-17
+
+- CEO direction: the sweep was too easy to dodge. SWEEP_RADIUS 1.1 to 1.45 tiles (about a third wider). The radius is the dimension that governs the dodge: the sweep is a 360-degree ring resolved at a point, so escape is radial, and the old ring left the 1.1 to 1.45 band safe to stand in or walk out of late. That band is now caught. The dash stays the answer (i-frames through the resolve, or distance before it), and the 0.65 s windup is unchanged, so the read and the reaction window do not move.
+- SWEEP_PICK_RANGE stays 1.2: it is an AI selection parameter (how close the dummy must be to choose the sweep), not hitbox geometry, so the sweep is chosen no more often, only harder to walk out of.
+- Fairness boundary pinned on both sides in suite block P13: a player placed at 1.30 tiles (safe under the old ring; the windup drift settles the separation at 1.2, still outside 1.1) is caught for SWEEP_DAMAGE, and a player placed at 2.60 tiles is still outside the ring at the resolve (about 1.63 after the drift) and takes nothing.
+
 ## Open and proposed (not settled)
 
 Mikiri facing question (Vikas's open call; the thrust branch is untouched), FFXIV ground AoE kit, Nine Sols mechanics, theme and art work beyond the locked style, new enemies, session and meta loops.

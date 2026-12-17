@@ -410,9 +410,11 @@ const DUMMY_STAB_ARC_RAD := deg_to_rad(12.0)
 ## Perilous sweep: 360 degrees around the dummy at the resolve point, damage
 ## SWEEP_DAMAGE, unblockable and undeflectable (the answer is dashing out).
 ## Feel pass v3 (D13): windup 0.65 (was 0.55) so the ring is readable.
+## Tuning pass (D23): radius 1.45 (was 1.1), about a third wider, so the
+## band just outside the old ring is caught instead of safe.
 const SWEEP_WINDUP := 0.65
 const SWEEP_ACTIVE := 0.16
-const SWEEP_RADIUS := 1.1
+const SWEEP_RADIUS := 1.45
 const SWEEP_DAMAGE := 22.0
 
 ## Perilous lunge: a committed thrust along the facing locked at windup end.

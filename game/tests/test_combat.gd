@@ -213,7 +213,7 @@ func _run_projection_checks() -> void:
 	pd.peril_cooldown = 0.0
 	var sweep_ok := pd.start_sweep()
 	var ring_r := _max_len(pd.sweep_telegraph.points)
-	check("PROJECTION sweep telegraph: a closed red ring at the 1.1-tile hit radius (r %.1f px vs %.1f)" % [ring_r, Cfg.SWEEP_RADIUS * Cfg.TILE_PX], sweep_ok and pd.sweep_telegraph.closed and absf(ring_r - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5 and pd.sweep_telegraph.default_color.r > 0.9 and pd.sweep_telegraph.default_color.g < 0.3)
+	check("PROJECTION sweep telegraph: a closed red ring at the 1.45-tile hit radius (r %.1f px vs %.1f)" % [ring_r, Cfg.SWEEP_RADIUS * Cfg.TILE_PX], sweep_ok and pd.sweep_telegraph.closed and absf(ring_r - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5 and pd.sweep_telegraph.default_color.r > 0.9 and pd.sweep_telegraph.default_color.g < 0.3)
 	pd.state = TrainingDummy.State.IDLE_GUARD  # drop it
 	pd.peril_cooldown = 0.0
 	var lunge_ok := pd.start_lunge()
@@ -1128,7 +1128,7 @@ func _run_dummy_suite() -> void:
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
 	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.62 (gap 0.20), stab 0.65 (gap 0.24), heavy slash 0.62 (D20 fairness floor: stabs at or above the taught lunge windup); A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.65, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
-	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.1 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
+	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.45 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.45 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
 	dummy.plane = Vector2(8.0, 12.0)
@@ -1180,7 +1180,7 @@ func _run_dummy_suite() -> void:
 	player.plane = dummy.plane + Vector2(0.0, 0.9)
 	var ok_sweep := dummy.start_sweep()
 	await step(1)  # the telegraph nodes and the sword colour update in _update_visuals
-	check("P10 start_sweep -> WINDUP: red ring telegraph at the 1.1-tile radius, RED sword from windup start, cooldown armed (%.2f s)" % dummy.peril_cooldown, ok_sweep and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "sweep" and dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible and dummy.sword.modulate == TrainingDummy.TELEGRAPH_RED and dummy.peril_cooldown > Cfg.PERIL_COOLDOWN - 0.05)
+	check("P10 start_sweep -> WINDUP: red ring telegraph at the 1.45-tile radius, RED sword from windup start, cooldown armed (%.2f s)" % dummy.peril_cooldown, ok_sweep and dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "sweep" and dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible and dummy.sword.modulate == TrainingDummy.TELEGRAPH_RED and dummy.peril_cooldown > Cfg.PERIL_COOLDOWN - 0.05)
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	dummy.facing_angle = PI  # STRIKE does not track: face AWAY from the player (+y) to prove the 360 degrees
 	hp_p = player.hp
@@ -1204,6 +1204,32 @@ func _run_dummy_suite() -> void:
 	check("P10 dash i-frames are live heading into the sweep's resolve point", ok_sweep and player.invulnerable and not dummy.swing_resolved)
 	await wait_until(func(): return dummy.swing_resolved, 10)
 	check("P10 a dash through the sweep's resolve point dodges it: 'miss', no damage (hp %d, last_kind %s)" % [player.hp, last_kind], last_kind == "miss" and player.hp == hp_p)
+	await wait_until(func(): return player.state == Player.State.IDLE, 30)
+	# -- P13: sweep radius 1.45 (D23): the fairness boundary on both sides.
+	# The windup drift (1.5 tiles/s toward the player, stopping at 1.2) runs
+	# through the 0.65 s windup, so placements are quoted at the resolve.
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(1.30, 0.0)  # drift settles at 1.2: outside the old 1.1 ring, inside the new 1.45
+	var ok_p13 := dummy.start_sweep()
+	hp_p = player.hp
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)  # STRIKE entry resets swing_resolved; only then is the flag a live signal
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	check("P13 sweep radius 1.45 (D23): a player at 1.30 tiles, safe under the old 1.1 ring, is now caught for 22 (hp %d -> %d, last_kind %s)" % [hp_p, player.hp, last_kind], ok_p13 and player.hp == hp_p - Cfg.SWEEP_DAMAGE and last_kind == "sweep")
+	await wait_until(func(): return not Hitstop.active(), 30)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.hp = hp_p  # fixture restore: the caught sweep's 22 is spent proving the ring, the suite downstream budgets its own damage
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8.0, 12.0)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(2.60, 0.0)  # drift closes ~0.98, leaving ~1.63 at the resolve: outside the new ring
+	ok_p13 = dummy.start_sweep()
+	hp_p = player.hp
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	var p13_sep := dummy.plane.distance_to(player.plane)
+	check("P13 a player at 2.60 tiles is still outside the new 1.45 ring at the resolve (separation %.2f tiles): no damage (hp %d)" % [p13_sep, player.hp], ok_p13 and player.hp == hp_p and p13_sep > Cfg.SWEEP_RADIUS)
 	await wait_until(func(): return player.state == Player.State.IDLE, 30)
 	# perilous lunge: red line telegraph, facing locks at windup end, 2.2-tile
 	# dash, thrust at dash end
@@ -1774,7 +1800,7 @@ func _run_feel_v2_suite() -> void:
 	check("F7 sweep: whoosh_perilous at STRIKE entry; the ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.visible and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
 	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
-	check("F7 the completed sweep ribbon is the full ring at the real 1.1-tile radius (span %.1f deg of 360, r %.1f)" % [w.x, w.y], w.x >= 335.0 and w.x <= 360.0 and absf(w.y - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5)  # a 16-segment ring never samples exactly +180 deg (it wraps to -180), so it measures 337.5
+	check("F7 the completed sweep ribbon is the full ring at the real 1.45-tile radius (span %.1f deg of 360, r %.1f)" % [w.x, w.y], w.x >= 335.0 and w.x <= 360.0 and absf(w.y - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5)  # a 16-segment ring never samples exactly +180 deg (it wraps to -180), so it measures 337.5
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = 0.0
@@ -2415,7 +2441,10 @@ func _run_feel_v6_suite() -> void:
 	check("D16 phase 3 gating: 12 decisions at ring range pick only the sweep (sweeps %d, leaked %d)" % [sweep_picks, leaked], leaked == 0 and sweep_picks == 12)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	# advancement: stand off, let the dummy close to its ring and sweep; out
-	# of the ring every sweep is an escape, and 2 escapes end the phase
+	# of the ring every sweep is an escape, and 2 escapes end the phase.
+	# D23 amended the geometry: the ring is 1.45 and the dummy stops at 1.2
+	# to sweep, so standing still is inside it now; the player is pinned out
+	# of the ring through each windup, the out-of-the-ring escape D17 counts.
 	player.hp = player.max_hp
 	player.plane = Vector2(8.0, 8.0)
 	dummy.plane = Vector2(8.0, 12.5)
@@ -2423,6 +2452,8 @@ func _run_feel_v6_suite() -> void:
 	frames = 0
 	while dummy.phase == 3 and frames < 3600:
 		frames += 1
+		if dummy.state == TrainingDummy.State.WINDUP and dummy.attack_kind == "sweep":
+			player.plane = dummy.plane + (player.plane - dummy.plane).normalized() * 2.2
 		await physics_frame
 	check("D16 phase 3 advances after 2 sweeps survived or escaped (phase %d, trail %s, player hp %d)" % [dummy.phase, str(phase_trail), player.hp], dummy.phase == 4 and phase_trail == [2, 3, 4] and player.hp > 0.0)
 	check("D16 the prompt follows: phase 4 teaches the Mikiri answer", hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("MIKIRI"))
