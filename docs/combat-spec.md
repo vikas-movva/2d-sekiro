@@ -1,0 +1,344 @@
+# Combat Specification (Formal)
+
+Status: living specification, initial formalization, 2026-12-17. This document describes the combat system as the code implements it today. It is the formal companion to docs/combat-system.md: that document is the design intent and the numbers table, this one is the state machines, the timers, and the invariants a verifier (human, test suite, or model checker) can check. Sources, in the order this document trusts them when they disagree: game/scripts/combat/combat_config.gd (class Cfg), game/scripts/combat/combatant.gd, game/scripts/player/player.gd, game/scripts/enemies/training_dummy.gd. Where the code and the design table disagree, this spec describes the code and flags the disagreement as a gap.
+
+In flight: pass v10 (decision D20) is being implemented in parallel and will change three things described here. The deathblow readiness rule (Section 4.4 and INV-15) loses its HP-threshold path. The posture charges in strike resolution (Section 2) gain scaling by the struck combatant's missing HP. The DeflectSpark lifetime and tracking (INV-43) and the floor mark fade (INV-44) change. Sections touched by v10 are flagged inline with the marker V10.
+
+## Terms
+
+- Combatant: any fighter in the arena. In the prototype there are exactly two, the player and the training dummy. Both share the base class Combatant.
+- Plane: the authoritative 2D position of a combatant, in tile units. The screen position is a projection of the plane and never feeds back into logic.
+- Physics tick: one step of the physics clock. The project uses the engine default of 60 ticks per second, so one tick is 1/60 second, about 0.0167 s. Timers in this spec are given in seconds with the nominal tick count in parentheses. A timer exits on the first tick where its accumulated time reaches or passes its duration, so a 0.34 s timer (20.4 ticks) exits on tick 21.
+- State time: the seconds a combatant has spent in its current state, accumulated once per physics tick. Entering a state resets it to zero.
+- Strike: one swing's attempt to affect a target. A strike has a kind: slash, stab, sweep, or thrust. It resolves exactly once, at its resolve point.
+- Resolution: the outcome of a strike against one defender, computed by Combatant.take_strike. The possible outcomes are deflect, block, mikiri, hit, sweep (a landed unblockable hit), and miss.
+- Guard: the fixed-duration defensive state entered by a deflect press. Its first part is the deflect window, its remainder is the block window.
+- Posture: the second resource bar. It fills through guard interactions and empties by decay. At maximum it breaks.
+- Posture break: the transition into the broken condition when posture reaches maximum. For the player it means the STAGGERED state. For the dummy it opens the deathblow window.
+- Deathblow: the execution attack that kills a deathblow-ready dummy outright, regardless of its remaining HP.
+- Hitstop: a global freeze timer. While it runs, combatants do not advance any state timer, posture timer, or knockback. Input is still polled.
+- Contact resolution: a strike resolution that reached a body or a guard: hit, block, deflect, mikiri, or a miss caused by dash invulnerability. A swing that resolves into empty air is not a contact resolution.
+- Phase: the teaching stage of the encounter, 1 to 5, owned by the dummy. It gates which moves the dummy may select and nothing else.
+
+## 1. The shared clock and freeze rules
+
+Every combat timer in the game advances inside _physics_process, once per physics tick, by that tick's delta. No combat logic runs on the render clock.
+
+Hitstop is a single global value (Hitstop.remaining). Triggering it sets it to the larger of its current value and the new duration, so a trigger never shortens a running freeze. It ticks down once per frame from the arena floor and floors at zero. While it is positive:
+
+- The player polls input first, then returns without ticking state. Presses captured during a freeze enter the normal input buffers and are never dropped.
+- The dummy returns without ticking state.
+- The shared Combatant step (knockback integration, posture decay) is skipped for both fighters.
+
+The deathblow is the one beat that does not use hitstop. Its 0.45 s length is the player's DEATHBLOW_EXEC state timer (Section 3), because a global freeze would stall that very timer and double the beat.
+
+## 2. Strike resolution (shared by both combatants)
+
+Combatant.take_strike is the single place a strike resolves. Its inputs are the damage, the posture charge the defender pays on a block (zero means the generic block cost), the attacker, whether the swing is heavy, and the strike kind. It proceeds in a fixed order:
+
+1. If the defender is invulnerable (dash i-frames), the outcome is miss. Nothing else happens to either fighter.
+2. The defender's guard answer is computed (Section 3.3 for the player, Section 4.3 for the dummy).
+3. If the strike kind is sweep, the guard answer is discarded and replaced with none. A sweep can never be deflected, blocked, or countered, whatever the guard says.
+4. The outcome branch runs, exactly one per strike per defender:
+
+- Deflect: the attacker pays posture (26, or 34 if the deflected swing is heavy). The attacker is shoved 0.5 tiles away from the defender. Hitstop 0.09 s (about 5 ticks). The deflect camera tier fires. The strike_resolved signal emits deflect on the defender. The attacker's deflected hook runs (the player recoils, the dummy does nothing).
+- Mikiri: only a thrust can produce this (Section 3.3). The attacker pays 40 posture, is shoved 0.3 tiles, and is committed to its extended recover. Hitstop 0.12 s (about 7 ticks). No damage or posture reaches the defender.
+- Block: the defender pays posture: the strike's own charge if it carries one (the player's swings charge the dummy 8, 8, or 12 by swing), otherwise 14, or 20 if heavy. The defender is pushed 0.12 tiles. Hitstop 0.03 s (about 2 ticks).
+- Hit (guard answer none): the defender loses HP, clamped so HP never reports below zero. Death is decided here (Section 2.1). The victim enters its hit reaction. Knockback is 0.35 tiles, or 0.45 if heavy. Hitstop 0.05 s (3 ticks). One floor mark spawns at the contact point. A landed sweep reports its outcome under the kind sweep and takes the heavy shake tier, but is otherwise this branch.
+- Miss: no resource, position, or timer changes on either side. It still counts as a contact resolution for the pressure rules (Section 4.5), because the strike reached the defender's space and was answered by invulnerability.
+
+Posture charges are flat constants today. V10: every posture charge in this section gains a multiplier from the struck combatant's missing HP fraction.
+
+### 2.1 Death inside resolution
+
+If a hit brings HP to zero and the combatant was not already dead, the dead flag is set first, the killing strike's kind is recorded, HP is stored, and only then do the hp_changed and died signals fire, each exactly once for that change. A corpse takes no further posture (apply_posture returns at once), no knockback, and no body collision.
+
+### 2.2 Posture application
+
+apply_posture is the single entry for posture gains. It clamps the result into the range 0 to max posture, restarts the decay pause timer, emits posture_changed, and, if posture reached maximum while not already broken, sets broken and fires posture_broken exactly once, then runs the fighter's break reaction. Posture gains on a corpse are refused.
+
+### 2.3 Posture decay
+
+Once per tick, if the decay pause has elapsed, the fighter is not broken, and the fighter is not guarding, posture falls by its decay rate times delta, floored at zero. The decay pause restarts on every posture gain: 1.1 s (66 ticks) for the player, 1.4 s (84 ticks) for the dummy. Decay rates: player 12 per second, dummy 6 per second. The dummy's rate is forced to zero under the pressure conditions of Section 4.5. Guarding here means the shared is_guarding test: the player in GUARD, the dummy in any of its guarding states.
+
+### 2.4 Knockback
+
+A knockback request of distance d sets a slide velocity of sqrt(2 x 22 x d) tiles per second away from the source, which the linear decay of 22 tiles per second squared stops after exactly d tiles. Integration is trapezoidal, so the realized displacement equals the request at any tick rate. Knockback does not integrate while hitstop is active and is refused for corpses.
+
+### 2.5 Body collision
+
+After each physics frame's movement, living combatants with a body radius (player 0.30 tiles, dummy 0.38 tiles) are separated if they overlap. The correction splits along the center line by body share: the player absorbs 75 percent, the dummy 25 percent, with a residual pass so the pair always ends separated, including against the arena walls. Corpses are skipped.
+
+## 3. The player state machine
+
+The player has ten states: IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD, RECOIL, DRINK. Movement speed is 8 tiles per second in IDLE and 40 percent of that (3.2) in GUARD. In every other state the player does not move voluntarily. Facing updates in IDLE, GUARD, and ATTACK only.
+
+### 3.1 IDLE
+
+The resting state, entered from spawn, from the end of any committed state, from stagger recovery, and from the end of the deathblow beat. Exits:
+
+- Attack press: start swing 0 of the combo, enter ATTACK.
+- Guard press: enter GUARD with guard age zero.
+- Dash press, if the dash cooldown has expired: enter DASH.
+- Heal press, if flask charges remain: enter DRINK.
+- Posture break (from any state): enter STAGGERED.
+- Open hit: enter HITSTUN, or DEAD if the hit killed.
+
+### 3.2 ATTACK
+
+One state covers all three combo swings. Swing data by index (windup, active, recover, damage, block posture charge, lunge distance):
+
+- Swing 0: 0.16, 0.08, 0.22 s. Damage 12, charge 8, lunge 0.55 tiles. Total 0.46 s (about 28 ticks).
+- Swing 1: 0.16, 0.08, 0.22 s. Damage 12, charge 8, lunge 0.55 tiles. Total 0.46 s.
+- Swing 2 (heavy): 0.22, 0.10, 0.30 s. Damage 20, charge 12, lunge 0.70 tiles. Total 0.62 s (about 37 ticks).
+
+The swing resolves once, when the active phase reaches 45 percent (0.036 s into swing 0 and 1's active, 0.045 s into swing 2's). At the resolve, the first living enemy inside 1.6 tiles and a 55 degree half-arc of facing is struck. If that enemy is deathblow-ready and inside 2.5 tiles, the strike becomes a deathblow instead (Section 3.8). The attacker-side whoosh cue fires once at active phase entry. During the active phase the player lunges forward along facing by the swing's lunge distance, eased so the speed reaches zero at the end of the active phase.
+
+Chaining: an attack press during ATTACK sets the combo buffer (0.35 s, 21 ticks). If the buffer is alive when a swing's active phase ends and the swing is not the heavy, the next swing starts at once, skipping the rest of recovery. If no chain is buffered, the state ends when windup plus active plus recover has elapsed, through the buffer consumption of Section 3.10.
+
+Early exits: the player's own swing being deflected enters RECOIL (only from ATTACK, and not if broken or dead). A posture break enters STAGGERED. An open hit enters HITSTUN or DEAD.
+
+### 3.3 GUARD and the guard answer
+
+GUARD lasts exactly 0.34 s (exits on tick 21). Its age, guard_age, decides the guard answer for any strike that reaches the player:
+
+- Strike kind thrust: mikiri if guard_age is at most 0.16 s (9.6 ticks), otherwise none. A thrust is never blocked.
+- Strike kind sweep: none, always (also forced in take_strike).
+- Any other kind: the strike must be frontal, meaning the attacker's bearing is within 75 degrees of facing, or the attacker is the lock-on target. If not frontal, none. If frontal: deflect if guard_age is at most 0.16 s, block if it is past 0.16 s.
+
+Releasing the deflect input does nothing; the guard ends on its timer only. A guard press during a live guard is ignored and never re-arms the window, with one exception: a press in the final 0.06 s (about 4 ticks) buffers a renewal that starts a fresh guard the tick this one expires. An attack or dash press after the deflect window cancels the guard immediately and starts that action, clearing all input buffers. An attack or dash press inside the window is buffered and fires when the guard ends.
+
+### 3.4 DASH
+
+Duration 0.18 s (exits on tick 11). Speed 16 tiles per second for a total of 2.88 tiles, eased out over the final 0.06 s so the stop is not a wall. Direction is the movement input, or facing if no input. Invulnerability (i-frames) holds while state time is under 0.15 s (9 ticks). The dash cooldown is 0.8 s (48 ticks) from dash start. Three body afterimages spawn at 0.03 s intervals, each fading over 0.15 s. Entering any state other than DASH clears invulnerability, so i-frames can never leak into another state.
+
+### 3.5 HITSTUN
+
+Duration 0.25 s (15 ticks), entered on any open hit that does not kill. Presses during hitstun buffer at the state's remaining time and fire when it ends. Exit is through the buffer consumption of Section 3.10.
+
+### 3.6 RECOIL
+
+Duration 0.42 s (exits on tick 26), entered when the dummy deflects the player's swing (Section 4.6). It is an open state: strikes land on the player normally during it. Presses buffer exactly as in hitstun and fire at its end. The 0.42 s length is load bearing: the riposte that follows a dummy deflect resolves 0.504 s after the deflect, and a guard started the tick recoil ends has its deflect window covering that moment with slack.
+
+### 3.7 STAGGERED (player posture break)
+
+Entered from any state the tick posture reaches maximum. Duration 1.0 s (60 ticks). Hits during stagger do not change the state (a killing hit still enters DEAD). Presses during stagger are not buffered by any press handler and are lost. On expiry, posture is set to 40 percent of maximum, broken clears, the unbroken signal fires, and the player enters IDLE.
+
+### 3.8 DEATHBLOW_EXEC
+
+Duration 0.45 s (27 ticks), entered from ATTACK at the resolve point when the struck enemy is deathblow-ready within 2.5 tiles. Entering it calls the enemy's execute_deathblow. This state is the only timer for the deathblow beat: no global hitstop is triggered. The camera zoom punch rides this state. Exit to IDLE on the timer.
+
+### 3.9 DRINK (healing flask)
+
+The flask holds at most 3 charges. DRINK lasts 0.9 s (54 ticks), standing still. The charge is spent at drink start, not at completion. Healing delivers 40 HP evenly across the drink (44.4 HP per second), clamped at maximum HP. The flask_raise cue fires once at start. If the drink completes uninterrupted, the flask_done cue fires once and the state ends. A hit interrupts the drink into HITSTUN or DEAD and keeps only the healing already delivered. Charges refill only on the player's death and on a fresh start, never on an enemy kill.
+
+### 3.10 Input buffers and their priority
+
+Four buffers exist: attack, guard, dash, heal. Each is a countdown timer. A press that cannot act at once sets its buffer, typically to 0.18 s (about 11 ticks) or to the remaining time of the current committed state when that is longer. Buffers decay after the state logic each tick, so a press made on a state's final tick is still live when the state ends. When a committed state ends, buffers consume in a fixed priority: attack first, then guard, then dash (only if its cooldown allows), then heal last (only if charges remain). Consuming any buffer clears all the others. A guard cancel (Section 3.3) also clears all buffers.
+
+Auxiliary player timers: dash cooldown 0.8 s (Section 3.4). Deflect chain: consecutive deflects or Mikiri counters within 1.2 s (72 ticks) of each other raise a chain step, at most 5 steps; the spark scale and cue pitch multiplier is 1 plus 0.15 per step past the first. The chain resets when the gap exceeds 1.2 s.
+
+### 3.11 DEAD (player)
+
+Entered from the hit reaction when HP reached zero. The died signal has already fired inside take_strike. On death, the kill streak resets to zero and the flask refills (both happen on the died signal). DEAD has no timer exit in-scene; recovery is the scene reload performed by the reset flow, which also restores the teaching phase the player died in (Section 4.7).
+
+## 4. The training dummy state machine
+
+The dummy has seven states: IDLE_GUARD, ADVANCE, WINDUP, STRIKE, RECOVER, STAGGERED, DEAD. It respawns after death and the encounter continues.
+
+### 4.1 IDLE_GUARD
+
+The resting state, and a guarding state (Section 4.3). The dummy faces the player at 9 radians per second. It makes no decision until 0.8 s (48 ticks, DUMMY_PATTERN_GAP) have passed in the state, and none at all while the player is dead or beyond the 14 tile aggro range. Its decision depends on the phase (Section 4.7): advance if out of reach, otherwise start its phase's attack. From phase 5 it first rolls for a perilous attack (Section 4.4).
+
+### 4.2 ADVANCE
+
+A guarding state. The dummy moves toward the player at 5.0 tiles per second, or 9.0 under pressure (Section 4.5). It stops and returns to IDLE_GUARD at strike range plus 0.5 tiles of slack (2.2 tiles), at 1.2 tiles in phase 3 (sweep pick range), or if the player leaves the aggro range. Crossing into the lunge band during an advance grants one lunge roll per advance entry (phase 5 only).
+
+### 4.3 The dummy guard answer
+
+The dummy guards in IDLE_GUARD, ADVANCE, WINDUP, and STRIKE. Its guard is omnidirectional hyper-armor: any player strike in those states resolves as block (or deflect under Section 4.6), costs posture, deals no HP damage, and never interrupts a swing in progress. In RECOVER, STAGGERED, and DEAD it is open: strikes resolve as hits. Windup and strike states take no hit knockback; only the 0.12 tile block push moves a guarding dummy, plus the 0.5 tile deflect shove.
+
+### 4.4 WINDUP and STRIKE
+
+WINDUP duration is per swing (table below). During windup the dummy drifts toward the player at 1.5 tiles per second, stopping at 1.2 tiles of separation, and turns toward the player at 9 radians per second. Facing locks when STRIKE begins. Entering WINDUP with a perilous attack fires the perilous_warn cue once. A delayed swing fires the delayed_hold cue once, at 70 percent of its windup.
+
+STRIKE duration (the active phase) is 0.12 s for a slash, 0.10 s for a stab, 0.16 s for a sweep, and 0.22 s for a lunge (its dash). The strike resolves once, at 45 percent of the active phase (slash 0.054 s, stab 0.045 s, sweep 0.072 s), except the lunge, which resolves at dash end. Hit tests at the resolve:
+
+- Slash: player within 1.7 tiles and a 60 degree half-arc of facing. Damage 18, or 28 if heavy.
+- Stab: player within 1.9 tiles and a 12 degree half-arc. Damage 18.
+- Sweep: every living combatant within 1.1 tiles, all directions. Damage 22, kind sweep.
+- Lunge: the dummy dashes 2.2 tiles over the 0.22 s along the locked facing. At dash end, the player is hit if within 0.9 tiles and 30 degrees of the lunge direction. Damage 30, kind thrust.
+
+After a slash or stab resolves, the dummy waits out the rest of the active phase plus the swing's gap, then either starts the next swing's WINDUP or, after the last swing, enters RECOVER. After a sweep or lunge it enters RECOVER at the end of the active phase.
+
+Combo table (windup, gap after the swing, heavy flag). The last swing of each combo has gap zero because RECOVER follows it:
+
+- Combo A: slash 0.55, gap 0.25. Slash 0.48, gap 0.22. Slash 0.62, heavy.
+- Combo B: slash 0.58, gap 0.30. Slash 0.68, heavy.
+- Combo C: stab 0.55, gap 0.20. Stab 0.60, gap 0.24. Slash 0.62, heavy.
+- Combo D: slash 0.55, gap 0.25. Slash 0.95, delayed flag, gap 0.22. Slash 0.62, heavy.
+- Combo E: slash 0.55, gap 0.25. Slash 0.40, quickened flag, gap 0.22. Slash 0.62, heavy.
+- Teach slash (phase 1 only): slash 0.55, alone.
+- Riposte (Section 4.6): one slash or stab, windup 0.45, alone.
+- Sweep: windup 0.65. Lunge: windup 0.62.
+
+The AI never selects the same combo twice in a row. Forced starters used by tests (start_combo, start_sweep, start_lunge) bypass phase gating but refuse while the dummy is dead or staggered, and the perilous starters also refuse while the perilous cooldown runs.
+
+### 4.5 Perilous attacks and their cooldown
+
+Sweep and lunge share one cooldown: at least 3.5 s (210 ticks) between perilous attacks, started the moment one begins. In phase 5 the AI rolls for them only in their zones: the sweep when the player is inside 1.2 tiles (35 percent chance per decision), the lunge when separation is between 1.8 and 3.4 tiles (45 percent chance per decision, and one roll per advance entry into the band). Phases 3 and 4 start their one perilous attack directly and never roll for the other.
+
+### 4.6 Pressure
+
+The pressure system punishes camping outside strike range. Its clock, no_resolution_time, advances once per tick while all of these hold: a living player exists, the dummy is not STAGGERED and not DEAD, and the separation is greater than strike range (1.7 tiles). Note that the clock runs in every other dummy state, including WINDUP, STRIKE, and RECOVER. Stepping into range pauses the clock but does not clear it.
+
+At 2.5 s (150 ticks) pressure engages: the pressure_sting cue fires once per engagement, the dummy's posture decay is paused (it is already paused while the clock counts, below), and ADVANCE speed becomes 9.0 tiles per second. Pressure and the clock both reset to zero only on a contact resolution on either side, or on respawn. A swing that resolves into air resets neither.
+
+Decay interaction: while a living player is beyond strike range and the dummy can fight, the dummy's posture decay rate is zero, whether or not pressure has engaged yet. While pressure is engaged the rate is zero unconditionally.
+
+### 4.7 The dummy deflect and riposte (phase 5 only)
+
+While in IDLE_GUARD or ADVANCE in phase 5, each player strike the dummy blocks increments a counter and refreshes a sliding 2.5 s (150 tick) window. Blocks taken in WINDUP or STRIKE never count, hits on an open dummy never count, and phases 1 to 4 never count. If the window lapses, the counter and the arm both clear. At 3 counted blocks the dummy is armed. The next player swing into its standing guard then resolves as deflect instead of block: the arm is consumed, the counter and window clear, the player pays the standard deflect posture charge and recoils (Section 3.6), and the dummy immediately starts a riposte from WINDUP: one light swing with a 0.45 s (27 tick) windup, a slash if the deflect happened inside 1.25 tiles of separation, a stab at or beyond 1.25 tiles. The stab is a normal deflectable strike, never perilous. The form is chosen from the separation at the deflect moment, before the deflect shove moves anyone.
+
+### 4.8 STAGGERED (the deathblow window) and deathblow readiness
+
+A posture break enters STAGGERED for exactly 3.0 s (180 ticks, DEATHBLOW_WINDOW). The dummy is open in this state. If the window expires, posture is set to 50 percent of maximum, broken clears, the unbroken signal fires, and the dummy returns to IDLE_GUARD.
+
+The dummy is deathblow-ready when it is not dead and either of these holds: it is in STAGGERED, or its HP is at or below 30 percent of maximum (36 of 120). The HP path has no window and lasts until the dummy dies or its HP rises above the threshold (nothing in the prototype heals the dummy, so in practice it lasts until death). V10: the HP path is removed. Readiness then holds only in STAGGERED, and this section and INV-15 change with it.
+
+execute_deathblow sets HP to zero, marks the dummy dead, fires hp_changed and died, and enters DEAD with the deathblow impact treatment. Note, as a matter of code fact: execute_deathblow itself checks only that the dummy is not already dead. The readiness condition is enforced by its caller, the player's swing resolution (Section 3.2). See GAP-1.
+
+### 4.9 RECOVER
+
+Duration 1.1 s (66 ticks), an open state. A Mikiri counter replaces it with an extended recover of 1.1 plus 0.4, total 1.5 s (90 ticks). Exit to IDLE_GUARD on the timer.
+
+### 4.10 DEAD and respawn
+
+DEAD is entered exactly once per death; re-entry is refused so the respawn timer never restarts. The corpse holds as a white silhouette for 2 frames (about 0.033 s) and then hides. At 2.0 s (120 ticks) the dummy respawns at its spawn point with full HP, zero posture, broken cleared, and all transient combat state reset: combo, peril cooldown, pressure and its clock, the deflect counter, window and arm, knockback velocity, and every presentation node. The teaching phase and its counters deliberately survive respawn. Respawn enters IDLE_GUARD.
+
+An HP death and a deathblow death take the same DEAD path. The only difference is the impact treatment on entry.
+
+### 4.11 Teaching phases
+
+Phases advance exactly one step at a time, only through _advance_phase, and only on demonstrated answers. There are no timers and no fail states. Counters reset on each advance and persist across respawns within a phase.
+
+- Phase 1: the dummy throws only the teach slash. Advance: 3 player deflects of the dummy's strikes.
+- Phase 2: the dummy runs only combo A. Advance: a posture break on the dummy, followed by a deathblow while that break's lesson is owed. An HP-threshold deathblow with no break before it does not advance the phase. V10: with the HP path removed, this gate is unchanged in effect, because it already required the break first.
+- Phase 3: the dummy throws only the sweep, closing to sweep range first. Advance: 2 sweeps that resolved with no damage to the player while the player lived. A sweep the player eats never counts, and a killing sweep never counts. A sweep answered by dash i-frames counts as contact for pressure but still counts as a survived sweep here, because the player took no damage.
+- Phase 4: the dummy throws only the lunge, and only from its band; inside the band minimum it holds its guard. Advance: 1 Mikiri counter.
+- Phase 5: the full moveset, plus the deflect and riposte system of Section 4.7, plus two one-time lessons delivered through the HUD prompt: the guard lesson on first entry, and the flask lesson armed by the first hit or sweep that hurts the player in phase 5 while flask charges remain. Each lesson shows once per run.
+
+Retry rule: when the player dies in a phase above 1, that phase is recorded in a run-scoped static. The scene reload that follows restores it and consumes the record. A reset pressed while alive records nothing and returns to phase 1. A cold start begins at phase 1.
+
+Phases gate move selection only. No damage, posture, timing, or range number changes with phase.
+
+## 5. Presentation timers that carry rules
+
+These are visual, but the suite asserts several of them, so they are specified here.
+
+- DeflectSpark: the contact spark lives 0.2 s (12 ticks) on the physics clock, spawned at the screen midpoint between the two fighters at the resolution moment, at a fixed position. V10: it will track the live midpoint of the two fighters and live 0.5 s.
+- Floor marks: at most 32 live. Each spawns at the blade contact point of an open hit (the victim's edge toward the attacker) and expires at 2.0 s (120 ticks). The oldest is evicted first at the cap. V10: the fade becomes 0.5 s.
+- Swing trail: a ribbon along the swing arc during the active phase, fading over 0.15 s (9 ticks).
+- Hit flash: the victim's body flashes white for 0.08 s on HP damage. The guarding dummy's ring flashes red for 0.10 s when posture lands through a block.
+- Telegraphs: a perilous telegraph's alpha is a pure function of windup progress, filling from 0.4 to 0.9 and holding 0.9 through the strike. The danger mark's scale is 0.9 plus 0.35 times the same progress.
+- Camera shake (trauma model): each event adds trauma equal to the square root of its tier's pixels over 10, clamped so trauma never exceeds 1. Trauma decays linearly at 2.5 per second. The output amplitude is 10 times trauma squared pixels. The shake is frozen while hitstop is active. Event tiers in pixels: light hit 3, heavy hit 5, deflect 4 (plus a 3 px directional kick), mikiri 6, block 2, posture break 8, deathblow 10 (plus rotation up to 1.5 degrees), player death 9.
+- Posture bars tween over 0.12 s. A posture rise of at least 4 flashes the floating bar orange for 0.06 s; a rise of at least 26 (a deflect-tier charge) flashes it white for 0.10 s at 1.3 times scale.
+
+## 6. Invariants
+
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 502 checks at the time of writing) relates to it. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+
+### Resources
+
+- INV-1. Posture always stays within 0 and max posture, for both combatants. (apply_posture clamps, decay floors at zero, stagger exits set explicit fractions.) Coverage: point checked throughout the suites. No per-tick sweep.
+- INV-2. HP always stays within 0 and max HP. Damage clamps at zero; the flask heal clamps at maximum. Coverage: point checked.
+- INV-3. The died signal fires at most once per life, and hp_changed fires exactly once per actual HP change. Coverage: scenario checked for ordinary deaths. The simultaneous-event case is not checked (GAP-4).
+- INV-4. A corpse gains no posture, takes no knockback, is skipped by body collision, and cannot be struck for effect. Coverage: partially scenario checked (respawn and death checks). No check strikes a corpse directly through take_strike.
+
+### Guard and deflect
+
+- INV-5. The player's guard lasts exactly 0.34 s from its press regardless of input release, and release_guard changes nothing. Coverage: scenario checked (the player suite drives guards by frame counts).
+- INV-6. A guard press during a live guard never re-arms the deflect window. The only renewal is the buffered one in the final 0.06 s, and it starts only after the live guard expires. Coverage: scenario checked (mash-proof checks, D14 and D15 suites).
+- INV-7. A strike against the guarding player resolves deflect only if guard age is at most 0.16 s and the strike is frontal (75 degree arc or the lock-on target); block only if past the window and frontal; otherwise hit. Coverage: scenario checked for slash kinds, including behind-arc cases.
+- INV-8. A sweep never resolves as deflect, block, or mikiri against any defender, whatever the guard state. Coverage: scenario checked (phase 3 and sweep checks).
+- INV-9. A thrust against the guarding player resolves mikiri if and only if guard age is at most 0.16 s; it never resolves block. Coverage: scenario checked for the facing-forward case. There is no facing condition on the mikiri branch at all, and no check covers a back-turned mikiri (GAP-6).
+- INV-10. Each swing resolves at most once per defender. Coverage: scenario checked implicitly by event counts in the resolution-waiting helpers.
+
+### Posture and breaks
+
+- INV-11. posture_broken fires exactly once per break, on the transition into broken only. Coverage: scenario checked (break and window checks).
+- INV-12. While broken, posture does not decay. The player's stagger exit sets posture to exactly 40 percent of maximum; the dummy's window expiry sets exactly 50 percent. Coverage: scenario checked for both exits.
+- INV-13. Posture decays only after the decay pause since the last posture gain (1.1 s player, 1.4 s dummy), only while not broken and not guarding, and for the dummy only when the pressure decay pause of INV-21 does not apply. Coverage: point checked.
+- INV-14. An open hit adds no posture to its victim. Posture moves only through block charges, deflect charges, and the Mikiri charge. Coverage: point checked (hit checks assert HP and posture separately in several places, not universally).
+
+### Deathblow
+
+- INV-15. A deathblow executes only when the dummy was deathblow-ready at the resolving attack (STAGGERED, or HP at or below 30 percent of maximum) and within 2.5 tiles. V10: the HP clause is removed. Coverage: scenario checked for both paths, including the phase 2 gate. The executor function itself does not re-check readiness (GAP-1).
+- INV-16. The deathblow beat has exactly one timer, the player's 0.45 s DEATHBLOW_EXEC state. No global hitstop is triggered by a deathblow. Coverage: scenario checked (the deathblow-freeze contract block).
+- INV-17. The dummy's STAGGERED lasts exactly 3.0 s unless death intervenes, and its expiry restores exactly 50 percent posture and clears broken. Coverage: scenario checked.
+
+### Pressure
+
+- INV-18. The pressure clock advances only while a living player exists, the dummy is neither STAGGERED nor DEAD, and separation exceeds 1.7 tiles. It advances in every other dummy state, including mid-swing. Coverage: scenario checked for the camping case (the v7 kite fixture). Clock behavior during the dummy's own WINDUP and STRIKE is not checked (GAP-5).
+- INV-19. Pressure engages only when the clock reaches 2.5 s, and pressure_sting fires exactly once per engagement. Coverage: scenario checked, including the cue count.
+- INV-20. Pressure and its clock reset only on a contact resolution on either side, or on respawn. A swing resolving into air resets neither. Coverage: scenario checked (the v8 contact-only proof checks).
+- INV-21. While the clock's conditions hold, the dummy's posture decay rate is zero. While pressure is engaged, ADVANCE speed is exactly 9.0 tiles per second and no other movement number changes. Coverage: scenario checked for decay pause and burst speed.
+
+### The dummy deflect
+
+- INV-22. Counted blocks come only from player strikes blocked while the dummy is in IDLE_GUARD or ADVANCE in phase 5. Mid-swing blocks and open hits never count, and phases 1 to 4 never count. Coverage: scenario checked (v8 and v9 suites).
+- INV-23. The arm requires 3 counted blocks inside a sliding 2.5 s window that each counted block refreshes. Window lapse clears both counter and arm. Coverage: scenario checked for arming under spam; the lapse case is checked in the v8 suite.
+- INV-24. An armed dummy deflects exactly the next player swing into its standing guard, exactly once: the arm is consumed, the player pays 26 or 34 posture, and the player enters RECOIL if it was attacking and is neither broken nor dead. Coverage: scenario checked, including the heavy charge and the recoil.
+- INV-25. A riposte follows each dummy deflect exactly once, with a 0.45 s windup, in slash form inside 1.25 tiles of separation at the deflect moment and stab form at or beyond it. It deals light damage and is never perilous. Coverage: scenario checked both forms (v9 suite), including the answer windows against it.
+
+### Flask, streak, and run state
+
+- INV-26. Flask charges stay within 0 and 3, are spent exactly at drink start, and refill only on player death or fresh start. A dummy kill never refills. Coverage: scenario checked (v8 flask checks).
+- INV-27. A drink heals at most 40 HP in total and never above maximum HP. An interrupted drink keeps only what was delivered. flask_raise fires exactly once per drink start; flask_done fires if and only if a drink completes uninterrupted. Coverage: scenario checked, including cue counts (v9).
+- INV-28. The kill streak increments exactly once per enemy death, from either a deathblow or an HP kill. Player death resets the live streak to zero. The best streak never decreases within a run. Coverage: scenario checked (v8 streak checks).
+- INV-29. The retry phase record is written only on a player death in a phase above 1, is restored exactly once by the next spawn, and is consumed by that restore. A reset while alive writes nothing. Coverage: scenario checked through the real scene reload (v7 suite).
+
+### Clock, movement, and space
+
+- INV-30. While hitstop is active, no state timer, posture timer, knockback, deflect chain timer, or camera shake advances for either combatant, and input is still polled into the buffers. Coverage: scenario checked for input capture and state freeze. Not every timer class is individually checked under a freeze (GAP-7).
+- INV-31. Hitstop remaining never increases except by a trigger, a trigger never shortens it, and it never goes below zero. Coverage: not checked directly. The Hitstop class is small and static, but no suite check asserts the max rule (GAP-7).
+- INV-32. A strike resolves exactly once, at 45 percent of its active phase, except the lunge, which resolves at dash end. No strike resolves at phase entry. Coverage: scenario checked by frame-count fixtures on both sides.
+- INV-33. The player is invulnerable only while in DASH with state time under 0.15 s. Entering any other state clears invulnerability. Coverage: scenario checked for the dash i-frame answers (sweep dash-through, lunge dash). The no-leak direction (invulnerability never survives a state change) is not checked directly.
+- INV-34. A dash covers exactly 2.88 tiles along its direction (before arena clamping and body collision), and its cooldown is 0.8 s from dash start. Coverage: scenario checked for distance and cooldown refusal.
+- INV-35. A knockback slide's total displacement equals the requested distance, and knockback does not integrate during hitstop. Coverage: point checked (shove distances in deflect and Mikiri checks). No check composes stacked knockbacks.
+- INV-36. At the end of every physics frame, no two living bodied combatants overlap. Corpses never push. Coverage: scenario checked (body collision checks in the player and dummy suites). It is not swept across long fights (GAP-3).
+- INV-37. Both combatants' plane positions stay inside the arena bounds, 1 to 15 tiles on each axis. Coverage: point checked for voluntary movement, advance, drift, and dash. Knockback integration itself does not clamp, and no check drives a knockback into a wall (GAP-2).
+
+### Phases and teaching
+
+- INV-38. The phase advances exactly one step per completed lesson, only through the demonstrated answers of Section 4.11, with counters reset on advance. No timer advances a phase. Coverage: scenario checked per phase (v6 and v7 suites).
+- INV-39. Phase changes move selection only: every damage, posture, timing, and range number is identical in every phase. Coverage: scenario checked by construction of the phase fixtures (the same swings are asserted across phases in several checks), but there is no systematic cross-phase number comparison (GAP-8).
+- INV-40. A phase 3 sweep counts only if it resolved with no damage to a living player. An eaten sweep and a killing sweep never count. Coverage: scenario checked (the D17 amendment checks).
+- INV-41. Each phase 5 lesson shows at most once per run, the guard lesson before the flask lesson, and the flask lesson arms only on the first phase 5 hurt with charges remaining. Coverage: scenario checked (v9 lesson checks).
+
+### Cues and presentation
+
+- INV-42. Each named sound cue fires at most once per triggering event: the attacker whoosh once per swing at active entry; perilous_warn once per perilous windup entry; delayed_hold once per delayed windup, at its 70 percent point; pressure_sting once per engagement (INV-19); the flask cues per INV-27; exactly one contact cue per strike resolution, chosen by its outcome; the stagger cue once per posture break; the deathblow cue once per death. Coverage: scenario checked by cue counts against neighbor events, the standing suite convention since D18. This is the best-covered invariant family in the suite.
+- INV-43. A DeflectSpark lives exactly 0.2 s on the physics clock from its spawn. V10: 0.5 s, tracking the fighters' midpoint. Coverage: scenario checked for lifetime under fixed fps.
+- INV-44. At most 32 floor marks are live, each expiring at 2.0 s, spawned exactly once per open hit at the contact point. V10: the expiry becomes 0.5 s. Coverage: scenario checked (live count after the fade, spawn position).
+- INV-45. Trauma stays within 0 and 1, decays linearly at 2.5 per second, and the shake output amplitude is always 10 times trauma squared. Coverage: scenario checked (v9 trauma checks, including stacking and deterministic replay).
+- INV-46. The perilous telegraph alpha and danger mark scale are pure functions of windup progress (Section 5), with no free-running oscillation. Coverage: scenario checked (phase-locked telegraph checks, D14 onward).
+
+## 7. Gaps: invariants the suite does not check, ranked by risk
+
+Ranking weighs how bad a silent violation would be against how plausible it is, given the code as written. These are the candidates for per-tick invariant assertions in debug builds first, and for model checking second.
+
+- GAP-1 (highest risk). execute_deathblow does not verify readiness. INV-15 holds today only because its single caller checks first. Any future caller (a second enemy type, a scripted kill, a new execution path) can execute a healthy, unbroken dummy. Fix direction: assert or guard readiness inside execute_deathblow, and add a suite check that a direct call on a non-ready dummy does nothing.
+- GAP-2. Arena containment under knockback (INV-37). Knockback integration never clamps the plane. Voluntary movement clamps afterward in most states, but a combatant knocked while in a state whose tick does not clamp (for example the dummy in RECOVER or STAGGERED, the player in HITSTUN) can sit outside the arena until its next moving state, and body collision's residual pass assumes in-bounds starts. No check drives a knockback into a wall.
+- GAP-3. No per-tick sweeps. INV-1, INV-2, and INV-36 are asserted at scenario points only. A transient violation that self-corrects between the suite's observation points (a one-tick posture overshoot, a one-frame body overlap during a dash through a corner) would pass unnoticed. This is the structural gap the invariant-assertion work exists to close: assert the bounds every tick in a debug harness run rather than at chosen moments.
+- GAP-4. Simultaneous death events (INV-3). Two lethal resolutions in the same tick (a deathblow and an HP death, or mutual kills) are not exercised. The code's guards (just_died, idempotent _enter_dead) look right, but nothing proves died and the streak increment fire exactly once when both paths race.
+- GAP-5. The pressure clock during the dummy's own attacks (INV-18). The clock's conditions include WINDUP, STRIKE, and RECOVER while the player is out of range, which is how the code reads, but the suite only proves the camping case from guard states. If running the clock mid-swing is not the design intent, the spec and the code are wrong together and only a check will surface it.
+- GAP-6. The Mikiri facing hole (INV-9). The thrust branch of the player's guard answer has no facing condition, so a deflect-timed guard answers a lunge from behind. This is a known open decision for the CEO, recorded here because the spec must describe the code as it is: today, facing is irrelevant to Mikiri. Until it is decided, no check should pin either behavior.
+- GAP-7. Hitstop's own rules (INV-30, INV-31) are only partially proven. Input capture during a freeze and the state freeze are checked; the max-never-shortens rule and the freeze of every individual timer class (peril cooldown, guard counter window, deflect chain) are not. A timer class that quietly ticked during hitstop would desynchronize the deterministic replay the suite depends on.
+- GAP-8. Cross-phase number identity (INV-39) is assumed, not compared. The phases share code paths, so a violation would require a phase-conditional number to creep in, which is exactly the kind of change a future pass could add innocently. A cheap check exists: run one identical scripted exchange in each phase and compare every resulting number.
+- GAP-9. Respawn completeness. The respawn reset list (Section 4.10) is long and hand-maintained, and its history includes a presentation leak (a strike wedge surviving death) that was fixed by hand. No check asserts the full reset state after a respawn: every transient field and every presentation node's visibility. Each new transient field added by a future pass is a fresh chance to leak.
+- GAP-10. Buffer priority under contention (Section 3.10). The priority order attack, guard, dash, heal is checked pairwise in places, but no check sets three or four buffers live on the same state exit, and the guard-cancel-clears-all rule is checked only on the cancel paths the v4 suite exercises. The heal-last rule in particular has only the v8 checks behind it.
+
+## 8. How to use this spec
+
+For a new mechanic, state its transitions and timers here before or alongside its decisions entry, and name the invariants it touches. For QA, GAP-1 to GAP-3 are the first invariant assertions to implement, in that order. For model checking, the tractable core is Sections 3, 4.7, and 4.8 with INV-5 to INV-25: two small state machines, discrete timers, and bounded resources. Presentation invariants (INV-42 to INV-46) are better served by the existing cue-count and fixed-fps checks than by a model.
