@@ -167,7 +167,21 @@ func _integrate_knockback(delta: float) -> void:
 	# Trapezoidal step (average of the frame's start/end speed): the realized
 	# displacement equals the requested distance instead of overshooting by
 	# half a frame at the initial speed.
+	var started_inside := plane == plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 	plane += (knock_velocity + next) * (0.5 * delta)
+	# D31 (GAP-2 closed): a slide that starts inside the arena clamps to
+	# the bounds, so it can stop at the wall but never cross it. Knockback
+	# integrates in states whose own tick does not clamp (HITSTUN,
+	# STAGGERED, RECOVER), and a heavy slide into a wall used to leave the
+	# fighter outside the 1..15 plane until a moving state resumed (the
+	# designer critic measured 0.45 tiles out, the full heavy slide).
+	# BodyCollision already clamps its separations; this was the one mover
+	# that did not. The starts-inside condition keeps a position placed
+	# outside the arena by fiat (a spawn point, a test fixture) from being
+	# dragged in mid-slide; in play a fighter is always inside, because
+	# every other mover clamps too.
+	if started_inside:
+		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 	knock_velocity = next
 
 

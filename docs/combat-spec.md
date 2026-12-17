@@ -6,11 +6,11 @@ Status: living specification, initial formalization 2026-12-17, brought current 
 
 - Combatant: any fighter in the arena. In the prototype there are exactly two, the player and the training dummy. Both share the base class Combatant.
 - Plane: the authoritative 2D position of a combatant, in tile units. The screen position is a projection of the plane and never feeds back into logic.
-- Physics tick: one step of the physics clock. The project uses the engine default of 60 ticks per second, so one tick is 1/60 second, about 0.0167 s. Timers in this spec are given in seconds with the nominal tick count in parentheses. A timer exits on the first tick where its accumulated time reaches or passes its duration, so a 0.34 s timer (20.4 ticks) exits on tick 21.
+- Physics tick: one step of the physics clock. The project runs 60 ticks per second, set explicitly in the project settings (D22), so one tick is 1/60 second, about 0.0167 s. Timers in this spec are given in seconds with the nominal tick count in parentheses. A timer exits on the first tick where its accumulated time reaches or passes its duration, so a 0.34 s timer (20.4 ticks) exits on tick 21.
 - State time: the seconds a combatant has spent in its current state, accumulated once per physics tick. Entering a state resets it to zero.
 - Strike: one swing's attempt to affect a target. A strike has a kind: slash, stab, sweep, or thrust. It resolves exactly once, at its resolve point.
 - Resolution: the outcome of a strike against one defender, computed by Combatant.take_strike. The possible outcomes are deflect, block, mikiri, hit, sweep (a landed unblockable hit), and miss.
-- Guard: the fixed-duration defensive state entered by a deflect press. Its first part is the deflect window, its remainder is the block window.
+- Guard: the held defensive state entered by a deflect press (D29). Its first 0.16 s is the deflect window; past the window it blocks for as long as the deflect input stays held, with no maximum duration.
 - Posture: the second resource bar. It fills through guard interactions and empties by decay. At maximum it breaks.
 - Posture break: the transition into the broken condition when posture reaches maximum. For the player it means the STAGGERED state. For the dummy it opens the deathblow window.
 - Deathblow: the execution attack that kills a deathblow-ready dummy outright, regardless of its remaining HP.
@@ -22,7 +22,7 @@ Status: living specification, initial formalization 2026-12-17, brought current 
 
 Every combat timer in the game advances inside _physics_process, once per physics tick, by that tick's delta. No combat logic runs on the render clock.
 
-Hitstop is a single global value (Hitstop.remaining). Triggering it sets it to the larger of its current value and the new duration, so a trigger never shortens a running freeze. It ticks down once per frame from the arena floor and floors at zero. While it is positive:
+Hitstop is a single global value (Hitstop.remaining). Triggering it sets it to the larger of its current value and the new duration, so a trigger never shortens a running freeze. It ticks down once per physics tick: the arena floor calls its tick deferred from the floor's own physics step, so the freeze runs on the physics clock like every other combat timer (D22). It floors at zero. While it is positive:
 
 - The player polls input first, then returns without ticking state. Presses captured during a freeze enter the normal input buffers and are never dropped.
 - The dummy returns without ticking state.
@@ -62,7 +62,7 @@ Once per tick, if the decay pause has elapsed, the fighter is not broken, and th
 
 ### 2.4 Knockback
 
-A knockback request of distance d sets a slide velocity of sqrt(2 x 22 x d) tiles per second away from the source, which the linear decay of 22 tiles per second squared stops after exactly d tiles. Integration is trapezoidal, so the realized displacement equals the request at any tick rate. Knockback does not integrate while hitstop is active and is refused for corpses.
+A knockback request of distance d sets a slide velocity of sqrt(2 x 22 x d) tiles per second away from the source, which the linear decay of 22 tiles per second squared stops after exactly d tiles. Integration is trapezoidal, so the realized displacement equals the request at any tick rate. Integration clamps the plane to the arena bounds on every step that starts inside the arena (D31), so a slide into a wall stops at the wall instead of carrying the fighter outside the arena; a position placed outside the arena by fiat is not the slide's to correct (GAP-2, closed by D31). Knockback does not integrate while hitstop is active and is refused for corpses.
 
 ### 2.5 Body collision
 
@@ -107,7 +107,7 @@ GUARD is a held state with no duration (D29). It is entered on a deflect press e
 
 Exits: the guard ends when the deflect input is released (the input level is polled inside the GUARD tick, so a release during hitstop takes effect on the first unfrozen tick), on a posture break, on an open hit, on an attack / dash / heal cancel, or on death. After any forced exit, a still-held input does not re-raise the guard; re-entry needs a fresh press edge. A blocked or deflected strike does not end the guard. Movement in GUARD is 40 percent of move speed and facing stays live for the whole hold, exactly as before.
 
-A guard press during a live guard is ignored and never re-arms the window (D14 restated: windows open only on press edges; there is no re-press lockout). One exception narrows coverage: the re-grip grace. When a guard ends BY RELEASE at an age past the window, that age is remembered for 0.06 s (GUARD_RENEWAL_BUFFER, about 4 ticks); a press edge inside that span resumes the guard at the remembered age, in the block phase, opening no window. A release inside the window leaves no memory. An attack or dash press after the deflect window cancels the guard immediately and starts that action, clearing all input buffers; a dash press in the block phase whose cooldown is still running instead buffers at the standard dash buffer and fires if the cooldown ends inside it (the guard does not end for a dash that never fires). An attack, dash or heal press inside the window is buffered with buffer equal to the remaining window and fires the tick the window ends; the guard ends then even if the input is still held.
+A guard press during a live guard is ignored and never re-arms the window (D14 restated: windows open only on press edges; there is no re-press lockout). One exception narrows coverage: the re-grip grace. When a guard ends BY RELEASE at an age past the window, that age is remembered for 0.06 s (GUARD_RENEWAL_BUFFER, about 4 ticks); a press edge inside that span resumes the guard at the remembered age, in the block phase, opening no window. A release inside the window leaves no memory. An attack or dash press after the deflect window cancels the guard immediately and starts that action, clearing all input buffers; a dash press in the block phase whose cooldown is still running instead buffers at the standard dash buffer and fires if the cooldown ends inside it (the guard does not end for a dash that never fires). An attack, dash or heal press inside the window is buffered with buffer equal to max(0.18 s, the remaining window) and fires the tick the window ends; the guard ends then even if the input is still held.
 
 ### 3.4 DASH
 
@@ -117,7 +117,7 @@ The dash is also the Mikiri instrument (D25). At a thrust's resolve, if the play
 
 ### 3.5 HITSTUN
 
-Duration 0.25 s (15 ticks), entered on any open hit that does not kill. Presses during hitstun buffer at the state's remaining time and fire when it ends. Exit is through the buffer consumption of Section 3.10.
+Duration 0.25 s (15 ticks), entered on any open hit that does not kill. Presses during hitstun buffer at max(0.18 s, the state's remaining time) and fire when it ends. Exit is through the buffer consumption of Section 3.10.
 
 ### 3.6 RECOIL
 
@@ -125,7 +125,7 @@ Duration 0.42 s (exits on tick 26), entered when the dummy deflects the player's
 
 ### 3.7 STAGGERED (player posture break)
 
-Entered from any state the tick posture reaches maximum. Duration 1.0 s (60 ticks). Hits during stagger do not change the state (a killing hit still enters DEAD). Presses during stagger are not buffered by any press handler and are lost. On expiry, posture is set to 40 percent of maximum, broken clears, the unbroken signal fires, and the player enters IDLE.
+Entered from any state the tick posture reaches maximum. Duration 1.0 s (60 ticks). Hits during stagger do not change the state (a killing hit still enters DEAD). Presses during stagger buffer exactly as in hitstun (Section 3.5): each press handler sets its buffer to max(0.18 s, the remaining stagger), and the exit runs through the buffer consumption of Section 3.10, so a press made during the stagger fires on the exit tick and never earlier (D31; before D31 the presses were discarded). On expiry, posture is set to 40 percent of maximum, broken clears, the unbroken signal fires, and the player exits through that same buffer consumption (entering IDLE if no buffer is live).
 
 ### 3.8 DEATHBLOW_EXEC
 
@@ -169,7 +169,7 @@ STRIKE duration (the active phase) is 0.12 s for a slash, 0.10 s for a stab, 0.1
 
 - Slash: player within 1.7 tiles and a 60 degree half-arc of facing. Damage 18, or 28 if heavy.
 - Stab: player within 1.9 tiles and a 12 degree half-arc. Damage 18.
-- Sweep: every living combatant within 1.1 tiles, all directions. Damage 22, kind sweep.
+- Sweep: every living combatant within 1.45 tiles (Cfg.SWEEP_RADIUS; D23 enlarged it from 1.1), all directions. Damage 22, kind sweep.
 - Lunge: the dummy dashes 2.2 tiles over the 0.22 s along the locked facing. At dash end, the player is hit if within 0.9 tiles and 30 degrees of the lunge direction. Damage 30, kind thrust. One exception (D25): a player dashing into the thrust (the Section 3.4 direction test) inside that same range and arc resolves the strike at first contact instead of dash end, because the body collision between the two dashing fighters can otherwise carry the player out of the test before dash end and whiff a correct Mikiri.
 
 After a slash or stab resolves, the dummy waits out the rest of the active phase plus the swing's gap, then either starts the next swing's WINDUP or, after the last swing, enters RECOVER. After a sweep or lunge it enters RECOVER at the end of the active phase.
@@ -260,7 +260,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 518 checks) relates to it. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 648 checks) relates to it. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 
@@ -275,7 +275,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-6 (D29, rewritten). A guard press during a live guard never re-arms the deflect window; windows open only on press edges into a guard that is not already up. The one exception is the re-grip grace: a press edge within 0.06 s of a release that ended a guard past its window resumes at that guard's age, in the block phase, opening no window; a release inside the window leaves no memory. Coverage: scenario checked (the D29 re-grip checks and the scripted mash, which asserts per strike that nothing deflects more than 0.16 s after the latest press edge).
 - INV-7. A strike against the guarding player resolves deflect only if guard age is at most 0.16 s and the strike is frontal (75 degree arc or the lock-on target); block only if past the window and frontal; otherwise hit. D29: guard age is unbounded over a hold - the answer table is unchanged, it simply runs over any age a hold can reach. Coverage: scenario checked for slash kinds, including behind-arc cases, and for aged guards over a hold (D29).
 - INV-8. A sweep never resolves as deflect, block, or mikiri against any defender, whatever the guard state. Coverage: scenario checked (phase 3 and sweep checks).
-- INV-9. A thrust against the player resolves mikiri if and only if at the resolve the player is in DASH and the dash direction points toward the attacker (the dot of the dash direction with the direction to the attacker is greater than 0.5); against a guarding player it resolves as an open hit at any guard age, never deflect, block, or mikiri. Coverage: point checked (P15) and scenario checked (P10, D16 phase 4). The direction condition is inherent to the counter, so the old guard-branch facing hole (GAP-6) no longer exists.
+- INV-9. A thrust against the player resolves mikiri if and only if at the resolve the player is in DASH and the dash direction points toward the attacker (the dot of the dash direction with the direction to the attacker is greater than 0.5); against a guarding player it resolves as an open hit at any guard age, never deflect, block, or mikiri. Coverage: point checked (P15) and scenario checked (P10, D16 phase 4). The late-dash case (a dash begun during the STRIKE itself, up to the last tick before the resolve, at the band's far edge) is scenario checked (D31). The direction condition is inherent to the counter, so the old guard-branch facing hole (GAP-6) no longer exists.
 - INV-10. Each swing resolves at most once per defender. Coverage: scenario checked implicitly by event counts in the resolution-waiting helpers.
 
 ### Posture and breaks
@@ -330,7 +330,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-34. A dash covers exactly 2.88 tiles along its direction (before arena clamping and body collision), and its cooldown is 0.8 s from dash start. Coverage: scenario checked for distance and cooldown refusal.
 - INV-35. A knockback slide's total displacement equals the requested distance, and knockback does not integrate during hitstop. Coverage: point checked (shove distances in deflect and Mikiri checks). No check composes stacked knockbacks.
 - INV-36. At the end of every physics frame, no two living bodied combatants overlap. Corpses never push. Coverage: scenario checked (body collision checks in the player and dummy suites). It is not swept across long fights (GAP-3).
-- INV-37. Both combatants' plane positions stay inside the arena bounds, 1 to 15 tiles on each axis. Coverage: point checked for voluntary movement, advance, drift, and dash. Knockback integration itself does not clamp, and no check drives a knockback into a wall (GAP-2).
+- INV-37. Both combatants' plane positions stay inside the arena bounds, 1 to 15 tiles on each axis. Coverage: point checked for voluntary movement, advance, drift, and dash; knockback integration clamps on every step that starts inside the arena (D31), and a heavy knockback driven into the wall in the non-clamping states (dummy RECOVER, player HITSTUN) is scenario checked per tick (D31).
 
 ### Phases and teaching
 
@@ -352,7 +352,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 Ranking weighs how bad a silent violation would be against how plausible it is, given the code as written. These are the candidates for per-tick invariant assertions in debug builds first, and for model checking second.
 
 - GAP-1 (closed by D20, pass v10). execute_deathblow did not verify readiness, so INV-15 held only because its single caller checked first. D20 added the guard inside execute_deathblow (it refuses outside STAGGERED) and a suite check that a direct call on a non-ready dummy does nothing, so the executor now enforces readiness itself.
-- GAP-2. Arena containment under knockback (INV-37). Knockback integration never clamps the plane. Voluntary movement clamps afterward in most states, but a combatant knocked while in a state whose tick does not clamp (for example the dummy in RECOVER or STAGGERED, the player in HITSTUN) can sit outside the arena until its next moving state, and body collision's residual pass assumes in-bounds starts. No check drives a knockback into a wall.
+- GAP-2 (closed by D31, 2026-12-17). Arena containment under knockback (INV-37). Knockback integration never clamped the plane, so a combatant knocked while in a state whose tick does not clamp (the dummy in RECOVER or STAGGERED, the player in HITSTUN) could sit outside the arena until its next moving state; the designer critic measured 124 probe ticks outside the 1..15 plane, max excursion 0.45 tiles (one full heavy slide). D31 clamps the plane inside Combatant._integrate_knockback on every step that starts inside the arena (BodyCollision already clamped its separations), and the suite drives a heavy knockback into the wall in both non-clamping cases, asserting containment on every tick of the slide.
 - GAP-3. No per-tick sweeps. INV-1, INV-2, and INV-36 are asserted at scenario points only. A transient violation that self-corrects between the suite's observation points (a one-tick posture overshoot, a one-frame body overlap during a dash through a corner) would pass unnoticed. This is the structural gap the invariant-assertion work exists to close: assert the bounds every tick in a debug harness run rather than at chosen moments.
 - GAP-4. Simultaneous death events (INV-3). Two lethal resolutions in the same tick (a deathblow and an HP death, or mutual kills) are not exercised. The code's guards (just_died, idempotent _enter_dead) look right, but nothing proves died and the streak increment fire exactly once when both paths race.
 - GAP-5. The pressure clock during the dummy's own attacks (INV-18). The clock's conditions include WINDUP, STRIKE, and RECOVER while the player is out of range, which is how the code reads, but the suite only proves the camping case from guard states. If running the clock mid-swing is not the design intent, the spec and the code are wrong together and only a check will surface it.
@@ -364,4 +364,4 @@ Ranking weighs how bad a silent violation would be against how plausible it is, 
 
 ## 8. How to use this spec
 
-For a new mechanic, state its transitions and timers here before or alongside its decisions entry, and name the invariants it touches. For QA, GAP-2 and GAP-3 are the first invariant assertions to implement, in that order (GAP-1 is closed). For model checking, the tractable core is Sections 3, 4.7, and 4.8 with INV-5 to INV-25: two small state machines, discrete timers, and bounded resources. Presentation invariants (INV-42 to INV-46) are better served by the existing cue-count and fixed-fps checks than by a model.
+For a new mechanic, state its transitions and timers here before or alongside its decisions entry, and name the invariants it touches. For QA, GAP-3 is the first invariant assertion to implement (GAP-1, GAP-2 and GAP-6 are closed). For model checking, the tractable core is Sections 3, 4.7, and 4.8 with INV-5 to INV-25: two small state machines, discrete timers, and bounded resources. Presentation invariants (INV-42 to INV-46) are better served by the existing cue-count and fixed-fps checks than by a model.

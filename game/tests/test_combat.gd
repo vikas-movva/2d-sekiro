@@ -148,6 +148,7 @@ func _run() -> void:
 	await _run_pause_suite()
 	await _run_d29_suite()
 	await _run_d30_suite()
+	await _run_d31_suite()
 	_finish()
 
 
@@ -440,10 +441,10 @@ func _run_player_suite() -> void:
 	check("posture clamps to max on break", is_equal_approx(player.posture, player.max_posture))
 	var hp_stagger := player.hp
 	check("strike on the staggered player lands (no stale i-frames) and keeps the stagger", player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false) == "hit" and is_equal_approx(player.hp, hp_stagger - Cfg.ENEMY_DAMAGE_LIGHT) and player.state == Player.State.STAGGERED)
-	player.press_attack()
-	player.press_dash()
-	player.press_guard()
-	check("no input while staggered", player.state == Player.State.STAGGERED)
+	# D31 note: no presses are made in this block any more. Presses during the
+	# stagger now buffer and fire on the exit tick (they were discarded before
+	# D31), which would swing this block's exit into ATTACK and shift every
+	# downstream fixture; the per-action buffer proof lives in the D31 suite. 
 	# feel pass v1: the open hit above shoved the player, and that knockback slides
 	# even in STAGGERED (spec: the player in HITSTUN slides back). Let it decay,
 	# then assert no *input-driven* movement while staggered.
@@ -1102,7 +1103,8 @@ func _run_dummy_suite() -> void:
 	check("beyond range: dummy ADVANCES toward the player (%.2f -> %.2f tiles) with guard up [%s]" % [d0, d1, diag], advanced and dummy.state == TrainingDummy.State.ADVANCE and d1 < d0 and dummy.is_guarding())
 	# clamp: the dummy's ADVANCE clamps to the arena. The player itself can never stand
 	# outside (every IDLE frame re-clamps it), so park it beyond the wall for the length
-	# of a hitstun, the one state that does not clamp.
+	# of a hitstun, the one state that does not clamp. (D31: the knockback clamp binds
+	# only slides that start inside the arena, so this fixture's park keeps working.)
 	player.plane = Vector2(20, 12)
 	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)  # -> HITSTUN (0.25 s)
 	dummy.plane = Vector2(14.5, 11.5)
@@ -5041,3 +5043,174 @@ func _run_d29_suite() -> void:
 	arena.queue_free()
 	await step(3)
 	check("D29 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
+func _run_d31_suite() -> void:
+	print("-- critic fixes (D31) suite --")
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	TrainingDummy.retry_phase = 0
+	player.plane = Vector2(8, 8)
+	dummy.plane = Vector2(8, 14)
+	await step(3)
+	player.toggle_lock_on()
+	player.facing_angle = player.angle_to(dummy)
+	# the dummy is parked for the player-side blocks: RECOVER with a long
+	# timer (the P15 idiom), so only the player's press handling speaks
+	dummy.state = TrainingDummy.State.RECOVER
+	dummy.state_time = 0.0
+	dummy.recover_time = 30.0
+
+	# -- Item 1: presses during STAGGERED buffer and fire on the exit tick -------
+	# Mirrors the designer critic's probe S5 per action: a press at mid-stagger
+	# (0.5 s into the 1.0 s stagger) must not fire early, and must fire when
+	# the stagger ends. (S5's control, the hitstun press, is covered by the
+	# older suites.)
+	var d31_actions: Array = ["attack", "guard", "dash", "heal"]
+	for action: String in d31_actions:
+		player.hp = player.max_hp
+		player.posture = 0.0
+		player.flask_charges = 3
+		if action == "heal":
+			player.hp = 50.0  # the drink has something to deliver
+		await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
+		player.apply_posture(1000.0)  # a real break: STAGGERED
+		await step(30)  # mid-stagger, the critic's press point
+		if action == "guard":
+			Input.action_press("deflect")  # D29: a buffered guard consumes only while held
+		match action:
+			"attack":
+				player.press_attack()
+			"guard":
+				player.press_guard()
+			"dash":
+				player.press_dash()
+			"heal":
+				player.press_heal()
+		await step(28)  # stagger tick ~58 of 60: still inside
+		check("D31 stagger buffer (%s): the press has not fired early (state %s)" % [action, Player.State.keys()[player.state]], player.state == Player.State.STAGGERED)
+		var want := Player.State.ATTACK
+		match action:
+			"guard":
+				want = Player.State.GUARD
+			"dash":
+				want = Player.State.DASH
+			"heal":
+				want = Player.State.DRINK
+		var fired := await wait_until(func(): return player.state == want, 6)
+		var extra_ok := true
+		if action == "heal":
+			extra_ok = player.flask_charges == 2  # the charge is spent at drink start
+		check("D31 stagger buffer (%s): the press fires on the stagger exit tick (state %s, charges %d)" % [action, Player.State.keys()[player.state], player.flask_charges], fired and extra_ok)
+		if action == "guard":
+			Input.action_release("deflect")
+		await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 150)
+		player.posture = 0.0
+		player.hp = player.max_hp
+		player.flask_charges = 3
+
+	# -- Item 3: the late-dash Mikiri, scenario level ----------------------------
+	# The critic reported a dash begun just after the thrust launched eating
+	# an open hit. The D31 probes found no dropping tick (and the critic's own
+	# probe confounded by the phase 4 -> 5 advance: its late attempts faced a
+	# combo, not a thrust). These checks pin the D25 promise where the critic
+	# said it broke: the real lunge, dash begun during the STRIKE itself.
+	var d31_dashes: Array = [[3.4, 1], [3.4, 6], [3.4, 12], [2.2, 12]]
+	for spec: Array in d31_dashes:
+		var sep: float = spec[0]
+		var k: int = spec[1]
+		await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+		await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+		dummy.state = TrainingDummy.State.RECOVER  # parked while positioning
+		dummy.state_time = 0.0
+		dummy.recover_time = 30.0
+		dummy.phase = 4
+		dummy.peril_cooldown = 0.0  # the previous attempt's lunge re-arms it; the starter refuses while it runs
+		dummy.plane = Vector2(8, 12)
+		dummy.posture = 0.0
+		dummy.hp = dummy.max_hp
+		dummy.knock_velocity = Vector2.ZERO
+		player.plane = dummy.plane + Vector2(sep, 0.0)
+		player.posture = 0.0
+		player.hp = player.max_hp
+		player.knock_velocity = Vector2.ZERO
+		player.facing_angle = player.angle_to(dummy)
+		dummy.facing_angle = dummy.angle_to(player)
+		events.clear()
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.state_time = 0.0
+		dummy.start_lunge()
+		var struck := await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 120)
+		await step(k)
+		player.press_dash()
+		var resolved := await wait_until(func(): return dummy.swing_resolved, 120)
+		var kind := ""
+		for e: Array in events:
+			if e[2] == player:
+				kind = e[0]
+		check("D31 late-dash Mikiri: a dash begun on STRIKE tick %d at %.1f tiles separation counters (struck %s, resolved %s, kind '%s', hp %.0f)" % [k, sep, struck, resolved, kind, player.hp], struck and resolved and kind == "mikiri" and player.hp == player.max_hp)
+
+	# -- Item 4: GAP-2 - a heavy knockback into the wall never leaves the plane --
+	# Case 1: the dummy in RECOVER (a state whose tick does not clamp), the
+	# critic's measured case. Per-tick containment across the whole slide.
+	dummy.state = TrainingDummy.State.RECOVER
+	dummy.state_time = 0.0
+	dummy.recover_time = 30.0
+	dummy.plane = Vector2(8, 14.8)
+	dummy.knock_velocity = Vector2.ZERO
+	dummy.apply_knockback(Cfg.KNOCKBACK_HIT_HEAVY, Vector2(8, 13.8))
+	var max_out := 0.0
+	for i in 40:
+		await step(1)
+		max_out = maxf(max_out, dummy.plane.distance_to(dummy.plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)))
+	check("D31 GAP-2: a heavy knockback into the wall never takes the dummy (RECOVER) outside the arena on any tick (max excursion %.4f tiles)" % max_out, max_out <= 0.0001)
+	check("D31 GAP-2: ... and the slide still runs to the wall and seats on it (ends y %.3f)" % dummy.plane.y, dummy.plane.y > 14.9 and absf(dummy.plane.y - Cfg.ARENA_MAX.y) < 0.001)
+	# Case 2: the player in HITSTUN, shoved by a real heavy hit.
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+	dummy.plane = Vector2(13.8, 8)  # still parked in RECOVER; the strike's attacker
+	player.plane = Vector2(14.8, 8)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	player.knock_velocity = Vector2.ZERO
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, true, "slash")
+	max_out = 0.0
+	for i in 40:
+		await step(1)
+		max_out = maxf(max_out, player.plane.distance_to(player.plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)))
+	check("D31 GAP-2: a heavy hit's knockback never takes the player (HITSTUN) outside the arena on any tick (max excursion %.4f tiles)" % max_out, max_out <= 0.0001)
+	check("D31 GAP-2: ... and the slide still runs to the wall and seats on it (ends x %.3f)" % player.plane.x, player.plane.x > 14.9 and absf(player.plane.x - Cfg.ARENA_MAX.x) < 0.001)
+	player.hp = player.max_hp
+
+	# -- Item 2: the spec's stated sweep radius is pinned to Cfg ------------------
+	var spec_path := ProjectSettings.globalize_path("res://").path_join("..").path_join("docs").path_join("combat-spec.md")
+	var spec_text := FileAccess.get_file_as_string(spec_path)
+	var marker := "Sweep: every living combatant within "
+	var at := spec_text.find(marker)
+	var stated := -1.0
+	if at >= 0:
+		stated = spec_text.substr(at + marker.length(), 8).to_float()
+	check("D31 spec pin: docs/combat-spec.md states the sweep radius as Cfg.SWEEP_RADIUS (stated %.2f, Cfg %.2f)" % [stated, Cfg.SWEEP_RADIUS], at >= 0 and is_equal_approx(stated, Cfg.SWEEP_RADIUS))
+
+	# -- teardown -------------------------------------------------------------------
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D31 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)

@@ -311,11 +311,13 @@ func press_attack() -> void:
 			# when it ends.
 			if _state_time_left() <= Cfg.INPUT_BUFFER:
 				attack_buffer = Cfg.INPUT_BUFFER
-		State.HITSTUN, State.RECOIL:
+		State.HITSTUN, State.RECOIL, State.STAGGERED:
 			# Feel pass v3: presses during hitstun buffer at the remaining
 			# time and fire when the stagger ends (via _end_action). Feel
 			# pass v8 (D18): the deflect recoil is the same kind of open
-			# state, so presses buffer through it identically.
+			# state, so presses buffer through it identically. D31: the
+			# posture-break stagger joins the family - a press the old code
+			# silently discarded now buffers and fires on the exit tick.
 			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
@@ -344,7 +346,9 @@ func press_guard() -> void:
 	# Feel pass v2: a press inside an attack's recovery tail, or during the
 	# dash, buffers into a guard raised the moment that state ends.
 	# Feel pass v3: a press during hitstun buffers the same way.
+	# D31: a press during the posture-break stagger buffers the same way.
 	if state == State.DASH or state == State.HITSTUN or state == State.RECOIL \
+			or state == State.STAGGERED \
 			or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
 		guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
@@ -371,6 +375,10 @@ func _state_time_left() -> float:
 			return Cfg.HITSTUN - state_time
 		State.RECOIL:
 			return Cfg.PLAYER_RECOIL_TIME - state_time
+		State.STAGGERED:
+			# D31: the stagger is a committed state with a known end, so
+			# presses buffer against its remaining time like hitstun's.
+			return Cfg.PLAYER_BREAK_STAGGER - state_time
 		State.DRINK:
 			return Cfg.FLASK_DRINK_TIME - state_time
 	return INF
@@ -473,7 +481,7 @@ func press_dash() -> void:
 		# state ends (below the attack and guard buffers). D29: from the guard
 		# the lead is the window only - the buffered dash fires the tick the
 		# window ends, not at some later guard end.
-		State.HITSTUN, State.RECOIL:
+		State.HITSTUN, State.RECOIL, State.STAGGERED:
 			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
 		State.ATTACK:
 			if _attack_time_left() <= Cfg.DASH_BUFFER:
@@ -508,8 +516,8 @@ func _start_dash() -> void:
 ## combat presses (polled in _poll_input, so a press inside a hitstop is
 ## captured too). From IDLE it drinks at once; from a committed state it
 ## buffers like the dash (the tail of an attack, or the remaining time of a
-## guard / dash / hitstun / recoil) and fires when that state ends. At zero
-## charges the press does nothing at all.
+## guard / dash / hitstun / recoil / stagger) and fires when that state ends.
+## At zero charges the press does nothing at all.
 func press_heal() -> void:
 	if dead or flask_charges <= 0:
 		return
@@ -533,7 +541,7 @@ func press_heal() -> void:
 				_start_drink()
 			else:
 				heal_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
-		State.DASH, State.HITSTUN, State.RECOIL:
+		State.DASH, State.HITSTUN, State.RECOIL, State.STAGGERED:
 			heal_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
@@ -666,7 +674,9 @@ func _tick_state(delta: float) -> void:
 				broken = false
 				posture_changed.emit(posture, max_posture, broken)
 				unbroken.emit()
-				_enter(State.IDLE)
+				# D31: out through _end_action like hitstun and recoil, so
+				# a press buffered during the stagger fires on this tick.
+				_end_action()
 		State.DEATHBLOW_EXEC:
 			if state_time >= DEATHBLOW_EXEC_TIME:
 				_enter(State.IDLE)
