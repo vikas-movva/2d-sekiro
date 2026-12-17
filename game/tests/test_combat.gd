@@ -150,6 +150,7 @@ func _run() -> void:
 	await _run_d30_suite()
 	await _run_d31_suite()
 	await _run_d33_suite()
+	await _run_d32_suite()
 	_finish()
 
 
@@ -5640,3 +5641,198 @@ func _run_d33_suite() -> void:
 	arena.queue_free()
 	await step(3)
 	check("D33 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
+
+# -- FORMAL PASS (D32) ------------------------------------------------------------------
+# GAP-3 closed: the InvariantMonitor sweeps the spec's per-tick-tractable
+# invariants at the end of every physics tick (see invariant_monitor.gd).
+# Part 1 proves the checker bites: three forced breaches in a bare fixture
+# (no arena, so no BodyCollision rescue and no Hitstop.tick to mask one)
+# are each caught and named. Part 2 drives it with a long free-running
+# soak: the real main scene, a phase 5 dummy, and a scripted policy
+# playing through the public input surface, so the sweeps exercise the
+# states the fixtures never set up.
+
+func _has_violation(mon: InvariantMonitor, inv: String) -> bool:
+	for line in mon.violations:
+		if line.begins_with(inv + " violated"):
+			return true
+	return false
+
+
+func _set_action_level(action: String, pressed: bool) -> void:
+	if pressed:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
+
+
+func _set_move_input(mx: float, my: float) -> void:
+	_set_action_level("move_right", mx > 0.1)
+	_set_action_level("move_left", mx < -0.1)
+	_set_action_level("move_down", my > 0.1)
+	_set_action_level("move_up", my < -0.1)
+
+
+func _release_all_input() -> void:
+	for action in ["move_left", "move_right", "move_up", "move_down", "deflect"]:
+		Input.action_release(action)
+
+
+func _run_d32_suite() -> void:
+	# -- Part 1: the checker bites ---------------------------------------------------
+	var box := Node2D.new()
+	root.add_child(box)
+	var bp := PLAYER_SCENE.instantiate() as Player
+	var bd := DUMMY_SCENE.instantiate() as TrainingDummy
+	box.add_child(bp)
+	box.add_child(bd)
+	bp.plane = Vector2(5.0, 8.0)
+	bd.plane = Vector2(10.0, 8.0)
+	bd.state = TrainingDummy.State.RECOVER
+	bd.recover_time = 100.0  # parked: nothing moves, strikes or separates here
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	await step(30)
+	check("D32 bite fixture: quiet ticks record no violations (monitor ran %d ticks)" % mon.ticks_observed,
+		mon.violations.is_empty() and mon.ticks_observed >= 28)
+	bp.posture = bp.max_posture + 25.0
+	await step(2)
+	check("D32 bite: an out-of-range posture is caught and named (INV-1)", _has_violation(mon, "INV-1"))
+	bd.plane = Vector2(20.0, 8.0)
+	await step(2)
+	check("D32 bite: a fighter dragged out of the arena is caught and named (INV-37)", _has_violation(mon, "INV-37"))
+	bd.plane = Vector2(10.0, 8.0)
+	await step(2)
+	bd.plane = bp.plane + Vector2(0.3, 0.0)
+	await step(2)
+	check("D32 bite: two living bodies left overlapping are caught and named (INV-36)", _has_violation(mon, "INV-36"))
+	check("D32 bite fixture: exactly the three forced breaches were recorded, nothing else",
+		mon.violations.size() == 3)
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+	# -- Part 2: the free-running soak -------------------------------------------------
+	var cov := {"strikes": 0, "deflects": 0, "breaks": 0, "dummy_deaths": 0, "dummy_respawns": 0}
+	var states_seen := {}
+	var soak_violations: Array = []
+	var total_ticks := 0
+	var total_observed := 0
+	var segments := 0
+	while total_ticks < 3600 and segments < 6:
+		segments += 1
+		var res := await _d32_soak_segment(3600 - total_ticks, cov, states_seen)
+		total_ticks += int(res["ticks"])
+		total_observed += int(res["observed"])
+		soak_violations.append_array(res["violations"])
+	var soak_label := "D32 soak: %d free-running ticks in %d segment(s) with zero invariant violations" % [total_ticks, segments]
+	if not soak_violations.is_empty():
+		soak_label += " (first violation: %s)" % String(soak_violations[0])
+	check(soak_label, soak_violations.is_empty())
+	check("D32 soak: the monitor actually observed the ticks it claims (%d observed of %d stepped)" % [total_observed, total_ticks],
+		total_observed >= total_ticks - 2 * segments)
+	check("D32 soak coverage: the dummy died %d time(s) and respawned %d time(s)" % [int(cov["dummy_deaths"]), int(cov["dummy_respawns"])],
+		int(cov["dummy_deaths"]) >= 1 and int(cov["dummy_respawns"]) >= 1)
+	check("D32 soak coverage: %d strikes resolved, %d posture breaks, %d deflects/mikiris" % [int(cov["strikes"]), int(cov["breaks"]), int(cov["deflects"])],
+		int(cov["strikes"]) >= 40 and int(cov["breaks"]) >= 1 and int(cov["deflects"]) >= 1)
+	var want_states := ["player_ATTACK", "player_GUARD", "player_DASH",
+		"dummy_WINDUP", "dummy_STRIKE", "dummy_RECOVER", "dummy_STAGGERED"]
+	var missing: Array = []
+	for ws in want_states:
+		if not states_seen.has(ws):
+			missing.append(ws)
+	check("D32 soak coverage: both machines visited their combat states (missing: %s)" % [", ".join(missing) if not missing.is_empty() else "none"],
+		missing.is_empty())
+
+
+## One soak segment: a fresh main scene, a phase 5 dummy, and a
+## deterministic policy playing through the public input surface (Input
+## levels and the player's press_* handlers, the suite's standing rule).
+## The segment ends when the player dies or the tick budget runs out;
+## the dummy's deaths and respawns happen inside it on their own timers.
+func _d32_soak_segment(budget: int, cov: Dictionary, states_seen: Dictionary) -> Dictionary:
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	var s_player := main.get_node("Player") as Player
+	var s_dummy := main.get_node("TrainingDummy") as TrainingDummy
+	var mon := InvariantMonitor.new()
+	(main.get_node("Arena") as Node).add_child(mon)
+	s_dummy.phase = 5
+	s_player.toggle_lock_on()
+	s_dummy.died.connect(func() -> void: cov["dummy_deaths"] = int(cov["dummy_deaths"]) + 1)
+	# There is no respawned signal; respawns are counted in the tick loop
+	# as DEAD -> not-DEAD state transitions.
+	s_dummy.posture_broken.connect(func() -> void: cov["breaks"] = int(cov["breaks"]) + 1)
+	s_player.posture_broken.connect(func() -> void: cov["breaks"] = int(cov["breaks"]) + 1)
+	var on_strike := func(kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+		cov["strikes"] = int(cov["strikes"]) + 1
+		if kind == "deflect" or kind == "mikiri":
+			cov["deflects"] = int(cov["deflects"]) + 1
+	s_player.strike_resolved.connect(on_strike)
+	s_dummy.strike_resolved.connect(on_strike)
+	var ticks := 0
+	var want_guard_prev := false
+	var mikiri_tried := false
+	var prev_dummy_state := s_dummy.state
+	while ticks < budget and not s_player.dead:
+		if prev_dummy_state == TrainingDummy.State.DEAD and s_dummy.state != TrainingDummy.State.DEAD:
+			cov["dummy_respawns"] = int(cov["dummy_respawns"]) + 1
+		prev_dummy_state = s_dummy.state
+		states_seen["player_" + String(Player.State.keys()[s_player.state])] = true
+		states_seen["dummy_" + String(TrainingDummy.State.keys()[s_dummy.state])] = true
+		var to_dummy := s_dummy.plane - s_player.plane
+		var dist := to_dummy.length()
+		# Movement: hold a 1.25 tile pocket around the dummy.
+		var mx := 0.0
+		var my := 0.0
+		if dist > 1.45:
+			mx = to_dummy.x
+			my = to_dummy.y
+		elif dist < 0.9:
+			mx = -to_dummy.x
+			my = -to_dummy.y
+		# Mikiri (D25): on a lunge windup inside the band, dash into the
+		# thrust at the windup's midpoint.
+		var dashing_in := false
+		if s_dummy.state == TrainingDummy.State.WINDUP and s_dummy.attack_kind == "lunge":
+			if not mikiri_tried and dist > 1.7 and dist < 3.8 and s_dummy.state_time >= 0.30:
+				mx = to_dummy.x
+				my = to_dummy.y
+				dashing_in = true
+				mikiri_tried = true
+		else:
+			mikiri_tried = false
+		# Closing dash: from mid distance, dash in on a fixed cadence -
+		# the ordinary way a player closes on a far dummy, and the only
+		# route by which this policy enters DASH outside a Mikiri.
+		var closing := not dashing_in and s_player.state == Player.State.IDLE \
+			and dist > 2.4 and s_player.dash_cooldown <= 0.0 and (ticks % 90) == 0
+		_set_move_input(mx, my)
+		if dashing_in or closing:
+			s_player.press_dash()
+		# Guard: hold through most dummy windups in range (the press edge
+		# on the rising edge of the want, the D29 level-held hold after),
+		# released between swings, so deflects and blocks both happen.
+		var want_guard := s_dummy.state == TrainingDummy.State.WINDUP and dist < 2.3 \
+			and (ticks % 3) != 0 and not dashing_in
+		if want_guard and not want_guard_prev:
+			s_player.press_guard()
+		_set_action_level("deflect", want_guard)
+		want_guard_prev = want_guard
+		# Attack: spam from the pocket whenever free - the exercise the
+		# D30 deflect arm is earned under.
+		if s_player.state == Player.State.IDLE and dist <= 1.6 and not want_guard and not dashing_in:
+			s_player.press_attack()
+		# Heal: drink when hurt and the dummy is not mid-swing.
+		if s_player.hp < 45.0 and s_player.flask_charges > 0 and s_player.state == Player.State.IDLE \
+				and s_dummy.state != TrainingDummy.State.WINDUP and s_dummy.state != TrainingDummy.State.STRIKE \
+				and not want_guard:
+			s_player.press_heal()
+		await step(1)
+		ticks += 1
+	_release_all_input()
+	var result := {"ticks": ticks, "violations": mon.violations.duplicate(), "observed": mon.ticks_observed}
+	main.queue_free()
+	await step(3)
+	return result

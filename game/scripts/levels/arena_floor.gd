@@ -15,6 +15,13 @@ func _ready() -> void:
 	var sfx := Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
+	# D32 (GAP-3): per-tick invariant sweeps in debug runs of the real
+	# game. Deferred because current_scene is only settled once the
+	# scene has finished entering the tree. The headless suite runs
+	# with no current_scene and never gets a monitor implicitly; its
+	# D32 block attaches its own to the soak scenes.
+	if OS.is_debug_build():
+		_add_invariant_monitor.call_deferred()
 
 
 func _draw() -> void:
@@ -23,6 +30,11 @@ func _draw() -> void:
 			var tile := Rect2(Iso.to_screen(Vector2(i, j)), Iso.to_screen(Vector2.ONE))
 			draw_rect(tile, COLOR_A if (i + j) % 2 == 0 else COLOR_B)
 			draw_rect(tile, LINE_COLOR, false, 1.0)
+
+func _add_invariant_monitor() -> void:
+	if get_tree().current_scene != null:
+		add_child(InvariantMonitor.new())
+
 
 func _physics_process(delta: float) -> void:
 	# Frame-rate decoupling (D22): the hitstop countdown ticks on the physics
