@@ -13,7 +13,7 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
-const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death"]
+const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death", "delayed_hold"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
 ## light = short and high (cutoff sweeps up), heavy = longer and lower (sweeps
@@ -47,6 +47,8 @@ func _ready() -> void:
 	_voices["perilous_warn"] = _make_voices("PerilousWarn", _build_perilous_warn())
 	# Feel pass v4 (D14): the player's death beat.
 	_voices["player_death"] = _make_voices("PlayerDeath", _build_player_death())
+	# Feel pass v8 (D18): combo D's delayed hold accent.
+	_voices["delayed_hold"] = _make_voices("DelayedHold", _build_delayed_hold())
 
 
 ## Plays a cue at `pitch` (1.0 = as synthesized); a no-op for an unknown cue
@@ -303,6 +305,27 @@ func _build_perilous_warn() -> AudioStreamWAV:
 		var tick := sin(phase) + sin(2.0 * phase) * 0.3
 		var click := rng.randf_range(-1.0, 1.0) * 0.2 * exp(-t / 0.004)
 		bytes.encode_s16(i * 2, _pcm16((tick * exp(-t / 0.05) + click) * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Delayed hold (feel pass v8, D18): combo D's held beat gets a low accent at
+## the moment the cocked pose settles into the hold - a soft-swelling sine
+## sinking 150 -> 100 Hz under a faint fifth, 0.3 s. Low and slow against
+## every other cue's attack, so the ear hears the tempo HOLD, not a hit.
+func _build_delayed_hold() -> AudioStreamWAV:
+	const DURATION := 0.3
+	const VOLUME := 0.4
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(150.0, 100.0, u) / RATE
+		var swell := sin(PI * clampf(u * 1.6, 0.0, 1.0))  # rises into the hold, then decays with the tail
+		var tone := sin(phase) + sin(phase * 1.5) * 0.2
+		bytes.encode_s16(i * 2, _pcm16(tone * swell * exp(-t / 0.25) * VOLUME * _tail(t, DURATION)))
 	return _wav(bytes)
 
 

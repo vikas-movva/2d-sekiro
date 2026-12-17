@@ -32,9 +32,12 @@ const ACTIONS := {
 	# "fires past half pull" (digital feel on an analog trigger).
 	"deflect": {"keys": [KEY_K], "mouse": [MOUSE_BUTTON_RIGHT], "axes": [[JOY_AXIS_TRIGGER_RIGHT, 0.5]], "deadzone": 0.5},
 	"dash": {"keys": [KEY_L, KEY_SHIFT], "buttons": [JOY_BUTTON_B]},
-	"lock_on": {"keys": [KEY_Q], "mouse": [MOUSE_BUTTON_MIDDLE], "buttons": [JOY_BUTTON_RIGHT_SHOULDER]},
+	# Feel pass v8 (D18): Q moves from lock_on to the flask (Vikas's settled
+	# binding: Q on keyboard, D-pad up on a pad); lock_on's keyboard key
+	# becomes Tab, its MMB and RB bindings unchanged.
+	"lock_on": {"keys": [KEY_TAB], "mouse": [MOUSE_BUTTON_MIDDLE], "buttons": [JOY_BUTTON_RIGHT_SHOULDER]},
 	"interact": {"keys": [KEY_E]},
-	"heal": {"keys": [KEY_F], "buttons": [JOY_BUTTON_DPAD_UP]},
+	"heal": {"keys": [KEY_Q], "buttons": [JOY_BUTTON_DPAD_UP]},
 	# D11 gives R to reset; resurrect (deferred, not polled by the prototype)
 	# moves to T so the two never share a key. D11 names the pad's View / Select
 	# button "JOY_BUTTON_VIEW"; Godot 4.8 has no such constant, the button is

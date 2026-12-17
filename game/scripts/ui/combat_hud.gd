@@ -27,7 +27,7 @@ extends CanvasLayer
 ## Feel pass v7 (D17): the DEFEAT callout names the missed answer for the
 ## killing strike's kind (defeat_text): the failure itself teaches.
 
-const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Q/MMB lock-on | Esc/View pause | R/Start reset"
+const INSTRUCTIONS_TEXT := "WASD move, mouse aims | J/LMB attack | K/RMB deflect (press on the beat = deflect, a late press blocks) | L/Shift dash | Tab/MMB lock-on | Q / D-pad up flask | Esc/View pause | R/Start reset"
 const FEEDBACK_TIME := 0.3
 ## A flash already on screen is only replaced by an equal or more important one,
 ## so a deflect that breaks the posture reads POSTURE BREAK, not DEFLECT.
@@ -84,6 +84,15 @@ var screen_flash_tint := Color.WHITE
 var teach_label: Label
 var teach_dummy: TrainingDummy = null
 var teach_complete_time := 0.0
+## Feel pass v8 (D18): the run labels under the player bars (built in _ready
+## like the teaching prompt): the flask's remaining charges and the kill
+## streak. Both read live state every physics tick, one source each.
+var flask_label: Label
+var streak_label: Label
+## Feel pass v8 (D18): the run labels' tones - the flask is the sustain
+## resource (a soft green), the streak is the run's score (the guidance gold).
+const FLASK_LABEL_COLOR := Color(0.55, 0.95, 0.55)
+const STREAK_LABEL_COLOR := Color(1.0, 0.85, 0.2)
 
 
 func _ready() -> void:
@@ -131,6 +140,10 @@ func _ready() -> void:
 	teach_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	teach_label.visible = false
 	add_child(teach_label)
+	# Feel pass v8 (D18): the run labels, top-left under the player bars
+	# (the bars occupy y 16 to 42), built in code like the teaching prompt.
+	flask_label = _make_run_label("FlaskCharges", 48.0, FLASK_LABEL_COLOR)
+	streak_label = _make_run_label("KillStreak", 72.0, STREAK_LABEL_COLOR)
 	get_tree().node_added.connect(_on_node_added)
 	_bind_all.call_deferred()
 
@@ -151,6 +164,7 @@ func _physics_process(delta: float) -> void:
 	_tick_hp_ghost(delta)
 	_tick_screen_flash(delta)
 	_tick_teach_prompt(delta)
+	_tick_run_labels()
 
 
 func _on_node_added(_node: Node) -> void:
@@ -330,6 +344,47 @@ func _tick_chain_label() -> void:
 	var since: float = since_v if since_v is float else 0.0
 	chain_label.self_modulate.a = clampf((Cfg.DEFLECT_CHAIN_WINDOW - since) / CHAIN_FADE, 0.0, 1.0)
 	chain_label.visible = true
+
+# -- run labels (feel pass v8, D18) ---------------------------------------------
+
+## One top-left run label in the HUD's label style (the teaching prompt's
+## outline and weight, left-aligned under the bars).
+func _make_run_label(label_name: String, top: float, color: Color) -> Label:
+	var label := Label.new()
+	label.name = label_name
+	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	label.offset_left = 16.0
+	label.offset_right = 316.0
+	label.offset_top = top
+	label.offset_bottom = top + 22.0
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 1))
+	label.add_theme_constant_override("outline_size", 4)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.visible = false
+	add_child(label)
+	return label
+
+
+## The streak's one text: the live count, with the run's best appended once
+## a death has left the best ahead of the live count. One source for the
+## screen and the suite.
+static func streak_text() -> String:
+	if Player.best_streak > Player.kill_streak and Player.best_streak > 0:
+		return "STREAK x%d  BEST x%d" % [Player.kill_streak, Player.best_streak]
+	return "STREAK x%d" % Player.kill_streak
+
+
+## The flask label always shows (zero charges is exactly when the count
+## matters); the streak label joins once the run has a best to show.
+func _tick_run_labels() -> void:
+	var charges_v: Variant = player.get("flask_charges") if is_instance_valid(player) else null
+	var charges: int = charges_v if charges_v is int else 0
+	flask_label.text = "FLASK x%d" % charges
+	flask_label.visible = is_instance_valid(player)
+	streak_label.text = streak_text()
+	streak_label.visible = Player.best_streak > 0
 
 # -- teaching prompt (feel pass v6, D16) ---------------------------------------
 

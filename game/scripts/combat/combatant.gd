@@ -90,6 +90,10 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			# Feel pass v3: the deflect tier kicks along attacker -> defender.
 			CameraShake.shake(get_tree(), "deflect", plane - attacker.plane)
 			strike_resolved.emit("deflect", attacker, self)
+			# Feel pass v8 (D18): the deflected attacker answers for the
+			# overcommit (the _on_mikiri pattern, mirrored). Fired after the
+			# emit so signal readers still see the state the swing resolved in.
+			attacker._on_deflected()
 			return "deflect"
 		"mikiri":
 			# The stomp: no damage or posture here, the attacker pays instead and
@@ -235,6 +239,13 @@ func execute_deathblow() -> void:
 ## after its posture charge and shove. The base does nothing; the dummy commits
 ## to its extended recover here.
 func _on_mikiri() -> void:
+	pass
+
+
+## Feel pass v8 (D18): called on the attacker of a strike that was DEFLECTED,
+## after its posture charge, shove and the strike_resolved emit. The base does
+## nothing (the dummy's hyper-armor shrugs a deflect off); the player recoils.
+func _on_deflected() -> void:
 	pass
 
 

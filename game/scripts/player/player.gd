@@ -15,7 +15,7 @@ extends Combatant
 ## 0.06 s buffers a renewal, and the deathblow arc renders white-hot (red is
 ## reserved for enemy danger and hitboxes).
 
-enum State { IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD }
+enum State { IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD, RECOIL, DRINK }
 ## D3 gamepad: which device last aimed. A deflected right stick owns the facing
 ## (raw stick axes, read in _pad_aim); any mouse motion hands it back to the
 ## cursor (_input). When both are idle the last device keeps it: a centred
@@ -118,6 +118,20 @@ var zoom_t := 0.0
 ## Cfg.DEFLECT_CHAIN_CAP; deflect_chain_time is the gap since the last one.
 var deflect_chain := 0
 var deflect_chain_time := 0.0
+## Feel pass v8 (D18): the kill streak - consecutive enemy defeats without a
+## player death. Run state, so it lives in class statics like the dummy's
+## retry_phase (D17): it survives the dummy's respawn and the death-retry
+## scene reload, a cold start begins at 0, and the player's own death resets
+## the live streak (the best is kept for the HUD's run record).
+static var kill_streak := 0
+static var best_streak := 0
+var _streak_bound_ids: Array[int] = []   # instance ids of enemies already wired for the streak
+## Feel pass v8 (D18): the healing flask. Charges are spent when the drink
+## starts; drink_healed tracks how much of Cfg.FLASK_HEAL this drink has
+## delivered so far (a hit interrupts and keeps only what was drunk).
+var flask_charges := 0
+var drink_healed := 0.0
+var heal_buffer := 0.0
 ## Reused every swing: the v2 ribbon along the swing arc, drawn from the real
 ## hitbox's range x arc (Cfg) over the active phase.
 var swing_trail: SwingTrail
@@ -134,6 +148,10 @@ func _ready() -> void:
 	body_radius = Cfg.PLAYER_BODY_RADIUS  # D10 solid body
 	body_share = Cfg.BODY_SPLIT_PLAYER
 	strike_resolved.connect(_on_strike_resolved)
+	# Feel pass v8 (D18): a fresh start carries a full flask, and the death
+	# itself refills it and clears the streak for the retry (see _on_own_death).
+	flask_charges = Cfg.FLASK_CHARGES
+	died.connect(_on_own_death)
 	plane = spawn_plane
 	max_hp = Cfg.PLAYER_MAX_HP
 	hp = max_hp
@@ -189,6 +207,8 @@ func _poll_input() -> void:
 		press_guard()  # D10: a fixed-duration press; there is no release edge to poll
 	if Input.is_action_just_pressed("dash"):
 		press_dash()
+	if Input.is_action_just_pressed("heal"):
+		press_heal()  # feel pass v8 (D18): the flask rides the same trusted poll
 	if Input.is_action_just_pressed("lock_on"):
 		toggle_lock_on()
 
@@ -275,9 +295,11 @@ func press_attack() -> void:
 			# when it ends.
 			if _state_time_left() <= Cfg.INPUT_BUFFER:
 				attack_buffer = Cfg.INPUT_BUFFER
-		State.HITSTUN:
+		State.HITSTUN, State.RECOIL:
 			# Feel pass v3: presses during hitstun buffer at the remaining
-			# time and fire when the stagger ends (via _end_action).
+			# time and fire when the stagger ends (via _end_action). Feel
+			# pass v8 (D18): the deflect recoil is the same kind of open
+			# state, so presses buffer through it identically.
 			attack_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
 
@@ -306,7 +328,7 @@ func press_guard() -> void:
 	# Feel pass v2: a press inside an attack's recovery tail, or during the
 	# dash, buffers into a guard raised the moment that state ends.
 	# Feel pass v3: a press during hitstun buffers the same way.
-	if state == State.DASH or state == State.HITSTUN \
+	if state == State.DASH or state == State.HITSTUN or state == State.RECOIL \
 			or (state == State.ATTACK and _attack_time_left() <= Cfg.INPUT_BUFFER):
 		guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 
@@ -328,6 +350,10 @@ func _state_time_left() -> float:
 			return Cfg.DASH_TIME - state_time
 		State.HITSTUN:
 			return Cfg.HITSTUN - state_time
+		State.RECOIL:
+			return Cfg.PLAYER_RECOIL_TIME - state_time
+		State.DRINK:
+			return Cfg.FLASK_DRINK_TIME - state_time
 	return INF
 
 
@@ -352,16 +378,25 @@ func _consume_input_buffers() -> void:
 		attack_buffer = 0.0
 		guard_buffer = 0.0
 		dash_buffer = 0.0
+		heal_buffer = 0.0
 		_start_swing(0)
 	elif guard_buffer > 0.0:
 		guard_buffer = 0.0
 		dash_buffer = 0.0
+		heal_buffer = 0.0
 		guard_age = 0.0
 		_enter(State.GUARD)
 	elif dash_buffer > 0.0:
 		dash_buffer = 0.0
+		heal_buffer = 0.0
 		if dash_cooldown <= 0.0:
 			_start_dash()
+	elif heal_buffer > 0.0:
+		# Feel pass v8 (D18): the flask consumes LAST - it is the longest
+		# commitment on the kit, so it never steals a combat answer.
+		heal_buffer = 0.0
+		if flask_charges > 0:
+			_start_drink()
 
 
 ## The timer exit of a committed state (guard, dash, attack): back to IDLE,
@@ -404,7 +439,7 @@ func press_dash() -> void:
 		# state ends (below the attack and guard buffers). A guard press of a
 		# whole 0.34 s guard is a long lead, but the dash IS the answer to the
 		# sweep, so the press is forgiven the whole way through.
-		State.HITSTUN:
+		State.HITSTUN, State.RECOIL:
 			dash_buffer = maxf(Cfg.DASH_BUFFER, _state_time_left())
 		State.ATTACK:
 			if _attack_time_left() <= Cfg.DASH_BUFFER:
@@ -418,6 +453,7 @@ func _cancel_guard() -> void:
 	attack_buffer = 0.0
 	guard_buffer = 0.0
 	dash_buffer = 0.0
+	heal_buffer = 0.0
 
 
 ## Feel pass v3: the dash start, shared by the direct press and the buffered
@@ -432,6 +468,33 @@ func _start_dash() -> void:
 	ghosts_spawned = 0
 	Sfx.play_from(get_tree(), "whoosh_dash")
 	_enter(State.DASH)
+
+
+## Feel pass v8 (D18): the flask press, on the same trusted path as the
+## combat presses (polled in _poll_input, so a press inside a hitstop is
+## captured too). From IDLE it drinks at once; from a committed state it
+## buffers like the dash (the tail of an attack, or the remaining time of a
+## guard / dash / hitstun / recoil) and fires when that state ends. At zero
+## charges the press does nothing at all.
+func press_heal() -> void:
+	if dead or flask_charges <= 0:
+		return
+	match state:
+		State.IDLE:
+			_start_drink()
+		State.ATTACK:
+			if _attack_time_left() <= Cfg.INPUT_BUFFER:
+				heal_buffer = Cfg.INPUT_BUFFER
+		State.GUARD, State.DASH, State.HITSTUN, State.RECOIL:
+			heal_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
+
+
+## The drink starts: the charge is spent NOW (D18), so a hit that interrupts
+## the drink has already cost the charge; only the heal not yet drunk is lost.
+func _start_drink() -> void:
+	flask_charges -= 1
+	drink_healed = 0.0
+	_enter(State.DRINK)
 
 
 func toggle_lock_on() -> void:
@@ -454,6 +517,7 @@ func _enter(next: State) -> void:
 
 func _tick_state(delta: float) -> void:
 	state_time += delta
+	_bind_streak_enemies()  # feel pass v8: wire any newly spawned enemy into the streak
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	if combo_buffer > 0.0:
 		combo_buffer = maxf(0.0, combo_buffer - delta)
@@ -497,6 +561,25 @@ func _tick_state(delta: float) -> void:
 				# Feel pass v3: through _end_action so buffered attack / guard /
 				# dash presses fire the tick the stagger ends.
 				_end_action()
+		State.RECOIL:
+			# Feel pass v8 (D18): the deflect recoil - a short open state
+			# after the dummy turns a swing back. Through _end_action like
+			# hitstun, so a press buffered during it still answers the riposte.
+			if state_time >= Cfg.PLAYER_RECOIL_TIME:
+				_end_action()
+		State.DRINK:
+			# Feel pass v8 (D18): the flask drink. Standing still, healing
+			# evenly across Cfg.FLASK_DRINK_TIME; a hit leaves the state
+			# through _on_hit and keeps only the heal already delivered.
+			if drink_healed < Cfg.FLASK_HEAL:
+				var amount := minf(Cfg.FLASK_HEAL / Cfg.FLASK_DRINK_TIME * delta, Cfg.FLASK_HEAL - drink_healed)
+				drink_healed += amount
+				var new_hp := minf(hp + amount, max_hp)
+				if not is_equal_approx(new_hp, hp):
+					hp = new_hp
+					hp_changed.emit(hp, max_hp)
+			if state_time >= Cfg.FLASK_DRINK_TIME:
+				_end_action()
 		State.STAGGERED:
 			if state_time >= Cfg.PLAYER_BREAK_STAGGER:
 				posture = Cfg.POSTURE_BREAK_RESET_FRAC * max_posture
@@ -516,6 +599,7 @@ func _tick_state(delta: float) -> void:
 	attack_buffer = maxf(0.0, attack_buffer - delta)
 	guard_buffer = maxf(0.0, guard_buffer - delta)
 	dash_buffer = maxf(0.0, dash_buffer - delta)
+	heal_buffer = maxf(0.0, heal_buffer - delta)
 
 
 ## Feel pass v2: the deflect chain window. The counter survives a gap of up to
@@ -663,6 +747,40 @@ func is_guarding() -> bool:
 
 func _on_posture_break() -> void:
 	_enter(State.STAGGERED)
+
+
+## Feel pass v8 (D18): this player's swing was deflected (the dummy's guard
+## escalation). The swing ends in a recoil: a short open state the riposte
+## attacks into. A posture break from the same deflect charge is the bigger
+## punish and wins (the state is already STAGGERED by then).
+func _on_deflected() -> void:
+	if state == State.ATTACK and not broken and not dead:
+		_enter(State.RECOIL)
+
+
+## Feel pass v8 (D18): the death resets the live streak and refills the
+## flask, so the retry starts whole. The best streak is run record and stays.
+func _on_own_death() -> void:
+	kill_streak = 0
+	flask_charges = Cfg.FLASK_CHARGES
+
+
+## Feel pass v8 (D18): every enemy's death (deathblow or HP kill alike -
+## both are defeats the player earned) extends the streak. Wired lazily per
+## enemy, like the dummy's phase binding, because spawn order varies; a
+## respawning enemy is the same node and stays wired.
+func _bind_streak_enemies() -> void:
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Combatant
+		if enemy == null or _streak_bound_ids.has(enemy.get_instance_id()):
+			continue
+		_streak_bound_ids.append(enemy.get_instance_id())
+		enemy.died.connect(_on_enemy_died_streak)
+
+
+func _on_enemy_died_streak() -> void:
+	kill_streak += 1
+	best_streak = maxi(best_streak, kill_streak)
 
 
 func _on_hit(_damage: float) -> void:

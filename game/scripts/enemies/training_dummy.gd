@@ -86,6 +86,11 @@ const MARKER_HZ := 2.0
 ## priority), and a delayed swing's blade reads gold through its windup.
 const PRESSURE_RING_COLOR := Color(1.0, 0.6, 0.15, 0.85)
 const DELAYED_SWORD_COLOR := Color(1.0, 0.8, 0.2)
+## Feel pass v8 (D18): the guard escalation's read - while counted blocks
+## stand against the player (phase 5), the guard ring holds in this pale
+## gold, brightening with each counted block, under the block flash's red
+## and the pressure orange in priority.
+const DEFLECT_RING_COLOR := Color(1.0, 0.85, 0.4)
 ## Feel pass v6 (D16): the deathblow-ready marker speaks the player's payoff
 ## language, not the enemy's danger red (D15 reserved red for danger and
 ## hitboxes; the marker diamond and its DEATHBLOW label still rendered red).
@@ -172,6 +177,18 @@ var lunge_telegraph: Line2D
 ## holds until the next resolution (see _note_resolution).
 var pressure := false
 var no_resolution_time := 0.0
+## Feel pass v8 (D18): the guard escalation. guard_count is the number of
+## player attacks this guard has BLOCKED inside the live window
+## (guard_count_time, sliding: each counted block refreshes it); at
+## Cfg.DUMMY_DEFLECT_BLOCKS the dummy is deflect_armed and the next player
+## swing into the guard is deflected and riposted. All three reset when the
+## window lapses, when the deflect fires, and on respawn.
+var guard_count := 0
+var guard_count_time := 0.0
+var deflect_armed := false
+## Feel pass v8 (D18): combo D's delayed hold accent fires once per delayed
+## windup, at the moment the cocked pose settles into the hold.
+var delayed_cue_fired := false
 ## Feel pass v3 (D13): the deathblow impact frame - the corpse holds as a white
 ## silhouette for DEATHBLOW_SILHOUETTE_FRAMES before it hides - and the red
 ## danger mark shown above the dummy during a perilous windup/strike.
@@ -308,6 +325,7 @@ func _on_enter_state(next: State) -> void:
 			# Feel pass v2: the attacker-side whoosh at active-phase entry, by weight.
 			Sfx.play_from(get_tree(), _whoosh_cue())
 		State.WINDUP:
+			delayed_cue_fired = false  # feel pass v8: the hold accent is per-windup
 			# Feel pass v3 (D13): the perilous attack announces itself the
 			# instant it commits - the warn sting rides the danger mark and the
 			# pulsing telegraph (different cue from the STRIKE whoosh, so the
@@ -341,6 +359,13 @@ func _tick_state(delta: float) -> void:
 	body_flash_time = maxf(0.0, body_flash_time - delta)
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
 	peril_cooldown = maxf(0.0, peril_cooldown - delta)
+	# Feel pass v8 (D18): the deflect window is sliding - when it lapses the
+	# counted blocks and the arm die with it, so spaced attacks never arm it.
+	if guard_count_time > 0.0:
+		guard_count_time = maxf(0.0, guard_count_time - delta)
+		if guard_count_time <= 0.0:
+			guard_count = 0
+			deflect_armed = false
 	match state:
 		State.IDLE_GUARD:
 			_face_player(delta)
@@ -351,6 +376,13 @@ func _tick_state(delta: float) -> void:
 		State.WINDUP:
 			_face_player(delta)
 			_tick_windup_drift(delta)
+			# Feel pass v8 (D18): combo D's delayed hold gets its low accent
+			# at the exact moment the cocked pose settles into the hold (the
+			# WINDUP_HOLD_FRAC point of the windup), once per windup.
+			if _swing_delayed() and not delayed_cue_fired \
+					and state_time >= _windup_time() * Cfg.WINDUP_HOLD_FRAC:
+				delayed_cue_fired = true
+				Sfx.play_from(get_tree(), "delayed_hold")
 			if state_time >= _windup_time():
 				_enter(State.STRIKE)
 		State.STRIKE:
@@ -527,6 +559,11 @@ func _swing_type() -> String:
 func _swing_delayed() -> bool:
 	return bool(_swing().get("delayed", false))
 
+## Feel pass v8 (D18): combo E's second swing carries the "quickened" flag:
+## its short windup arrives ahead of every learned beat.
+func _swing_quickened() -> bool:
+	return bool(_swing().get("quickened", false))
+
 ## Per swing type: the windup, the active length, the body-center reach and the
 ## half-arc of the hit test (all from Cfg, the doc table's mirror).
 func _windup_time() -> float:
@@ -689,14 +726,17 @@ func _tick_strike(delta: float) -> void:
 
 func _resolve_now() -> void:
 	swing_resolved = true
-	_note_resolution()  # feel pass v7: this dummy's own resolution ends pressure too
 	_show_strike_flash()
 	_resolve_swing()
 
 
 ## Feel pass v7 (D17): a strike resolution on either side ends pressure and
-## restarts the no-resolution clock. Called from _resolve_now (the dummy's
-## swings) and from the dummy's own strike_resolved (the player's swings).
+## restarts the no-resolution clock. Feel pass v8 (D18): only CONTACT
+## resolutions count - _resolve_swing calls this at each strike that
+## actually reaches its target (a hit, block, deflect, Mikiri, or a dash
+## i-frame miss), and the dummy's own strike_resolved (the player's
+## strikes) calls it through _on_own_resolution. A swing that resolves
+## into air notes nothing: the clock and the pressure survive a whiff.
 func _note_resolution() -> void:
 	no_resolution_time = 0.0
 	pressure = false
@@ -716,14 +756,18 @@ func _resolve_swing() -> void:
 		"sweep":
 			var sweep_player := _player()
 			var player_hurt := false
+			var contacted := false
 			for node in get_tree().get_nodes_in_group("combatants"):
 				var target := node as Combatant
 				if target == null or target == self or target.dead:
 					continue
 				if distance_to(target) <= Cfg.SWEEP_RADIUS:
+					contacted = true  # feel pass v8: the ring reached a body (a dash i-frame miss counts too)
 					var res := target.take_strike(Cfg.SWEEP_DAMAGE, 0.0, self, false, "sweep")
 					if target == sweep_player and res == "sweep":
 						player_hurt = true  # the open branch landed: the player ate it
+			if contacted:
+				_note_resolution()
 			# Feel pass v7 (D17, amending D16): phase 3 counts only a sweep
 			# resolved with NO player damage - dashed through (the strike
 			# resolves "miss"), dashed away, or out of the ring entirely. A
@@ -741,6 +785,7 @@ func _resolve_swing() -> void:
 			var to_player := player.plane - plane
 			if to_player.length() <= Cfg.LUNGE_HIT_RANGE and absf(angle_difference(lunge_angle, to_player.angle())) <= Cfg.LUNGE_HIT_ARC_RAD:
 				player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, self, true, "thrust")
+				_note_resolution()  # feel pass v8: contact (a Mikiri lands here too)
 		_:
 			var player := _player()
 			if player == null:
@@ -752,6 +797,7 @@ func _resolve_swing() -> void:
 			var heavy: bool = _swing().get("heavy", false)
 			var damage: float = Cfg.ENEMY_DAMAGE_HEAVY if heavy else Cfg.ENEMY_DAMAGE_LIGHT
 			player.take_strike(damage, 0.0, self, heavy, _swing_type())
+			_note_resolution()  # feel pass v8: contact only - the early returns above note nothing
 
 func _advance_swing() -> void:
 	if swing_index + 1 < combo.size():
@@ -858,6 +904,9 @@ func _respawn() -> void:
 	lunge_telegraph.visible = false
 	pressure = false  # feel pass v7: pressure and its clock never survive a respawn
 	no_resolution_time = 0.0
+	guard_count = 0  # feel pass v8: the deflect escalation never survives a respawn either
+	guard_count_time = 0.0
+	deflect_armed = false
 	knock_velocity = Vector2.ZERO  # feel pass v1: a shove never survives the respawn
 	var player := _player()
 	if player != null:
@@ -878,8 +927,30 @@ func _respawn() -> void:
 ## so player strikes cost posture (never HP) and never interrupt a combo.
 ## RECOVER / STAGGERED / DEAD are open: full damage. (Enemy strikes carry the
 ## kinds the PLAYER answers to; nothing guards the dummy against a kind.)
-func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: String) -> String:
-	return "block" if is_guarding() else "none"
+## Feel pass v8 (D18): in phase 5 the standing guard (IDLE_GUARD / ADVANCE)
+## LEARNS. Each player attack it blocks counts inside the sliding window;
+## at Cfg.DUMMY_DEFLECT_BLOCKS counted blocks the dummy is armed, and the
+## next player swing into the guard resolves "deflect" instead: the
+## mirrored deflect, so Combatant charges the player the standard deflect
+## posture, shoves them, and the dummy ripostes out of the opening (see
+## _on_strike_resolved). Blocks taken mid-swing never count (the dummy is
+## committed, not reading), hits on an open dummy never count, and the
+## teaching phases never count: phases 1 to 4 keep the D16 contract.
+func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String) -> String:
+	if not is_guarding():
+		return "none"
+	if phase >= 5 and (state == State.IDLE_GUARD or state == State.ADVANCE) \
+			and attacker != null and attacker.is_in_group("player"):
+		if deflect_armed:
+			guard_count = 0
+			guard_count_time = 0.0
+			deflect_armed = false
+			return "deflect"
+		guard_count += 1
+		guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
+		if guard_count >= Cfg.DUMMY_DEFLECT_BLOCKS:
+			deflect_armed = true
+	return "block"
 
 func is_guarding() -> bool:
 	match state:
@@ -942,7 +1013,17 @@ func _on_hit(_damage: float) -> void:
 func _posture_decay_rate() -> float:
 	# Feel pass v7 (D17): pressure pauses posture decay outright, so a
 	# retreating player cannot drain earned progress by camping range.
-	return 0.0 if pressure else Cfg.DUMMY_POSTURE_DECAY
+	# Feel pass v8 (D18): the pause starts when the pressure CLOCK starts,
+	# not when it flips - while a living player is outside strike range
+	# with this dummy able to fight, the clock is counting and the decay
+	# is already paused. (The clock's own conditions in _tick_state.)
+	if pressure:
+		return 0.0
+	if state != State.STAGGERED and state != State.DEAD:
+		var player := _player()
+		if player != null and distance_to(player) > Cfg.ENEMY_STRIKE_RANGE:
+			return 0.0
+	return Cfg.DUMMY_POSTURE_DECAY
 
 func _posture_pause_time() -> float:
 	return Cfg.DUMMY_POSTURE_PAUSE
@@ -979,6 +1060,15 @@ func _on_died_sfx() -> void:
 ## body does NOT also flash white, so one outcome reads as one cue (deflect =
 ## white body + white bars + spark; block = the red ring + its own contact spark).
 func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant) -> void:
+	if kind == "deflect":
+		# Feel pass v8 (D18): THIS dummy deflected the player's swing (the
+		# only "deflect" this defender can produce is its own, from
+		# _resolve_guard). The read mirrors the player's deflect: the same
+		# contact spark at the blade midpoint - then the riposte, a prompt
+		# single slash out of the guard into the player's recoil.
+		_spawn_deflect_spark(attacker)
+		_start_riposte()
+		return
 	if kind == "block" and is_guarding():
 		guard_flash_time = Cfg.GUARD_FLASH_TIME
 		_update_guard_ring()
@@ -986,6 +1076,29 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		# scale and warm-white, at the blade midpoint, so steel-on-steel reads
 		# as contact instead of the sword passing through.
 		_spawn_block_spark(attacker)
+
+
+## Feel pass v8 (D18): the riposte - one light slash on a short windup,
+## started the tick the deflect lands. A plain combo row of one, so the
+## swing flows through the normal windup / strike / recover path and the
+## player answers it with the normal verbs.
+func _start_riposte() -> void:
+	combo = [{"type": "slash", "windup": Cfg.DUMMY_RIPOSTE_WINDUP, "gap": 0.0, "heavy": false}]
+	swing_index = 0
+	attack_kind = "slash"
+	_enter(State.WINDUP)
+
+
+## Feel pass v8 (D18): the deflect contact spark, the player's own read
+## mirrored - the white ring at the blade midpoint between the two fighters.
+func _spawn_deflect_spark(attacker: Combatant) -> void:
+	var host := get_parent()
+	if host == null or attacker == null or not is_instance_valid(attacker):
+		return
+	var spark := DeflectSpark.new()
+	spark.name = "DeflectSpark"
+	host.add_child(spark)
+	spark.global_position = (global_position + attacker.global_position) * 0.5
 
 
 ## Feel pass v3 (D13): the block spark, spawned on the parent like every other
@@ -1081,6 +1194,13 @@ func _reveal_swing_trail(t: float) -> void:
 ## The guard ring shows only while a block's red flash runs, fading over it.
 ## Feel pass v7 (D17): under pressure the ring instead holds steady in the
 ## pressure orange, the stance signal that the dummy has stopped waiting.
+## Feel pass v8 (D18): two more reads join, in priority order under the two
+## above: the deflect escalation (pale gold, brightening per counted block,
+## so the arm is visible before it fires) and the pressure BUILD-UP (the
+## ring kindles once the clock is half spent and blends toward the full
+## pressure orange as the clock completes, so the flip gathers visibly
+## instead of landing from nowhere; a banked clock under half is not yet
+## a stance worth signalling, and the ring stays dark for it).
 func _update_guard_ring() -> void:
 	if guard_flash_time > 0.0:
 		guard_ring.visible = true
@@ -1090,6 +1210,16 @@ func _update_guard_ring() -> void:
 	elif pressure and not dead:
 		guard_ring.visible = true
 		guard_ring.default_color = PRESSURE_RING_COLOR
+	elif guard_count > 0 and phase >= 5 and not dead and is_guarding():
+		guard_ring.visible = true
+		var gold := DEFLECT_RING_COLOR
+		gold.a = clampf(0.35 + 0.2 * float(guard_count), 0.0, 1.0)
+		guard_ring.default_color = gold
+	elif no_resolution_time >= Cfg.PRESSURE_TIME * 0.5 and not dead and state != State.STAGGERED:
+		guard_ring.visible = true
+		var build := PRESSURE_RING_COLOR
+		build.a = PRESSURE_RING_COLOR.a * clampf(no_resolution_time / Cfg.PRESSURE_TIME, 0.0, 1.0)
+		guard_ring.default_color = build
 	else:
 		guard_ring.visible = false
 

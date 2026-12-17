@@ -139,6 +139,7 @@ func _run() -> void:
 	await _run_feel_v5_suite()
 	await _run_feel_v6_suite()
 	await _run_feel_v7_suite()
+	await _run_feel_v8_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -1078,7 +1079,7 @@ func _run_dummy_suite() -> void:
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
-	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing", Cfg.DUMMY_COMBOS.size() == 4 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
+	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
 	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.1 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
@@ -1660,6 +1661,7 @@ func _run_feel_v2_suite() -> void:
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.posture = 0.0
+	dummy.bars.posture_shown = 0.0  # D18 fixture hygiene: the direct posture assignment emits no posture_changed, so the eased bar keeps its old visual; D18's decay pause leaves that visual higher than the v7 run did
 	dummy.apply_posture(20.0)
 	await step(1)
 	check("F8 dummy floating posture bar: true value immediate (0.20), the visual eases (shown %.3f)" % dummy.bars.posture_shown, is_equal_approx(dummy.bars.posture_frac_true(), 0.2) and dummy.bars.posture_shown > 0.0 and dummy.bars.posture_shown < 0.2)
@@ -2377,8 +2379,15 @@ func _run_feel_v7_suite() -> void:
 	check("D17 pressure pauses dummy posture decay: posture holds at 50 across 0.5 s out of guard (got %.2f)" % dummy.posture, dummy.posture == 50.0)
 	dummy.pressure = false
 	dummy.no_resolution_time = 0.0
+	# D18 amendment: decay resumes once the pressure CLOCK stops counting,
+	# which needs the player inside strike range (outside it the clock is
+	# counting and the decay stays paused by the new rule). The dummy is in
+	# RECOVER here, so it stays put for the half second below.
+	player.plane = dummy.plane + Vector2(1.4, 0)
 	await step(30)
-	check("D17 decay resumes the moment pressure ends (posture %.2f after another 0.5 s)" % dummy.posture, dummy.posture < 49.0)
+	check("D17 decay resumes the moment pressure ends (posture %.2f after another 0.5 s; D18: with the player in range, so the clock is not counting)" % dummy.posture, dummy.posture < 49.0)
+	player.plane = Vector2(8, 3)
+	dummy.plane = Vector2(8, 12)
 
 	# The kiting regression: the player retreats at full speed, topping HP up
 	# so the run ends on a resolution, not a death. Pressure must engage, the
@@ -2409,11 +2418,15 @@ func _run_feel_v7_suite() -> void:
 			saw_pressure = true
 			posture_at_pressure = dummy.posture
 			res_at_pressure = resolutions[0]
-		if saw_pressure and (resolutions[0] > res_at_pressure or (dummy.swing_resolved and dummy.state == TrainingDummy.State.STRIKE)):
+		# D18: the forced resolution must be a real CONTACT (a strike_resolved
+		# event on either side) - a swing resolving into air no longer counts
+		# as bookkeeping, so the old swing_resolved fallback is gone.
+		if saw_pressure and resolutions[0] > res_at_pressure:
 			resolved_after_pressure = true
 	check("D17 kiting: pressure engages after %.1f s of no resolution outside strike range (saw it after %d frames)" % [Cfg.PRESSURE_TIME, kite_frames], saw_pressure)
 	check("D17 kiting: dummy posture does not decay away across the retreat (%.1f at pressure, %.1f at the forced resolution)" % [posture_at_pressure, dummy.posture], saw_pressure and dummy.posture >= 40.0 and dummy.posture >= posture_at_pressure - 0.01)
 	check("D17 kiting: the advance burst forces a strike resolution instead of following forever (resolved after %d frames, events %d)" % [kite_frames, resolutions[0]], resolved_after_pressure)
+	check("D18 kiting: the forced resolution is a contact, not a whiff (events after pressure %d -> %d)" % [res_at_pressure, resolutions[0]], resolved_after_pressure and resolutions[0] > res_at_pressure)
 
 	# The delayed rhythm variant: combo D is a real selection, its second
 	# swing is the delayed one, and the delayed windup reads gold.
@@ -2544,6 +2557,271 @@ func _run_feel_v7_suite() -> void:
 	current_scene = null
 	await step(3)
 	check("D17 teardown: the main scene freed cleanly", get_first_node_in_group("enemies") == null)
+# -- FEEL PASS v8 (D18) -------------------------------------------------------------------
+# The partner answers: the dummy's guard escalation (deflect + riposte), the
+# tempo system (combo E, the delayed hold accent, the pressure build-up on
+# the ring), the pressure proof (contact-only resets, decay paused while the
+# clock counts), the kill streak, and the healing flask on its real bindings.
+func _run_feel_v8_suite() -> void:
+	print("-- feel pass v8 suite --")
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	enemy = dummy
+	events.clear()
+	sfx_log.clear()
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	if sfx != null:
+		sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	TrainingDummy.retry_phase = 0
+	player.plane = Vector2(8, 8)
+	dummy.plane = Vector2(8, 10)
+	await step(3)
+	player.toggle_lock_on()  # the headless cursor owns the free facing; lock-on keeps the player's blade on the dummy for every scripted swing below
+
+	check("D18 Cfg mirrors the v8 numbers: 3 counted blocks in a sliding 2.5 s window arm the deflect, riposte windup 0.45, player recoil 0.35, flask 3 charges / 40 HP / 0.9 s, and the delayed_hold cue exists", Cfg.DUMMY_DEFLECT_BLOCKS == 3 and Cfg.DUMMY_DEFLECT_WINDOW == 2.5 and Cfg.DUMMY_RIPOSTE_WINDUP == 0.45 and Cfg.PLAYER_RECOIL_TIME == 0.35 and Cfg.FLASK_CHARGES == 3 and Cfg.FLASK_HEAL == 40.0 and Cfg.FLASK_DRINK_TIME == 0.9 and sfx != null and sfx.has_cue("delayed_hold"))
+	check("D18 a cold run starts with no streak and a full flask (streak %d, charges %d)" % [Player.kill_streak, player.flask_charges], Player.kill_streak == 0 and Player.best_streak == 0 and player.flask_charges == Cfg.FLASK_CHARGES)
+
+	# -- the guard escalation: spam is deflected and riposted -------------------
+	dummy.phase = 5
+	dummy.peril_cooldown = 999.0
+	dummy.posture = 0.0
+	player.posture = 0.0
+	player.hp = player.max_hp
+	var spam_kinds: Array = []
+	var ring_colors: Array = []
+	for i in 4:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.knock_velocity = Vector2.ZERO
+		player.knock_velocity = Vector2.ZERO
+		dummy.plane = Vector2(8, 10)
+		player.plane = Vector2(8, 8.6)
+		player.facing_angle = player.angle_to(dummy)
+		dummy.facing_angle = dummy.angle_to(player)
+		await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+		events.clear()
+		player.press_attack()
+		var ev = await next_event(dummy, 90)
+		spam_kinds.append(ev[0] if ev != null else "none")
+		if i < 3:
+			await step(10)  # the block's red guard flash (0.1 s) decays, the count read remains
+			ring_colors.append(dummy.guard_ring.default_color if dummy.guard_ring.visible else Color(0, 0, 0, -1))
+	check("D18 spam into the guard: blocks 1 to 3 count, the 4th swing is DEFLECTED by the dummy (kinds %s)" % str(spam_kinds), spam_kinds == ["block", "block", "block", "deflect"])
+	check("D18 the escalation shows on the guard ring before it fires: pale gold brightening per counted block (alphas %s)" % str(ring_colors.map(func(c: Color) -> float: return c.a)), ring_colors.size() == 3 and ring_colors[0].a > 0.4 and ring_colors[1].a > ring_colors[0].a and ring_colors[2].a > ring_colors[1].a and is_equal_approx(ring_colors[1].r, TrainingDummy.DEFLECT_RING_COLOR.r) and is_equal_approx(ring_colors[1].g, TrainingDummy.DEFLECT_RING_COLOR.g))
+	check("D18 the deflect charges the player the standard deflect posture and recoils them open (posture %.1f, state %s)" % [player.posture, player.state], is_equal_approx(player.posture, Cfg.DEFLECT_POSTURE) and player.state == Player.State.RECOIL)
+	events.clear()
+	var riposte_windup := await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.WINDUP, 30)
+	var riposte_resolved := await wait_until(func() -> bool: return not events.filter(func(e: Array) -> bool: return e[2] == player).is_empty(), 240)
+	var riposte_kind := ""
+	for e in events:
+		if e[2] == player:
+			riposte_kind = e[0]
+	check("D18 the dummy ripostes out of the deflect: a prompt slash the player must answer (windup %s, resolved kind %s, player hp %.1f)" % [riposte_windup, riposte_kind, player.hp], riposte_windup and riposte_resolved and riposte_kind == "hit" and is_equal_approx(player.hp, player.max_hp - Cfg.ENEMY_DAMAGE_LIGHT))
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+
+	# -- spaced attacks never arm it; an open dummy never counts ------------------
+	player.hp = player.max_hp
+	player.posture = 0.0
+	dummy.posture = 0.0
+	var spaced_kinds: Array = []
+	for i in 4:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.knock_velocity = Vector2.ZERO
+		player.knock_velocity = Vector2.ZERO
+		dummy.plane = Vector2(8, 10)
+		player.plane = Vector2(8, 8.6)
+		player.facing_angle = player.angle_to(dummy)
+		await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+		events.clear()
+		player.press_attack()
+		var ev2 = await next_event(dummy, 90)
+		spaced_kinds.append(ev2[0] if ev2 != null else "none")
+		player.plane = Vector2(8, 4)  # parked out of reach while the window lapses
+		for f in 165:  # 2.75 s > DUMMY_DEFLECT_WINDOW
+			player.hp = player.max_hp
+			await physics_frame
+	check("D18 spaced attacks never arm the deflect: 4 attacks each past the window all block (kinds %s, count %d, armed %s)" % [str(spaced_kinds), dummy.guard_count, dummy.deflect_armed], spaced_kinds == ["block", "block", "block", "block"] and not dummy.deflect_armed and dummy.guard_count <= 1)
+	dummy.state = TrainingDummy.State.RECOVER
+	dummy.knock_velocity = Vector2.ZERO
+	player.knock_velocity = Vector2.ZERO
+	dummy.plane = Vector2(8, 10)
+	player.plane = Vector2(8, 8.6)
+	player.facing_angle = player.angle_to(dummy)
+	player.hp = player.max_hp
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+	events.clear()
+	player.press_attack()
+	var ev3 = await next_event(dummy, 90)
+	check("D18 attacking the open dummy never counts: a hit in RECOVER, the count stays 0 (kind %s, count %d)" % [ev3[0] if ev3 != null else "none", dummy.guard_count], ev3 != null and ev3[0] == "hit" and dummy.guard_count == 0 and not dummy.deflect_armed)
+
+	# -- tempo: combo E, the hold accent, the pressure build-up -------------------
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.posture = 0.0
+	player.plane = Vector2(8, 4)  # parked clear of the swings
+	var e_ok := dummy.start_combo(4)
+	var e_windup := await wait_until(func() -> bool: return dummy.swing_index == 1 and dummy.state == TrainingDummy.State.WINDUP, 400)
+	await step(2)
+	check("D18 combo E loads through start_combo like any other combo and its second swing is the quickened one: a 0.40 s windup (quickened %s, windup %.2f)" % [str(dummy._swing_quickened()), dummy._windup_time()], e_ok and e_windup and dummy._swing_quickened() and is_equal_approx(dummy._windup_time(), 0.40))
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	sfx_log.clear()
+	var d_ok := dummy.start_combo(3)
+	var d_windup := await wait_until(func() -> bool: return dummy.swing_index == 1 and dummy.state == TrainingDummy.State.WINDUP, 400)
+	var d_strike := await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.STRIKE, 200)
+	var hold_cues := 0
+	for e in sfx_log:
+		if e[0] == "delayed_hold":
+			hold_cues += 1
+	check("D18 combo D's delayed hold sounds its low accent exactly once per delayed windup (cues %d)" % hold_cues, d_ok and d_windup and d_strike and hold_cues == 1)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.start_combo(0)
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.STRIKE, 200)
+	hold_cues = 0
+	for e in sfx_log:
+		if e[0] == "delayed_hold":
+			hold_cues += 1
+	check("D18 an ordinary windup adds no hold accent (total cues still %d)" % hold_cues, hold_cues == 1)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.pressure = false
+	dummy.guard_count = 0
+	dummy.no_resolution_time = Cfg.PRESSURE_TIME * 0.5
+	player.plane = Vector2(8, 2)
+	dummy.plane = Vector2(8, 12)
+	await step(2)
+	var build_col := dummy.guard_ring.default_color
+	check("D18 pressure shows itself building: at half the clock the ring already holds the pressure hue at about half strength (visible %s, alpha %.2f of %.2f, pressure %s)" % [dummy.guard_ring.visible, build_col.a, TrainingDummy.PRESSURE_RING_COLOR.a, dummy.pressure], dummy.guard_ring.visible and absf(build_col.a - TrainingDummy.PRESSURE_RING_COLOR.a * 0.5) < 0.08 and is_equal_approx(build_col.r, TrainingDummy.PRESSURE_RING_COLOR.r) and is_equal_approx(build_col.g, TrainingDummy.PRESSURE_RING_COLOR.g) and not dummy.pressure)
+
+	# -- pressure proof: contact only, and decay paused while the clock counts ----
+	dummy.pressure = false
+	dummy.no_resolution_time = 2.0
+	dummy.posture = 0.0
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.plane = Vector2(8, 4)
+	dummy.plane = Vector2(8, 10)
+	dummy.start_combo(0)
+	var whiffed := await wait_until(func() -> bool: return dummy.swing_resolved and dummy.state == TrainingDummy.State.STRIKE, 200)
+	await step(2)
+	check("D18 a swing resolving into air does NOT reset the pressure clock (clock %.2f after the whiff)" % dummy.no_resolution_time, whiffed and dummy.no_resolution_time >= 2.0)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	player.plane = dummy.plane + Vector2(1.4, 0)
+	player.hp = player.max_hp
+	events.clear()
+	dummy.start_combo(0)
+	var contact_ev = await next_event(player, 200)
+	check("D18 a contact resolution resets the clock and ends pressure (event %s, clock %.2f, pressure %s)" % [contact_ev[0] if contact_ev != null else "none", dummy.no_resolution_time, dummy.pressure], contact_ev != null and dummy.no_resolution_time == 0.0 and not dummy.pressure)
+	dummy.posture = 10.0
+	dummy.posture_pause = 0.0
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+	for f in 300:
+		# Pinned apart (RECOVER is the one state posture decay can run in):
+		# the clock counts the whole retreat, so the decay must never start.
+		dummy.plane = Vector2(2, 8)
+		dummy.state = TrainingDummy.State.RECOVER
+		player.plane = Vector2(8, 8)
+		player.hp = player.max_hp
+		await physics_frame
+	check("D18 the low-posture case: at 10 posture the dummy does not drain across a 5 s retreat (posture %.2f, pressure %s)" % [dummy.posture, dummy.pressure], dummy.posture == 10.0 and dummy.pressure)
+
+	# -- the kill streak ------------------------------------------------------------
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	dummy.phase = 5
+	dummy.posture = 0.0
+	player.hp = player.max_hp
+	player.posture = 0.0
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	for kill in 2:
+		dummy.posture = 0.0
+		dummy.posture_pause = 0.0
+		dummy.apply_posture(1000.0)
+		await step(2)
+		player.plane = dummy.plane + Vector2(1.4, 0)
+		if player.lock_on_target == null:
+			player.toggle_lock_on()  # the death cleared the lock; re-acquire for the next deathblow
+		player.facing_angle = player.angle_to(dummy)
+		await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+		player.press_attack()
+		await wait_until(func() -> bool: return dummy.dead, 120)
+		if kill == 0:
+			await wait_until(func() -> bool: return not dummy.dead, 400)
+	check("D18 two consecutive dummy defeats read streak 2 (streak %d, best %d)" % [Player.kill_streak, Player.best_streak], Player.kill_streak == 2 and Player.best_streak == 2)
+	await step(3)
+	check("D18 the HUD streak text matches the state (label '%s', source '%s', visible %s)" % [hud.streak_label.text, CombatHud.streak_text(), hud.streak_label.visible], hud.streak_label.text == CombatHud.streak_text() and hud.streak_label.visible and hud.streak_label.text == "STREAK x2")
+	dummy.phase = 1  # a phase 1 death records no retry phase for later suites
+	player.hp = 5.0
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	check("D18 the player's death resets the streak to 0 and keeps the best (streak %d, best %d)" % [Player.kill_streak, Player.best_streak], player.dead and Player.kill_streak == 0 and Player.best_streak == 2)
+	TrainingDummy.retry_phase = 0
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+
+	# -- the healing flask, on its real bindings -------------------------------------
+	arena = ARENA_SCENE.instantiate()
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	var stub := StubEnemy.new()
+	root.add_child(stub)
+	stub.plane = Vector2(12, 12)
+	player.plane = Vector2(8, 8)
+	await step(3)
+	check("D18 InputMap per Vikas's bindings: heal = Q + D-pad up (all devices), the old F binding is gone, and lock_on's keyboard key is Tab now (Q no longer toggles it)", _key_binding("heal", KEY_Q) != null and _pad_button_binding("heal", JOY_BUTTON_DPAD_UP) != null and _key_binding("heal", KEY_F) == null and _key_binding("lock_on", KEY_Q) == null and _key_binding("lock_on", KEY_TAB) != null)
+	check("D18 a fresh player carries a full flask and the HUD shows it (charges %d, label '%s')" % [player.flask_charges, hud.flask_label.text], player.flask_charges == Cfg.FLASK_CHARGES and hud.flask_label.text == "FLASK x%d" % Cfg.FLASK_CHARGES and hud.flask_label.visible)
+	player.hp = 50.0
+	_pad_button(JOY_BUTTON_DPAD_UP, true)
+	await step(2)
+	_pad_button(JOY_BUTTON_DPAD_UP, false)
+	var pad_drink := player.state == Player.State.DRINK
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	check("D18 a real D-pad up event triggers a drink that heals the full 40 over its duration (drinking %s, hp %.1f, charges %d)" % [pad_drink, player.hp, player.flask_charges], pad_drink and is_equal_approx(player.hp, 90.0) and player.flask_charges == Cfg.FLASK_CHARGES - 1)
+	_key(KEY_Q, true)
+	await step(2)
+	_key(KEY_Q, false)
+	var key_drink := player.state == Player.State.DRINK
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	check("D18 a real Q key event triggers a drink too, and the heal caps at max HP (drinking %s, hp %.1f, charges %d)" % [key_drink, player.hp, player.flask_charges], key_drink and is_equal_approx(player.hp, player.max_hp) and player.flask_charges == Cfg.FLASK_CHARGES - 2)
+	player.hp = 50.0
+	player.press_heal()
+	await step(2)
+	var drinking := player.state == Player.State.DRINK
+	await step(16)  # 0.3 s into the drink: about 13 HP delivered
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	var interrupted := player.state == Player.State.HITSTUN
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	check("D18 a hit interrupts the drink: the charge is spent and only the heal already drunk is kept (drinking %s, interrupted %s, hp %.1f against the 90 an unbroken drink gives, charges %d)" % [drinking, interrupted, player.hp, player.flask_charges], drinking and interrupted and player.hp < 70.0 and player.hp > 30.0 and player.flask_charges == 0)
+	var hp_before := player.hp
+	player.press_heal()
+	await step(5)
+	check("D18 drinking at zero charges does nothing (state %s, hp %.1f)" % [player.state, player.hp], player.state == Player.State.IDLE and is_equal_approx(player.hp, hp_before))
+	player.hp = 5.0
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	check("D18 the player's death refills the flask for the retry (charges %d)" % player.flask_charges, player.dead and player.flask_charges == Cfg.FLASK_CHARGES)
+	_pad_reset()
+	player.queue_free()
+	stub.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	check("D18 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
+
+
 func _run_gamepad_suite() -> void:
 	# -- InputMap content: the D3 mapping written by tools/setup_input.gd -----------
 	var buttons_ok := true

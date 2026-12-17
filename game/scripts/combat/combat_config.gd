@@ -98,6 +98,20 @@ const DASH_GHOST_FADE := 0.15
 const HITSTUN := 0.25
 
 const PLAYER_BREAK_STAGGER := 1.0
+## Feel pass v8 (D18): the healing flask (gourd / Estus model, directed by
+## Vikas; the "heal" action, Q on keyboard and D-pad up on a pad). 3 charges:
+## the genre's starting gourd, and the prototype has no other sustain, so 2
+## would make one interrupted drink plus one mistake a death sentence. The
+## heal is 40 (40 percent of max HP: one heavy hit is 28, so a full drink
+## buys back a heavy and a light, never a whole bar). The drink takes 0.9 s
+## standing still, heals evenly across those 0.9 s, and the charge is spent
+## when the flask is raised: a hit interrupts the drink and keeps only the
+## heal already drunk. Charges refill on the player's death and on a fresh
+## start, and on nothing else (a dummy kill does NOT refill: the duel's
+## economy stays closed).
+const FLASK_CHARGES := 3
+const FLASK_HEAL := 40.0
+const FLASK_DRINK_TIME := 0.9
 const POSTURE_BREAK_RESET_FRAC := 0.4
 const DEATHBLOW_RANGE := 2.5
 ## Feel pass v7 (D17): the deathblow is a timed execution choice (Sekiro
@@ -132,6 +146,29 @@ const DUMMY_MOVE_SPEED := 5.0
 ## strike resolution on either side.
 const PRESSURE_TIME := 2.5
 const PRESSURE_ADVANCE_SPEED := 9.0
+## Feel pass v8 (D18): pressure proof. The clock now resets only on CONTACT
+## resolutions (a strike that actually reaches a guard, a body, or a dash's
+## i-frames); a swing that resolves into air changes nothing, and the dummy's
+## posture decay pauses while the clock is COUNTING (a living player outside
+## strike range), not only once pressure has flipped.
+
+## Feel pass v8 (D18): the dummy answers overcommit. Player attacks BLOCKED
+## by the dummy while it stands in guard (IDLE_GUARD / ADVANCE, phase 5
+## only) count up inside a sliding DUMMY_DEFLECT_WINDOW; at
+## DUMMY_DEFLECT_BLOCKS counted blocks the dummy is ARMED, and the next
+## player swing into its guard is DEFLECTED (the mirrored deflect: the
+## player pays the standard DEFLECT_POSTURE charge and recoils, below) and
+## answered by a riposte slash after a DUMMY_RIPOSTE_WINDUP windup. Blocks
+## taken mid-swing (WINDUP / STRIKE hyper-armor) and hits on an open dummy
+## never count, and the count dies with its window.
+const DUMMY_DEFLECT_BLOCKS := 3
+const DUMMY_DEFLECT_WINDOW := 2.5
+const DUMMY_RIPOSTE_WINDUP := 0.45
+## The player's recoil after its swing is deflected: a short open state
+## (buffered presses still fire at its end, like hitstun). 0.35 s against
+## the riposte's 0.45 s windup plus its resolve point leaves exactly one
+## fresh guard press of room: the riposte is answerable, never free.
+const PLAYER_RECOIL_TIME := 0.35
 
 const EXECUTE_HP_FRAC := 0.30
 
@@ -307,6 +344,16 @@ const DUMMY_COMBOS: Array = [
 	[
 		{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
 		{"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true},
+		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
+	],
+	# Feel pass v8 (D18): combo E, the quickened rhythm - tempo moves in both
+	# directions now. Its second swing is flagged "quickened": a 0.40 s
+	# windup, the shortest in the moveset, arriving distinctly ahead of every
+	# learned beat (the standard second beat is 0.48 to 0.68) where combo D's
+	# delayed swing arrives behind it. A phase 5 selection like every combo.
+	[
+		{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
+		{"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true},
 		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
 	],
 ]
