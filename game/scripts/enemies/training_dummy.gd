@@ -5,8 +5,9 @@ extends Combatant
 ## telegraphed combo patterns A/B/C from Cfg.DUMMY_COMBOS plus the two perilous
 ## attacks of moveset v1 (D10: the 360-degree sweep and the lunge thrust, both
 ## telegraphed red from windup start and sharing one cooldown), is open during
-## RECOVER / STAGGERED / DEAD, staggers on posture break, shows a deathblow
-## marker when ready, and respawns after a deathblow or an HP death.
+## RECOVER / STAGGERED / DEAD, staggers on posture break (D28: no overhead
+## marker marks the stagger; the read is the posture bar and the HUD), and
+## respawns after a deathblow or an HP death.
 ##
 ## `state` is public: assigning it runs the same entry path as the AI, so tests
 ## can force any state (a forced STRIKE with no combo is a slash with
@@ -80,7 +81,6 @@ const BODY_FLASH_MODULATE := Color(3.0, 3.0, 3.0)  # over-bright: clamps the gra
 const GUARD_RING_RADIUS := 22.0
 const GUARD_RING_SEGMENTS := 32
 const GUARD_FLASH_COLOR := Color(1.0, 0.25, 0.1, 0.95)
-const MARKER_HZ := 2.0
 ## Feel pass v7 (D17): the pressure state's read - the guard ring holds in
 ## this warm orange while pressure is active (the block flash's red keeps
 ## priority), and a delayed swing's blade reads gold through its windup.
@@ -91,12 +91,6 @@ const DELAYED_SWORD_COLOR := Color(1.0, 0.8, 0.2)
 ## gold, brightening with each counted block, under the block flash's red
 ## and the pressure orange in priority.
 const DEFLECT_RING_COLOR := Color(1.0, 0.85, 0.4)
-## Feel pass v6 (D16): the deathblow-ready marker speaks the player's payoff
-## language, not the enemy's danger red (D15 reserved red for danger and
-## hitboxes; the marker diamond and its DEATHBLOW label still rendered red).
-## White-hot, the DeathblowArc's tone; _ready pins both scene children to
-## this constant so the scene file cannot drift from it (D15's mechanism).
-const DEATHBLOW_MARKER_COLOR := Color(1.0, 0.98, 0.95)
 ## Feel pass v9 (D19): phase 5's two one-time lessons. The guard lesson
 ## shows on first entry into phase 5; the flask lesson arms the first time
 ## the dummy hurts the player in phase 5 while charges remain. Each shows
@@ -107,7 +101,11 @@ const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
 # arc of the swing) drawn at the resolve moment.
-const STRIKE_FLASH_FADE := 0.25
+# D28: the fade is a brief 0.12 s. At 0.25 s the wedge lingered on the D26
+# sprite crescent and read as the old code-drawn swing arc drawn over the
+# art; its settled role is the resolve CONFIRMATION - a flash at the
+# resolve instant, same geometry, same red, same peak alpha.
+const STRIKE_FLASH_FADE := 0.12
 const STRIKE_FLASH_ALPHA := 0.3
 const STRIKE_FLASH_INNER := 10.0
 const STRIKE_FLASH_COLOR := Color(1.0, 0.2, 0.2)
@@ -117,6 +115,23 @@ const TELEGRAPH_RED := Color(1.0, 0.15, 0.1)
 const TELEGRAPH_COLOR := Color(1.0, 0.15, 0.1, 0.6)
 const TELEGRAPH_WIDTH := 3.0
 const SWEEP_RING_SEGMENTS := 48
+# D28: the hitbox fill telegraph (every enemy windup, first combo swing
+# only): a faint full-shape ghost under a fill that grows radially with
+# windup progress, both in the hitbox red family (D15's language).
+const HITBOX_TELEGRAPH_FILL_COLOR := Color(1.0, 0.25, 0.2, 0.30)
+const HITBOX_TELEGRAPH_GHOST_COLOR := Color(1.0, 0.25, 0.2, 0.08)
+# D28: the lunge's coil (windup presentation): body and sword translate
+# backward along the facing by these px at full cock, so the thrust reads
+# as a draw-back before it fires. The sword travels further, so the blade
+# retracts toward the body. Presentation only; no timing changes.
+const LUNGE_COIL_PX := 10.0
+const LUNGE_COIL_SWORD_PX := 16.0
+# D28: the thrust lance (interim code-drawn, until Art's thrust trail
+# sheet lands): a tapered lance with a white-hot core along the locked
+# lunge direction, extending past the blade over the dash.
+const THRUST_STREAK_LEN := 64.0
+const THRUST_STREAK_COLOR := Color(1.0, 0.3, 0.25, 0.5)
+const THRUST_STREAK_CORE_COLOR := Color(1.0, 0.95, 0.9, 0.85)
 
 ## Where the dummy stands at start and after every respawn (tile units).
 @export var spawn_plane := Vector2(8, 12)
@@ -162,7 +177,6 @@ var last_combo_index := 0              # start_combo(-1) never repeats this one
 var sword_offset := 0.0                # radians relative to facing_angle
 var entry_sword_offset := 0.0          # sword_offset when the current state began
 var body_flash_time := 0.0
-var pulse_time := 0.0                 # the deathblow-ready marker's pulse clock (feel pass v4: the perilous telegraph is phase-locked and no longer uses it)
 var last_posture := 0.0
 var bars: DummyBars
 ## Feel pass v1: strike flash fade countdown (seconds) and its reused wedge node.
@@ -174,6 +188,19 @@ var strike_flash: Polygon2D
 var guard_flash_time := 0.0
 var guard_ring: Line2D
 var swing_trail: SwingTrail
+## D28: consecutive swings alternate the trail crescent's mirror; toggled
+## on each STRIKE entry (the riposte's swing counts too).
+var trail_mirror := false
+## D28: the hitbox fill telegraph (see _update_hitbox_telegraph): the
+## growing fill and its full-shape ghost, rebuilt per tick in WINDUP.
+var telegraph_fill: Polygon2D
+var telegraph_ghost: Polygon2D
+## D28: the lunge's thrust lance (see _update_thrust_streak): a container
+## with a tapered polygon and a core line, plus its fade countdown.
+var thrust_streak: Node2D
+var streak_lance: Polygon2D
+var streak_core: Line2D
+var streak_time_left := 0.0
 ## Moveset v1: what the current WINDUP / STRIKE is doing. "slash" / "stab" for
 ## combo swings, "sweep" / "lunge" for the perilous attacks (the latter two
 ## share peril_cooldown). swing_resolved gates the one mid-swing resolve;
@@ -225,7 +252,6 @@ var death_flash: Node2D
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
 @onready var dropped_sword: Line2D = $DroppedSword
-@onready var marker: Node2D = $DeathblowMarker
 
 
 func _ready() -> void:
@@ -291,6 +317,35 @@ func _ready() -> void:
 	lunge_telegraph.visible = false
 	add_child(lunge_telegraph)
 	move_child(lunge_telegraph, 0)
+	# D28: the hitbox fill telegraph - under everything else, so the fill
+	# reads as floor truth beneath the fighters, the trails and the wedge.
+	telegraph_ghost = Polygon2D.new()
+	telegraph_ghost.name = "HitboxTelegraphGhost"
+	telegraph_ghost.color = HITBOX_TELEGRAPH_GHOST_COLOR
+	telegraph_ghost.visible = false
+	add_child(telegraph_ghost)
+	move_child(telegraph_ghost, 0)
+	telegraph_fill = Polygon2D.new()
+	telegraph_fill.name = "HitboxTelegraph"
+	telegraph_fill.color = HITBOX_TELEGRAPH_FILL_COLOR
+	telegraph_fill.visible = false
+	add_child(telegraph_fill)
+	move_child(telegraph_fill, 1)
+	# D28: the thrust lance container (lance polygon + core line), drawn
+	# above the body it emanates from; _update_thrust_streak drives it.
+	thrust_streak = Node2D.new()
+	thrust_streak.name = "ThrustStreak"
+	thrust_streak.visible = false
+	streak_lance = Polygon2D.new()
+	streak_lance.name = "Lance"
+	streak_lance.color = THRUST_STREAK_COLOR
+	thrust_streak.add_child(streak_lance)
+	streak_core = Line2D.new()
+	streak_core.name = "Core"
+	streak_core.width = 2.0
+	streak_core.default_color = THRUST_STREAK_CORE_COLOR
+	thrust_streak.add_child(streak_core)
+	add_child(thrust_streak)
 	# Feel pass v3 (D13): the danger mark - a red exclamation above the dummy,
 	# the screen-symbol read the playtest asked for, up for the whole perilous
 	# windup + strike.
@@ -322,11 +377,6 @@ func _ready() -> void:
 	strike_resolved.connect(_on_own_resolution)  # feel pass v7: a resolution on the dummy ends pressure
 	posture_broken.connect(bars.on_posture_broken)  # feel pass v2: the posture bar flashes on a break
 	posture_broken.connect(_on_phase_posture_broken)  # feel pass v6: phase 2 arms on the break
-	# Feel pass v6 (D16): pin the deathblow-ready marker to the white-hot
-	# payoff tone (the scene file carries the same values; this is the
-	# anti-drift pin, D15's mechanism for the player's arc).
-	(marker.get_node("Diamond") as Polygon2D).color = DEATHBLOW_MARKER_COLOR
-	(marker.get_node("Label") as Label).add_theme_color_override("font_color", DEATHBLOW_MARKER_COLOR)
 	_bind_phase_player.call_deferred()  # feel pass v6: the player may spawn after the dummy
 	super._ready()
 	_enter(State.IDLE_GUARD)
@@ -348,6 +398,8 @@ func _on_enter_state(next: State) -> void:
 	match next:
 		State.STRIKE:
 			swing_resolved = false  # one resolve per swing, mid-STRIKE (never on entry)
+			trail_mirror = not trail_mirror  # D28: alternate the crescent's mirror per swing
+			swing_trail.mirrored = trail_mirror
 			if attack_kind == "lunge":
 				lunge_angle = facing_angle  # the facing LOCKS at windup end
 			# Feel pass v2: the attacker-side whoosh at active-phase entry, by weight.
@@ -385,7 +437,6 @@ func _tick_state(delta: float) -> void:
 				# Feel pass v9 (D19): the pressure sting, once per engagement.
 				Sfx.play_from(get_tree(), "pressure_sting")
 	state_time += delta
-	pulse_time += delta
 	body_flash_time = maxf(0.0, body_flash_time - delta)
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
 	peril_cooldown = maxf(0.0, peril_cooldown - delta)
@@ -436,7 +487,6 @@ func _tick_state(delta: float) -> void:
 					body.visible = false
 					sword.visible = false
 					dropped_sword.visible = false
-					marker.visible = false
 					# D26: the deathblow burst is NOT freed here. It is the
 					# deathblow's own effect playing out at the death spot
 					# on its physics clock (D24 freed the old slash line at
@@ -903,9 +953,8 @@ func _advance_swing() -> void:
 		_enter(State.RECOVER)
 
 ## Feel pass v7 (D17): the deathblow window's remaining seconds and its
-## fraction, read by the marker's countdown presentation and the suite.
-## Both are 0 outside the stagger (the HP-threshold readiness has no
-## window: it lasts until the dummy dies or heals past the threshold).
+## fraction, read by the suite (D28 removed the marker that presented the
+## countdown over the dummy's head). Both are 0 outside the stagger.
 func deathblow_window_left() -> float:
 	if state != State.STAGGERED:
 		return 0.0
@@ -952,6 +1001,10 @@ func _enter_dead(from_deathblow: bool) -> void:
 	swing_trail.time_left = 0.0
 	guard_ring.visible = false
 	guard_flash_time = 0.0
+	# D28: the thrust lance dies with the dummy too (its fade is
+	# timer-driven, so hide it explicitly like the trail above).
+	thrust_streak.visible = false
+	streak_time_left = 0.0
 	if from_deathblow:
 		# Deliberately NO global hitstop here: the player's DEATHBLOW_EXEC state
 		# is the one timer for the deathblow beat (Cfg.HITSTOP_DEATHBLOW). A
@@ -967,7 +1020,6 @@ func _enter_dead(from_deathblow: bool) -> void:
 	silhouette_time = float(Cfg.DEATHBLOW_SILHOUETTE_FRAMES) / 60.0
 	body_flash_time = silhouette_time  # the body flash drives the white modulate
 	_apply_body_flash()
-	marker.visible = false
 
 func _respawn() -> void:
 	plane = spawn_plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
@@ -1002,6 +1054,8 @@ func _respawn() -> void:
 	guard_ring.visible = false
 	swing_trail.visible = false
 	swing_trail.time_left = 0.0
+	thrust_streak.visible = false  # D28: the lance never survives a respawn either
+	streak_time_left = 0.0
 	sweep_telegraph.visible = false
 	lunge_telegraph.visible = false
 	pressure = false  # feel pass v7: pressure and its clock never survive a respawn
@@ -1274,13 +1328,14 @@ func _on_posture_changed(new_posture: float, _max_posture: float, _is_broken: bo
 
 func _update_visuals(delta: float) -> void:
 	_update_sword(delta)
+	_update_coil()
 	_apply_body_flash()
 	dropped_sword.visible = state == State.STAGGERED and not dead
 	_update_strike_flash(delta)
 	_update_swing_trail(delta)
+	_update_thrust_streak(delta)
 	_update_guard_ring()
 	_update_telegraphs()
-	_update_marker()
 
 
 func _apply_body_flash() -> void:
@@ -1294,8 +1349,10 @@ func _apply_body_flash() -> void:
 ## real ring (a full circle), lunge = the thrust's reach x arc at dash end.
 ## White; red for the two perilous swings. Not the strike flash: a thin band
 ## along the blade tip's path, not the hitbox telegraph.
+## D28: the lunge reveals nothing here - its thrust lance
+## (_update_thrust_streak) is the thrust's visual, not a slash crescent.
 func _update_swing_trail(delta: float) -> void:
-	if state == State.STRIKE and not dead:
+	if state == State.STRIKE and not dead and attack_kind != "lunge":
 		_reveal_swing_trail(clampf(state_time / _swing_active(), 0.0, 1.0))
 	swing_trail.tick(delta)
 
@@ -1303,26 +1360,86 @@ func _update_swing_trail(delta: float) -> void:
 ## Called on STRIKE's exit (see _tick_strike): the active phase ends between
 ## ticks, so finish the sweep here; the ribbon's final shape is the whole
 ## real hitbox and its fade starts from full on the next tick.
+## D28: skipped for the lunge (no crescent to finish; the lance fades).
 func _cap_swing_trail() -> void:
+	if attack_kind == "lunge":
+		return
 	_reveal_swing_trail(1.0)
 
 
 func _reveal_swing_trail(t: float) -> void:
 	var color := SwingTrail.PERILOUS_COLOR if _is_perilous() else SwingTrail.NORMAL_COLOR
+	# D28: the reveal takes the blade's EASED progress (_update_sword
+	# sweeps ease-out over the same window), so the crescent's front
+	# tracks the blade instead of lagging it on a linear clock.
+	var et := _ease_out(clampf(t, 0.0, 1.0))
 	var outer := 0.0
 	match attack_kind:
 		"sweep":
 			outer = Cfg.SWEEP_RADIUS * Cfg.TILE_PX
-			swing_trail.reveal_arc(facing_angle, PI, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
-		"lunge":
-			outer = Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX
-			swing_trail.reveal_thrust(lunge_angle, Cfg.LUNGE_HIT_ARC_RAD, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+			swing_trail.reveal_arc(facing_angle, PI, outer * SwingTrail.RIBBON_INNER_FRAC, outer, et, color)
 		"stab":
 			outer = _swing_range() * Cfg.TILE_PX
-			swing_trail.reveal_thrust(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+			swing_trail.reveal_thrust(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, et, color)
 		_:
 			outer = _swing_range() * Cfg.TILE_PX
-			swing_trail.reveal_arc(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, color)
+			swing_trail.reveal_arc(facing_angle, _swing_arc(), outer * SwingTrail.RIBBON_INNER_FRAC, outer, et, color)
+
+
+## D28: the lunge's coil. Through the lunge windup the body and the sword
+## translate BACKWARD along the facing - the draw-back that makes the
+## coming thrust readable as a thrust - following the windup's own cock
+## shape (ease-out over WINDUP_HOLD_FRAC, then hold), driven by windup
+## progress. In every other state both nodes sit at the origin; the snap
+## to zero on STRIKE entry coincides with the dash launch and reads as
+## the release. Presentation only: the logic runs on `plane`, never on
+## child positions, and the telegraphs, bars and danger mark are root
+## children that do not move with the body, so hitbox truth is untouched.
+func _update_coil() -> void:
+	if state == State.WINDUP and attack_kind == "lunge" and not dead:
+		var u := clampf(state_time / _windup_time(), 0.0, 1.0)
+		var k := _ease_out(clampf(u / Cfg.WINDUP_HOLD_FRAC, 0.0, 1.0))
+		var back := -Iso.project_dir(facing_angle)
+		body.position = back * LUNGE_COIL_PX * k
+		sword.position = back * LUNGE_COIL_SWORD_PX * k
+	else:
+		body.position = Vector2.ZERO
+		sword.position = Vector2.ZERO
+
+
+## D28: the thrust lance, the lunge's strike visual in place of the slash
+## crescent (interim code-drawn until Art's thrust trail sheet lands). A
+## tapered lance with a white-hot core along the locked lunge direction,
+## extending ease-out over the dash to THRUST_STREAK_LEN (past the blade's
+## own reach), then fading over Cfg.SWING_TRAIL_FADE - the trail's own
+## fade contract, so the two systems share one lifetime language.
+func _update_thrust_streak(delta: float) -> void:
+	if state == State.STRIKE and attack_kind == "lunge" and not dead:
+		var t := clampf(state_time / Cfg.LUNGE_DASH_TIME, 0.0, 1.0)
+		var ext := lerpf(0.3, 1.0, _ease_out(t))
+		var dir := Iso.project_dir(lunge_angle)
+		var perp := Vector2(-dir.y, dir.x)
+		var tip := dir * THRUST_STREAK_LEN * ext
+		var mid := dir * THRUST_STREAK_LEN * 0.35 * ext
+		streak_lance.polygon = PackedVector2Array([
+			-perp * 3.0 - dir * 8.0, mid - perp * 5.0, tip, mid + perp * 5.0, perp * 3.0 - dir * 8.0])
+		streak_core.points = PackedVector2Array([Vector2.ZERO, tip])
+		streak_lance.color = THRUST_STREAK_COLOR
+		streak_core.default_color = THRUST_STREAK_CORE_COLOR
+		streak_time_left = Cfg.SWING_TRAIL_FADE
+		thrust_streak.visible = true
+	elif streak_time_left > 0.0:
+		streak_time_left = maxf(0.0, streak_time_left - delta)
+		var a := streak_time_left / Cfg.SWING_TRAIL_FADE
+		var lance_color := THRUST_STREAK_COLOR
+		lance_color.a = THRUST_STREAK_COLOR.a * a
+		streak_lance.color = lance_color
+		var core_color := THRUST_STREAK_CORE_COLOR
+		core_color.a = THRUST_STREAK_CORE_COLOR.a * a
+		streak_core.default_color = core_color
+		thrust_streak.visible = streak_time_left > 0.0
+	else:
+		thrust_streak.visible = false
 
 
 ## The guard ring shows only while a block's red flash runs, fading over it.
@@ -1436,6 +1553,77 @@ func _update_telegraphs() -> void:
 	if lunge_telegraph.visible:
 		var dir := Iso.project_dir(lunge_angle if state == State.STRIKE else facing_angle)
 		lunge_telegraph.points = PackedVector2Array([Vector2.ZERO, dir * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX])
+	_update_hitbox_telegraph()
+
+
+## D28: the hitbox fill telegraph (the CEO's settlement). Every enemy
+## windup displays the attack's ACTUAL hitbox - the geometry _resolve_now
+## will test, built by the same construction as the strike flash wedge -
+## as a faint full-shape ghost under a fill that grows radially from the
+## shape's inner radius to its outer radius with _windup_progress(), the
+## state machine's own progress, so the fill cannot desync from the
+## resolve; the strike flash at the resolve is the confirmation. In a
+## combo only the FIRST swing (swing_index 0) shows it; follow-ups omit
+## it. It stays through the unresolved part of STRIKE (progress is 1
+## there) and hides on the resolve tick. Perilous attacks keep their
+## ring / line / danger mark on top (above). Player attacks have none.
+func _update_hitbox_telegraph() -> void:
+	var show := not dead and swing_index == 0 \
+		and (state == State.WINDUP or (state == State.STRIKE and not swing_resolved))
+	if not show:
+		telegraph_fill.visible = false
+		telegraph_ghost.visible = false
+		return
+	var progress := _windup_progress()
+	telegraph_ghost.polygon = _hitbox_shape(1.0)
+	telegraph_fill.polygon = _hitbox_shape(progress)
+	telegraph_ghost.visible = true
+	telegraph_fill.visible = true
+
+
+## The current attack's hitbox outline at fill fraction f (0..1): the
+## outer radius lerps from the shape's inner radius (f 0) to its true
+## outer radius (f 1). Same geometry as _show_strike_flash, per kind:
+## slash / stab are the swing's range x arc sector around the facing;
+## the sweep is the full disc at SWEEP_RADIUS; the lunge is its hit
+## sector seated at the dash-end point - along the live facing through
+## the windup, and at the REMAINING dash distance along the locked angle
+## once the dash is running (the resolve tests exactly that point).
+func _hitbox_shape(f: float) -> PackedVector2Array:
+	match attack_kind:
+		"sweep":
+			var radius := Cfg.SWEEP_RADIUS * Cfg.TILE_PX * f
+			var disc := PackedVector2Array()
+			for i in range(SWEEP_RING_SEGMENTS + 1):
+				disc.append(Vector2(cos(TAU * float(i) / float(SWEEP_RING_SEGMENTS)), sin(TAU * float(i) / float(SWEEP_RING_SEGMENTS))) * radius)
+			return disc
+		"lunge":
+			var centre := Vector2.ZERO
+			var angle := facing_angle
+			if state == State.STRIKE:
+				angle = lunge_angle
+				var travelled := clampf(state_time / Cfg.LUNGE_DASH_TIME, 0.0, 1.0) * Cfg.LUNGE_DASH_DIST
+				centre = Iso.project_dir(lunge_angle) * (Cfg.LUNGE_DASH_DIST - travelled) * Cfg.TILE_PX
+			else:
+				centre = Iso.project_dir(facing_angle) * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX
+			var outer := lerpf(STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX, f)
+			return _sector_points(centre, angle, Cfg.LUNGE_HIT_ARC_RAD, STRIKE_FLASH_INNER, outer)
+		_:
+			var outer2 := lerpf(STRIKE_FLASH_INNER, _swing_range() * Cfg.TILE_PX, f)
+			return _sector_points(Vector2.ZERO, facing_angle, _swing_arc(), STRIKE_FLASH_INNER, outer2)
+
+
+## A sector polygon: the inner-radius point at the centre angle, the arc
+## from -half_span to +half_span at the outer radius, closed. The same
+## construction _show_strike_flash builds its wedge from.
+func _sector_points(centre: Vector2, angle: float, half_span: float, inner: float, outer: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	points.append(centre + Iso.project_dir(angle) * inner)
+	var steps := 12
+	for i in range(steps + 1):
+		var a := angle - half_span + 2.0 * half_span * float(i) / float(steps)
+		points.append(centre + Iso.project_dir(a) * outer)
+	return points
 
 
 ## Feel pass v4 (D14): how far into its windup the live attack is, 0 at windup
@@ -1523,24 +1711,6 @@ func _sword_length(active: float) -> float:
 	var reach := Cfg.DUMMY_STAB_RANGE if attack_kind == "stab" else Cfg.LUNGE_HIT_RANGE
 	var t := clampf(state_time / active, 0.0, 1.0)
 	return lerpf(SWORD_LENGTH, reach * Cfg.TILE_PX * STAB_TIP_REACH_FRAC, sin(t * PI))
-
-func _update_marker() -> void:
-	var should_show := is_deathblow_ready()
-	if should_show:
-		var player := _player()
-		should_show = player != null and distance_to(player) <= Cfg.DEATHBLOW_RANGE * 1.5
-	marker.visible = should_show
-	if should_show:
-		# Feel pass v7 (D17): inside the deathblow window the marker is the
-		# countdown - its pulse quickens and its alpha drains with the
-		# window fraction, so the choice's deadline is on the marker itself.
-		# Feel pass v10 (D20): readiness is the window only (the HP path is
-		# gone), so the old calm-pulse branch for windowless readiness is
-		# deleted with it; the marker only ever shows inside the window.
-		var frac := deathblow_window_frac()
-		var fast_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ * (2.0 - frac))
-		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, fast_pulse)
-		marker.modulate = Color(1, 1, 1, lerpf(0.35, 1.0, frac))
 
 ## The deathblow effect at the dummy's position, spawned on the parent so
 ## it survives the dummy being hidden.

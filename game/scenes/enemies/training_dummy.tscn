@@ -20,24 +20,3 @@ visible = false
 points = PackedVector2Array(-8, 26, 32, 16)
 width = 3.0
 default_color = Color(0.62, 0.52, 0.36, 1)
-
-[node name="DeathblowMarker" type="Node2D" parent="."]
-position = Vector2(0, -56)
-visible = false
-
-[node name="Diamond" type="Polygon2D" parent="DeathblowMarker"]
-position = Vector2(0, 0)
-color = Color(1, 0.98, 0.95, 1)
-polygon = PackedVector2Array(0, -7, 5, 0, 0, 7, -5, 0)
-
-[node name="Label" type="Label" parent="DeathblowMarker"]
-offset_left = -48.0
-offset_top = -26.0
-offset_right = 48.0
-offset_bottom = -10.0
-theme_override_colors/font_color = Color(1, 0.98, 0.95, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 10
-text = "DEATHBLOW"
-horizontal_alignment = 1

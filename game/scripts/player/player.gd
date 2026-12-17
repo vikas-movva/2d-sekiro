@@ -135,6 +135,10 @@ var heal_buffer := 0.0
 ## Reused every swing: the v2 ribbon along the swing arc, drawn from the real
 ## hitbox's range x arc (Cfg) over the active phase.
 var swing_trail: SwingTrail
+## D28: consecutive swings alternate the trail crescent's mirror (variety);
+## toggled at every swing start, chained swings included (_start_swing and
+## the chain branch of _tick_attack).
+var trail_mirror := false
 
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
@@ -367,6 +371,8 @@ func _start_swing(index: int) -> void:
 	trail_capped = false
 	lunge_t = 0.0
 	combo_buffer = 0.0
+	trail_mirror = not trail_mirror  # D28: alternate the crescent's mirror per swing
+	swing_trail.mirrored = trail_mirror
 	_enter(State.ATTACK)
 
 
@@ -700,6 +706,8 @@ func _tick_attack(delta: float) -> void:
 		trail_capped = false
 		lunge_t = 0.0
 		combo_buffer = 0.0
+		trail_mirror = not trail_mirror  # D28: a chained swing is a new swing for the mirror
+		swing_trail.mirrored = trail_mirror
 	elif swing_time >= times.x + times.y + times.z:
 		_end_action()
 
@@ -998,9 +1006,12 @@ func _apply_body_flash() -> void:
 ## the swing's start edge toward its end edge as the active phase progresses
 ## (t = 0..1). A full t is exactly the real hitbox: PLAYER_ATTACK_RANGE x
 ## PLAYER_ATTACK_ARC_RAD around the facing, as a band along the blade tip.
+## D28: the reveal takes the blade's EASED progress (_sword_angle sweeps
+## ease-out over the same window), so the crescent's front tracks the blade
+## instead of lagging it on a linear clock.
 func _show_swing_trail(t: float) -> void:
 	var outer := Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX
-	swing_trail.reveal_arc(facing_angle, Cfg.PLAYER_ATTACK_ARC_RAD, outer * SwingTrail.RIBBON_INNER_FRAC, outer, t, SwingTrail.NORMAL_COLOR)
+	swing_trail.reveal_arc(facing_angle, Cfg.PLAYER_ATTACK_ARC_RAD, outer * SwingTrail.RIBBON_INNER_FRAC, outer, _lunge_ease_out(clampf(t, 0.0, 1.0)), SwingTrail.NORMAL_COLOR)
 
 
 func _update_swing_trail(delta: float) -> void:

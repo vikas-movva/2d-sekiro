@@ -143,6 +143,7 @@ func _run() -> void:
 	await _run_feel_v9_suite()
 	await _run_feel_v10_suite()
 	await _run_decoupling_suite()
+	await _run_feel_v11_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -210,7 +211,10 @@ func _run_projection_checks() -> void:
 	await wait_until(func(): return not Hitstop.active(), 30)
 	await step(1)  # the fade ticks once the hitstop on the landed strike has thawed
 	var flash_a := pd.strike_flash.color.a
-	check("PROJECTION strike flash draws the real hitbox at the resolve moment: outer 1.7 tiles = 81.6 px, +-ENEMY_STRIKE_ARC_RAD around the facing, red fading from alpha 0.3 (r %.1f, span %.1f deg, rgb %.1f/%.1f/%.1f, a %.2f)" % [flash_span.y, flash_span.x, flash_col.r, flash_col.g, flash_col.b, flash_a], pd.strike_flash.visible and absf(flash_span.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and absf(flash_span.x - rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0) < 2.0 and flash_col.is_equal_approx(Color(1.0, 0.2, 0.2, flash_col.a)) and flash_a > 0.2 and flash_a < 0.3)
+	# D28: the wedge is a brief resolve confirmation now (0.12 s fade, was
+	# 0.25 s - it lingered on the sprite crescent as a drawn arc), so after
+	# the thaw + 1 step the alpha has already fallen further than before.
+	check("PROJECTION strike flash draws the real hitbox at the resolve moment: outer 1.7 tiles = 81.6 px, +-ENEMY_STRIKE_ARC_RAD around the facing, red, the brief D28 flash already fading from alpha 0.3 (r %.1f, span %.1f deg, rgb %.1f/%.1f/%.1f, a %.2f)" % [flash_span.y, flash_span.x, flash_col.r, flash_col.g, flash_col.b, flash_a], pd.strike_flash.visible and absf(flash_span.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and absf(flash_span.x - rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0) < 2.0 and flash_col.is_equal_approx(Color(1.0, 0.2, 0.2, flash_col.a)) and flash_a > 0.1 and flash_a < 0.3)
 	# moveset v1 telegraphs are screen-space geometry too: the sweep's closed red
 	# ring at its real hit radius, the lunge's red line along its dash path.
 	pd.state = TrainingDummy.State.IDLE_GUARD
@@ -914,7 +918,10 @@ func _run_dummy_suite() -> void:
 		await step(2)
 		check("HUD showed POSTURE BREAK on break (text %s)" % hud.feedback_label.text, hud.feedback_label.modulate == Color.YELLOW and hud.feedback_label.text == "POSTURE BREAK")
 	check("broken flag + is_deathblow_ready", dummy.broken and dummy.is_deathblow_ready())
-	check("deathblow marker visible while ready and close", dummy.marker.visible)
+	# D28: the staggered indicator is removed whole - no overhead marker
+	# node exists on either combatant, ready or not.
+	check("D28 no deathblow marker node exists on the dummy (the staggered indicator is removed)", dummy.get_node_or_null("DeathblowMarker") == null)
+	check("D28 no deathblow marker node exists on the player either", player.get_node_or_null("DeathblowMarker") == null)
 	check("HUD player HP bar reflects damage", absf(hud.hp_fill.size.x - 160.0 * player.hp / player.max_hp) < 0.5)
 	var open_res := dummy.take_strike(12.0, 8.0, player, false)
 	check("STAGGERED dummy is open: strike -> \"hit\" (hp %d)" % dummy.hp, open_res == "hit" and absf(dummy.hp - 96.0) < 0.01)
@@ -1989,9 +1996,15 @@ func _run_feel_v2_suite() -> void:
 	sfx_log.clear()
 	check("F7 start_lunge accepted", dummy.start_lunge())
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
-	check("F7 lunge: whoosh_perilous at STRIKE entry; the thrust ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
+	check("F7 lunge: whoosh_perilous at STRIKE entry; D28 the thrust shows its lance, not the slash crescent (streak %s, trail %s)" % [str(dummy.thrust_streak.visible), str(dummy.swing_trail.visible)], whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.thrust_streak.visible and not dummy.swing_trail.visible)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
-	check("F7 the completed lunge trail is the RED crescent on its final frame along the locked direction (rot %.3f vs %.3f)" % [dummy.swing_trail.rotation, dummy.lunge_angle - PI * 0.5], dummy.swing_trail.visible and dummy.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and absf(angle_difference(dummy.swing_trail.rotation, dummy.lunge_angle - PI * 0.5)) < 0.05 and dummy.swing_trail.texture != null and dummy.swing_trail.texture.resource_path.ends_with("swing_dummy-swing_red.png"))
+	var lance_tip := 0.0
+	var lance_ang := 0.0
+	for p in dummy.streak_lance.polygon:
+		if p.length() > lance_tip:
+			lance_tip = p.length()
+			lance_ang = p.angle()
+	check("F7 D28 the completed thrust lance reaches its full 64 px along the locked direction (len %.1f, ang %.3f vs %.3f)" % [lance_tip, lance_ang, dummy.lunge_angle], dummy.thrust_streak.visible and absf(lance_tip - TrainingDummy.THRUST_STREAK_LEN) < 1.0 and absf(angle_difference(lance_ang, dummy.lunge_angle)) < 0.06)
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	sfx_log.clear()
@@ -2631,12 +2644,10 @@ func _run_feel_v6_suite() -> void:
 	var got_exec := await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
 	check("D16 phase 2: the deathblow after the break advances to phase 3 (phase %d, trail %s)" % [dummy.phase, str(phase_trail)], got_exec and dummy.dead and dummy.phase == 3 and phase_trail == [2, 3])
 	check("D16 the HUD deathblow callout is white-hot, not red (modulate %s)" % hud.feedback_label.modulate, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == CombatHud.DEATHBLOW_FEEDBACK_COLOR and not (hud.feedback_label.modulate.r > hud.feedback_label.modulate.g + 0.3))
-	# the deathblow-ready marker speaks the same payoff language (D15's red is gone)
-	var diamond := dummy.marker.get_node("Diamond") as Polygon2D
-	var marker_label := dummy.marker.get_node("Label") as Label
-	var dcol := diamond.color
-	var lcol := marker_label.get_theme_color("font_color")
-	check("D16 the deathblow-ready marker and its label are white-hot, not red-dominant (diamond %s, label %s)" % [dcol, lcol], dcol == TrainingDummy.DEATHBLOW_MARKER_COLOR and lcol == TrainingDummy.DEATHBLOW_MARKER_COLOR and not (dcol.r > dcol.g + 0.3 and dcol.r > dcol.b + 0.3))
+	# D28: the deathblow-ready marker is removed whole (it was white-hot
+	# since D16; the CEO wants a better presentation once the character
+	# art lands). The new contract: no marker node exists at all.
+	check("D28 the deathblow-ready marker is gone: no DeathblowMarker node on the dummy", dummy.get_node_or_null("DeathblowMarker") == null)
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
 	await wait_until(func(): return not dummy.dead, 400)
 	await step(1)
@@ -2852,12 +2863,13 @@ func _run_feel_v7_suite() -> void:
 	check("D17 combo D's second swing is the delayed one: a 0.95 s windup whose blade reads gold (delayed %s, windup %.2f, sword %s)" % [str(dummy._swing_delayed()), dummy._windup_time(), str(dummy.sword.modulate)], d_ok and dummy._swing_delayed() and dummy._windup_time() == 0.95 and dummy.sword.modulate == TrainingDummy.DELAYED_SWORD_COLOR)
 
 	# The deathblow window, branch 1: an attack resolving inside the window
-	# executes, with the marker up and the window fraction near full.
+	# executes, with the window fraction near full. D28: no marker is
+	# shown on the stagger any more (the node is gone entirely).
 	player.plane = Vector2(8, 8)
 	dummy.posture = 0.0
 	dummy.apply_posture(1000.0)
 	await step(2)
-	check("D17 a posture break opens the deathblow window: staggered, ready, fraction near 1 (frac %.2f, marker %s)" % [dummy.deathblow_window_frac(), str(dummy.marker.visible)], dummy.state == TrainingDummy.State.STAGGERED and dummy.is_deathblow_ready() and dummy.deathblow_window_frac() > 0.9 and dummy.marker.visible)
+	check("D17 a posture break opens the deathblow window: staggered, ready, fraction near 1, and no marker shown (frac %.2f)" % dummy.deathblow_window_frac(), dummy.state == TrainingDummy.State.STAGGERED and dummy.is_deathblow_ready() and dummy.deathblow_window_frac() > 0.9 and dummy.get_node_or_null("DeathblowMarker") == null)
 	place_enemy(1.4)
 	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 60)
 	player.press_attack()
@@ -3477,9 +3489,10 @@ func _run_feel_v9_suite() -> void:
 ## P6/P9/P11 fixtures carry the inverted paths; this suite proves the new
 ## systems directly), posture damage scales with the receiver's missing
 ## HP on every charge, the contact spark tracks the live midpoint for its
-## 0.5 s life, the combo thrust fairness floor, and the deathblow marker's
-## re-pivoted pulse (QA defect: the pulse used to scale about the dummy's
-## ground-level origin, so the diamond travelled 16.8 world px).
+## 0.5 s life, and the combo thrust fairness floor. (The deathblow
+## marker's re-pivoted pulse block that closed this suite is retired by
+## D28: the marker is removed whole; the v10 suite now closes by pinning
+## its absence across the window instead.)
 func _run_feel_v10_suite() -> void:
 	print("-- feel pass v10 suite --")
 	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
@@ -3570,30 +3583,26 @@ func _run_feel_v10_suite() -> void:
 	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 40)
 	check("D20 the spark frees at its 0.5 s LIFE (D16's physics clock, lengthened)", spark_freed)
 
-	# -- the deathblow marker pulses in place (QA re-pivot regression) ----------------
+	# -- D28: no marker anywhere across the whole deathblow window ----------------
+	# (Retires the D20 re-pivot pulse regression: the marker node is gone,
+	# so the contract is absence, sampled across the full window while the
+	# window fraction drains - the stagger itself is unchanged.)
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
 	dummy.posture = 0.0
 	player.plane = dummy.plane + Vector2(1.5, 0.0)
 	dummy.apply_posture(dummy.max_posture)  # a real break: STAGGERED, window open
 	await step(1)
-	var diamond := dummy.marker.get_node("Diamond") as Node2D
-	var first_pos := diamond.global_position
-	var all_visible := true
-	var scale_min := 99.0
-	var scale_max := 0.0
-	var marker_dev := 0.0
+	var marker_seen := false
 	var ticks := 0
+	var frac_start := dummy.deathblow_window_frac()
 	while dummy.state == TrainingDummy.State.STAGGERED and ticks < 240:
 		await physics_frame
 		if dummy.state != TrainingDummy.State.STAGGERED:
-			break  # the recovery tick hides the marker by design; do not sample it
+			break
 		ticks += 1
-		if not dummy.marker.visible:
-			all_visible = false
-		scale_min = minf(scale_min, dummy.marker.scale.x)
-		scale_max = maxf(scale_max, dummy.marker.scale.x)
-		marker_dev = maxf(marker_dev, diamond.global_position.distance_to(first_pos))
-	check("D20 marker regression: visible all %d window ticks, the pulse still swings (scale %.2f..%.2f), and the diamond stays in place (max travel %.2f px; the old ground-level pivot travelled 16.8)" % [ticks, scale_min, scale_max, marker_dev], ticks >= 150 and all_visible and scale_min < 0.95 and scale_max > 1.15 and marker_dev <= 1.0)
+		if dummy.get_node_or_null("DeathblowMarker") != null or player.get_node_or_null("DeathblowMarker") != null:
+			marker_seen = true
+	check("D28 no deathblow marker on either combatant across all %d window ticks, the window still draining (frac %.2f -> %.2f)" % [ticks, frac_start, dummy.deathblow_window_frac()], ticks >= 150 and not marker_seen and dummy.deathblow_window_frac() < frac_start)
 
 	var sfx_out := get_first_node_in_group("sfx") as Sfx
 	if sfx_out != null:
@@ -3604,6 +3613,114 @@ func _run_feel_v10_suite() -> void:
 	arena.queue_free()
 	await step(3)
 	check("D20 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
+
+
+## Feel pass v11 (D28): the CEO's playtest fixes - the hitbox fill
+## telegraph (progress-tracked, first combo swing only, sweep and lunge
+## included), the trail scaled to the swing's real reach with alternating
+## mirrors on both fighters, and the lunge's coil + thrust lance. (The
+## marker removal is pinned in the dummy and v10 suites; the brief strike
+## flash in PROJECTION and P12.)
+func _run_feel_v11_suite() -> void:
+	print("-- feel pass v11 suite (D28) --")
+	arena = ARENA_SCENE.instantiate()
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	await step(3)
+	# The player starts far out of reach: no dummy swing lands, no hitstop
+	# interferes, and every windup below is a forced start.
+	player.plane = Vector2(19, 7.5)
+	dummy.plane = Vector2(6, 7.5)
+	await step(2)
+
+	# -- the hitbox fill telegraph: combo A's first swing -------------------
+	check("D28 combo A accepted", dummy.start_combo(0))
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy._windup_progress() > 0.3, 60)
+	await step(1)
+	var prog := dummy._windup_progress()
+	var frac := (_max_len(dummy.telegraph_fill.polygon) - TrainingDummy.STRIKE_FLASH_INNER) / (Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX - TrainingDummy.STRIKE_FLASH_INNER)
+	check("D28 the telegraph fill tracks windup progress on combo swing 1 (fill %.2f vs progress %.2f) over the full-shape ghost (ghost %.1f px)" % [frac, prog, _max_len(dummy.telegraph_ghost.polygon)], dummy.telegraph_fill.visible and dummy.telegraph_ghost.visible and absf(frac - prog) < 0.12 and absf(_max_len(dummy.telegraph_ghost.polygon) - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	var ds1 := dummy.swing_trail.scale.x
+	check("D28 the fill is complete at STRIKE entry (max %.1f vs 81.6) and the telegraph is still up" % _max_len(dummy.telegraph_fill.polygon), dummy.telegraph_fill.visible and absf(_max_len(dummy.telegraph_fill.polygon) - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5)
+	check("D28 the dummy's trail is scaled to the swing's real reach (|scale.x| %.2f vs %.2f = 81.6 / the sheet's 48.6 px crescent)" % [absf(ds1), Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX / 48.6], absf(absf(ds1) - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX / 48.6) < 0.05)
+	await wait_until(func(): return dummy.swing_resolved, 30)
+	await step(1)
+	check("D28 the telegraph hides on the resolve tick (the strike flash is the confirmation)", not dummy.telegraph_fill.visible and not dummy.telegraph_ghost.visible)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy.swing_index == 1, 120)
+	await step(2)
+	check("D28 combo swing 2 shows NO hitbox telegraph (follow-ups are read by rhythm)", not dummy.telegraph_fill.visible and not dummy.telegraph_ghost.visible)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE and dummy.swing_index == 1, 60)
+	var ds2 := dummy.swing_trail.scale.x
+	check("D28 consecutive dummy swings mirror the crescent (scale.x %.2f then %.2f)" % [ds1, ds2], ds1 * ds2 < 0.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- the sweep's telegraph ----------------------------------------------
+	dummy.peril_cooldown = 0.0
+	check("D28 sweep accepted", dummy.start_sweep())
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy._windup_progress() > 0.3, 60)
+	await step(1)
+	var sprog := dummy._windup_progress()
+	var sfrac := _max_len(dummy.telegraph_fill.polygon) / (Cfg.SWEEP_RADIUS * Cfg.TILE_PX)
+	check("D28 the sweep's telegraph is its disc growing with windup progress (frac %.2f vs progress %.2f)" % [sfrac, sprog], dummy.telegraph_fill.visible and absf(sfrac - sprog) < 0.12)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	check("D28 the sweep's fill completes at its 1.45-tile radius at STRIKE entry (max %.1f)" % _max_len(dummy.telegraph_fill.polygon), absf(_max_len(dummy.telegraph_fill.polygon) - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	# -- the player's trail: reach scale + mirror ----------------------------
+	player.press_attack()
+	await wait_until(func(): return player.state == Player.State.ATTACK and player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0] + 0.02, 40)
+	var ps1 := player.swing_trail.scale.x
+	await wait_until(func(): return player.swing_time >= 0.30, 60)  # swing 0's recover (the player suite's chain point)
+	player.press_attack()
+	await wait_until(func(): return player.swing == 1 and player.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[1] + 0.02, 90)
+	var ps2 := player.swing_trail.scale.x
+	check("D28 the player's trail is scaled to the 1.6-tile reach and consecutive swings mirror (scale.x %.2f then %.2f, want |.| %.2f = 76.8 / the sheet's 45.7 px)" % [ps1, ps2, Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX / 45.7], absf(absf(ps1) - Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX / 45.7) < 0.05 and ps1 * ps2 < 0.0)
+	await wait_until(func(): return player.state == Player.State.IDLE, 150)
+
+	# -- the lunge: coil, telegraph seat, thrust lance -----------------------
+	dummy.peril_cooldown = 0.0
+	dummy.facing_angle = 0.0
+	player.plane = dummy.plane + Vector2(3.0, 0.0)  # dead ahead: the facing holds through the windup
+	await step(1)
+	check("D28 lunge accepted", dummy.start_lunge())
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy._windup_progress() > 0.75, 60)
+	await step(1)
+	var fdir := Vector2(cos(dummy.facing_angle), sin(dummy.facing_angle))
+	check("D28 the lunge windup coils: body pulled back %.0f px, sword %.0f px, both against the facing (body %s, sword %s, facing %.2f)" % [TrainingDummy.LUNGE_COIL_PX, TrainingDummy.LUNGE_COIL_SWORD_PX, str(dummy.body.position), str(dummy.sword.position), dummy.facing_angle], absf(dummy.body.position.length() - TrainingDummy.LUNGE_COIL_PX) < 1.5 and dummy.body.position.dot(fdir) < -8.0 and absf(dummy.sword.position.length() - TrainingDummy.LUNGE_COIL_SWORD_PX) < 2.0)
+	var lprog := dummy._windup_progress()
+	var ghost_far := _max_len(dummy.telegraph_ghost.polygon)
+	var fill_far := _max_len(dummy.telegraph_fill.polygon)
+	var fill_want := Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX + lerpf(TrainingDummy.STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX, lprog)
+	check("D28 the lunge's telegraph seats its hit sector at the dash-end point (ghost far %.1f vs %.1f) and its fill grows from there (fill far %.1f vs %.1f at progress %.2f)" % [ghost_far, (Cfg.LUNGE_DASH_DIST + Cfg.LUNGE_HIT_RANGE) * Cfg.TILE_PX, fill_far, fill_want, lprog], dummy.telegraph_fill.visible and absf(ghost_far - (Cfg.LUNGE_DASH_DIST + Cfg.LUNGE_HIT_RANGE) * Cfg.TILE_PX) < 1.5 and absf(fill_far - fill_want) < 2.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await step(4)
+	check("D28 on the dash the coil is released (body and sword back at the origin)", dummy.body.position == Vector2.ZERO and dummy.sword.position == Vector2.ZERO)
+	var tip := 0.0
+	var tip_ang := 0.0
+	for p in dummy.streak_lance.polygon:
+		if p.length() > tip:
+			tip = p.length()
+			tip_ang = p.angle()
+	check("D28 mid-dash the thrust lance extends along the locked direction (len %.1f, ang %.3f vs %.3f)" % [tip, tip_ang, dummy.lunge_angle], dummy.thrust_streak.visible and tip > 36.0 and absf(angle_difference(tip_ang, dummy.lunge_angle)) < 0.06)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	await step(12)
+	check("D28 the thrust lance fades and hides after the dash", not dummy.thrust_streak.visible)
+
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D28 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
 
 
 func _run_gamepad_suite() -> void:
