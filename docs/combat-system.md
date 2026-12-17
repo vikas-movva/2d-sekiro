@@ -105,7 +105,7 @@ Teaching phases (D16): the full pattern is phase 5 of a staged encounter that ga
 
 ## Deterministic test harness (D14 onward)
 
-All presentation the suite asserts on ticks in _physics_process (camera shake, floating-bar flash, HUD ghost / feedback / screen flash, floor marks, DeflectSpark), so --fixed-fps drives them on the same clock as the logic. The harness pins the global RNG (the dummy's idle AI rolls on it); the game itself keeps its variety. Regression checks inject real input events (Input.parse_input_event), including presses during live hitstops. Gate: the suite runs green 5 consecutive times with identical output; new audible events are proven once-per-event by cue counts against a neighbor event.
+All presentation the suite asserts on ticks in _physics_process (camera shake, floating-bar flash, HUD ghost / feedback / screen flash, floor marks, DeflectSpark), and so does the hitstop countdown (D22), so --fixed-fps drives them on the same clock as the logic. The simulation runs on a fixed 60 Hz physics clock with physics interpolation on and camera position smoothing off (D22): rendering interpolates between ticks, so combat timing is identical at any display refresh rate. The harness pins the global RNG (the dummy's idle AI rolls on it); the game itself keeps its variety. Regression checks inject real input events (Input.parse_input_event), including presses during live hitstops. Gate: the suite runs green 5 consecutive times with identical output; new audible events are proven once-per-event by cue counts against a neighbor event.
 
 ## Deferred
 

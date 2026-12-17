@@ -927,6 +927,11 @@ func _enter_dead(from_deathblow: bool) -> void:
 
 func _respawn() -> void:
 	plane = spawn_plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	# Frame-rate decoupling (D22): a respawn is a teleport. Sync the node to
+	# the spawn point now and reset the physics interpolation, so the
+	# renderer does not glide the body from the corpse's spot to the spawn.
+	position = Iso.to_screen(plane)
+	reset_physics_interpolation()
 	hp = max_hp
 	posture = 0.0
 	broken = false

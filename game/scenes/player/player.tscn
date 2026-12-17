@@ -25,5 +25,6 @@ visible = false
 color = Color(1, 0.98, 0.95, 1)
 
 [node name="Camera2D" type="Camera2D" parent="."]
+process_callback = 0
 zoom = Vector2(1.5, 1.5)
-position_smoothing_enabled = true
+position_smoothing_enabled = false

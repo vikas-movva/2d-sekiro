@@ -585,6 +585,14 @@ reset={
 )]
 }
 
+[physics]
+
+; Frame-rate decoupling (D22): the simulation runs on a fixed 60 Hz physics
+; clock and rendering interpolates between ticks, so combat timing is
+; identical at any display refresh rate.
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

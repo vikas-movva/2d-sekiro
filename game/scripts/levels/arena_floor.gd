@@ -30,11 +30,16 @@ func _draw() -> void:
 			draw_rect(tile, COLOR_A if (i + j) % 2 == 0 else COLOR_B)
 			draw_rect(tile, LINE_COLOR, false, 1.0)
 
-func _process(delta: float) -> void:
-	Hitstop.tick(delta)
-
-
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
+	# Frame-rate decoupling (D22): the hitstop countdown ticks on the physics
+	# clock, not in _process. It used to tick per rendered frame, so a freeze
+	# lasted half as many physics ticks at 120 Hz as at 60 Hz and twice as
+	# many at 30 Hz. The tick is DEFERRED, the BodyCollision slot: it lands at
+	# the end of the physics step, after every combatant has read
+	# Hitstop.active() for that tick, which reproduces the old render-clock
+	# freeze lengths tick for tick (a countdown started mid-tick or between
+	# ticks is first decremented at that tick's end, never before it is read).
+	Hitstop.tick.call_deferred(delta)
 	# Solid bodies (D10): resolved AFTER every node integrated this frame. The
 	# engine flushes deferred calls at the end of SceneTree.physics_process, so
 	# this lands same-frame behind both combatants even though the Arena is the

@@ -142,6 +142,7 @@ func _run() -> void:
 	await _run_feel_v8_suite()
 	await _run_feel_v9_suite()
 	await _run_feel_v10_suite()
+	await _run_decoupling_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -230,7 +231,7 @@ func _run_projection_checks() -> void:
 
 # -- PLAYER SUITE (stub enemy) ----------------------------------------------------
 func _run_player_suite() -> void:
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -622,6 +623,7 @@ func _run_player_suite() -> void:
 	# -- D14: the deflect is mash-proof - a press during a live guard is IGNORED ----------------
 	place_enemy(1.5)
 	player.plane = Vector2(8.0, 8.0)
+	enemy.dead = false  # D22: the stub died to the deathblow drill above; revive it - guard threat tracking skips the dead, and without a live threat the facing rides the cursor rule, which made this scenario depend on the camera glide
 	enemy.plane = player.plane + Vector2.from_angle(0.0) * 1.5  # frontal, on the facing
 	player.facing_angle = 0.0
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 60)
@@ -753,7 +755,7 @@ func _run_player_suite() -> void:
 # -- DUMMY + HUD SUITE --------------------------------------------------------------
 func _run_dummy_suite() -> void:
 	events.clear()
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	player.spawn_plane = Vector2(8, 10.6)  # used by _ready; 1.4 tiles from the dummy (feel pass v1: was 2.0, out of the 1.6 range)
@@ -1519,7 +1521,7 @@ func _run_dummy_suite() -> void:
 func _run_feel_v2_suite() -> void:
 	events.clear()
 	sfx_log.clear()
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -1896,7 +1898,7 @@ func hud_chain_text() -> String:
 func _run_feel_v3_suite() -> void:
 	events.clear()
 	sfx_log.clear()
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -2146,7 +2148,7 @@ func _run_feel_v3_suite() -> void:
 func _run_feel_v5_suite() -> void:
 	events.clear()
 	sfx_log.clear()
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -2274,7 +2276,7 @@ func _run_feel_v6_suite() -> void:
 	# latches so the phase walk below teaches from a cold run state.
 	TrainingDummy.p5_guard_lesson_shown = false
 	TrainingDummy.p5_flask_lesson_shown = false
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -2535,7 +2537,7 @@ func _run_feel_v6_suite() -> void:
 ## break, the real scene reload), not fixtures around them.
 func _run_feel_v7_suite() -> void:
 	print("-- feel pass v7 suite --")
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -2753,7 +2755,7 @@ func _run_feel_v7_suite() -> void:
 # clock counts), the kill streak, and the healing flask on its real bindings.
 func _run_feel_v8_suite() -> void:
 	print("-- feel pass v8 suite --")
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -3019,7 +3021,7 @@ func _run_feel_v8_suite() -> void:
 ## one-time lessons, the stab riposte, and the stab defeat lesson.
 func _run_feel_v9_suite() -> void:
 	print("-- feel pass v9 suite --")
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -3260,7 +3262,7 @@ func _run_feel_v9_suite() -> void:
 ## ground-level origin, so the diamond travelled 16.8 world px).
 func _run_feel_v10_suite() -> void:
 	print("-- feel pass v10 suite --")
-	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
 	root.add_child(player)
@@ -3812,3 +3814,71 @@ func _pad_reset() -> void:
 ## the mouse cursor): what the facing must be whenever the stick has NOT taken over.
 func _cursor_rule_angle() -> float:
 	return (Iso.to_plane(player.get_global_mouse_position()) - player.plane).angle()
+
+
+# -- FRAME-RATE DECOUPLING (D22) -----------------------------------------------------
+# The simulation runs on the physics clock; rendering interpolates. The
+# harness runs --fixed-fps 60, which locks idle and physics frames to one
+# rate, so a true render/physics cadence split cannot be simulated here.
+# What CAN be pinned: (a) the mechanism, structurally - the hitstop countdown
+# lives in ArenaFloor._physics_process and no _process remains in the file,
+# the project settings carry the fixed timestep and interpolation, and the
+# camera's render-cadence position smoothing is off; (b) the clock every
+# duration answers to - re-running the hitstop and guard durations at 30 and
+# 120 physics ticks per second must scale the tick counts with the tick rate
+# while the seconds stay constant, which frame-counted or wall-clock
+# durations would fail. The engine applies a tick-rate change a step late,
+# so the guard counts (pressed right after the switch) carry a few ticks of
+# tolerance; the hitstop counts, triggered between steps, stay at +-1.
+func _run_decoupling_suite() -> void:
+	arena = ARENA_SCENE.instantiate()
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	await step(5)
+
+	# -- the mechanism, pinned structurally -----------------------------------
+	var src := FileAccess.get_file_as_string("res://scripts/levels/arena_floor.gd")
+	var phys_at := src.find("func _physics_process")
+	var tick_at := src.find("Hitstop.tick")
+	check("D22 ArenaFloor ticks the hitstop countdown in _physics_process and defines no _process (tick at %d, physics at %d)" % [tick_at, phys_at], phys_at >= 0 and tick_at > phys_at and not src.contains("func _process("))
+	check("D22 project carries the fixed timestep: 60 physics ticks per second, physics interpolation on", Engine.physics_ticks_per_second == 60 and bool(ProjectSettings.get_setting("physics/common/physics_interpolation", false)))
+	check("D22 the camera's render-cadence position smoothing is off (interpolation does the smoothing)", not player.cam.position_smoothing_enabled)
+
+	# -- durations answer to the physics clock --------------------------------
+	# Hitstop 0.09 s: the frozen physics-tick count scales with the tick rate
+	# (6 / 3 / 11 at 60 / 30 / 120 tps) while the seconds stay 0.09.
+	for tps in [60, 30, 120]:
+		Engine.physics_ticks_per_second = tps
+		await step(2)
+		Hitstop.trigger(Cfg.HITSTOP_DEFLECT)
+		var n := 0
+		while Hitstop.active() and n < 400:
+			await step(1)
+			n += 1
+		var want := int(ceil(Cfg.HITSTOP_DEFLECT * float(tps)))
+		check("D22 hitstop %.2f s at %d tps lasts %d physics ticks (want %d +-1): the count scales with the tick rate" % [Cfg.HITSTOP_DEFLECT, tps, n, want], abs(n - want) <= 1)
+		check("D22 hitstop at %d tps lasts %.3f s of physics time (want %.2f +-1.5 ticks)" % [tps, float(n) / float(tps), Cfg.HITSTOP_DEFLECT], absf(float(n) / float(tps) - Cfg.HITSTOP_DEFLECT) <= 1.5 / float(tps))
+	# Guard 0.34 s: a state-machine duration on the same clock.
+	for tps in [60, 30, 120]:
+		Engine.physics_ticks_per_second = tps
+		await wait_until(func(): return player.state == Player.State.IDLE, 120)
+		player.press_guard()
+		var g := 0
+		while player.state == Player.State.GUARD and g < 400:
+			await step(1)
+			g += 1
+		var want_g := Cfg.GUARD_TOTAL * float(tps)
+		check("D22 guard %.2f s at %d tps lasts %d physics ticks (want %.1f +-4): the count scales with the tick rate" % [Cfg.GUARD_TOTAL, tps, g, want_g], absf(float(g) - want_g) <= 4.0)
+		check("D22 guard at %d tps lasts %.3f s of physics time (want %.2f +-4.5 ticks)" % [tps, float(g) / float(tps), Cfg.GUARD_TOTAL], absf(float(g) / float(tps) - Cfg.GUARD_TOTAL) <= 4.5 / float(tps))
+	Engine.physics_ticks_per_second = 60
+	await step(2)
+	check("D22 the tick rate is restored to 60 after the scaling probes", Engine.physics_ticks_per_second == 60)
+
+	# -- teardown ---------------------------------------------------------------
+	player.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
