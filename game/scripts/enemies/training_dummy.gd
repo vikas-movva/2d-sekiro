@@ -209,9 +209,17 @@ var delayed_cue_fired := false
 ## danger mark shown above the dummy during a perilous windup/strike.
 var silhouette_time := 0.0
 var danger_mark: Node2D
+## D26: the danger mark's drawing is the authored perilous indicator
+## sprite (a SpriteFx child of the mark container, hold_last set), and
+## _danger_was_shown edges its draw-in replay per windup.
+var perilous_fx: SpriteFx
+var _danger_was_shown := false
 ## D24: the DeathblowFlash is parented to the arena host, not to the dummy,
-## so the corpse hide cannot reach it through the tree; keep the reference
-## and free it beside the body/sword hides in the DEAD branch.
+## so the corpse hide cannot reach it through the tree; the reference was
+## kept to free it beside the body/sword hides in the DEAD branch.
+## D26: the flash is now the deathblow burst sprite, which frees itself at
+## its authored end (see _spawn_death_flash); the reference is kept for
+## the suite, and the DEAD branch no longer frees it.
 var death_flash: Node2D
 
 @onready var body: Polygon2D = $Body
@@ -248,6 +256,7 @@ func _ready() -> void:
 	# the strike flash above) and the guard ring that flashes red on a block.
 	swing_trail = SwingTrail.new()
 	swing_trail.name = "SwingTrail"
+	swing_trail.sheet_kind = "dummy"  # D26: the authored dummy crescent set
 	swing_trail.visible = false
 	add_child(swing_trail)
 	move_child(swing_trail, 1)  # above the strike flash, beneath the telegraphs and Body
@@ -287,18 +296,18 @@ func _ready() -> void:
 	# windup + strike.
 	danger_mark = Node2D.new()
 	danger_mark.name = "DangerMark"
-	var bar := Polygon2D.new()
-	bar.polygon = PackedVector2Array([
-		Vector2(-4, -14), Vector2(4, -14), Vector2(3, 0), Vector2(-3, 0),
-	])
-	bar.color = TELEGRAPH_RED
-	danger_mark.add_child(bar)
-	var dot := Polygon2D.new()
-	dot.polygon = PackedVector2Array([
-		Vector2(-3.5, 4), Vector2(3.5, 4), Vector2(3.5, 11), Vector2(-3.5, 11),
-	])
-	dot.color = TELEGRAPH_RED
-	danger_mark.add_child(dot)
+	# D26: the authored perilous indicator sprite replaces the code-drawn
+	# exclamation (two polygons). The container keeps the D13 contract the
+	# suite pins: seated at Cfg.DANGER_MARK_Y above the head, visible for
+	# the whole perilous windup + strike, swelling with windup progress.
+	# The sprite's anchor is its bottom centre, so the glyph stands on
+	# the mark point; it draws itself in on windup entry and holds its
+	# final frame for the rest of the telegraph (SpriteFx.hold_last).
+	perilous_fx = SpriteFx.make("perilous")
+	perilous_fx.name = "PerilousIndicator"
+	perilous_fx.hold_last = true
+	perilous_fx.visible = false
+	danger_mark.add_child(perilous_fx)
 	danger_mark.position = Vector2(0, Cfg.DANGER_MARK_Y)
 	danger_mark.visible = false
 	add_child(danger_mark)
@@ -428,8 +437,10 @@ func _tick_state(delta: float) -> void:
 					sword.visible = false
 					dropped_sword.visible = false
 					marker.visible = false
-					if death_flash != null and is_instance_valid(death_flash):
-						death_flash.queue_free()
+					# D26: the deathblow burst is NOT freed here. It is the
+					# deathblow's own effect playing out at the death spot
+					# on its physics clock (D24 freed the old slash line at
+					# this hide; the sprite's contract replaced it, D26).
 					visible = false
 			if state_time >= Cfg.DUMMY_RESPAWN_TIME:
 				_respawn()
@@ -981,6 +992,8 @@ func _respawn() -> void:
 	# scene reload behind the R reset returns the encounter to phase 1.
 	silhouette_time = 0.0  # feel pass v3: never respawn into a pending hide
 	danger_mark.visible = false
+	perilous_fx.visible = false  # D26: the indicator sprite hides with its container
+	_danger_was_shown = false
 	sword_offset = 0.0
 	body_flash_time = 0.0
 	strike_flash_time = 0.0
@@ -1203,15 +1216,17 @@ func _start_riposte() -> void:
 
 
 ## Feel pass v8 (D18): the deflect contact spark, the player's own read
-## mirrored - the white ring at the blade midpoint between the two fighters.
+## mirrored - the burst at the blade midpoint between the two fighters.
+## D26: the authored deflect burst sprite (SpriteFx), same seat and
+## tracking contract as the ring it replaces.
 func _spawn_deflect_spark(attacker: Combatant) -> void:
 	var host := get_parent()
 	if host == null or attacker == null or not is_instance_valid(attacker):
 		return
-	var spark := DeflectSpark.new()
+	var spark := SpriteFx.make("deflect")
 	spark.name = "DeflectSpark"
 	# Feel pass v10 (D20): the spark rides the live midpoint of the two
-	# fighters (DeflectSpark.track_a / track_b).
+	# fighters (SpriteFx.track_a / track_b).
 	spark.track_a = self
 	spark.track_b = attacker
 	host.add_child(spark)
@@ -1220,14 +1235,14 @@ func _spawn_deflect_spark(attacker: Combatant) -> void:
 
 ## Feel pass v3 (D13): the block spark, spawned on the parent like every other
 ## flash so it survives the dummy's presentation changes.
+## D26: the authored block sheet at authored scale (the old tint / 0.6
+## scale the ring needed no longer apply), same midpoint seat.
 func _spawn_block_spark(attacker: Combatant) -> void:
 	var host := get_parent()
 	if host == null or attacker == null or not is_instance_valid(attacker):
 		return
-	var spark := DeflectSpark.new()
+	var spark := SpriteFx.make("block")
 	spark.name = "BlockSpark"
-	spark.tint = Cfg.BLOCK_SPARK_TINT
-	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
 	spark.track_a = self  # feel pass v10 (D20): rides the live midpoint
 	spark.track_b = attacker
 	host.add_child(spark)
@@ -1405,7 +1420,12 @@ func _update_telegraphs() -> void:
 	var winding := state == State.WINDUP or state == State.STRIKE
 	sweep_telegraph.visible = winding and attack_kind == "sweep"
 	lunge_telegraph.visible = winding and attack_kind == "lunge"
-	danger_mark.visible = winding and _is_perilous()
+	var show_mark := winding and _is_perilous()
+	if show_mark and not _danger_was_shown:
+		perilous_fx.restart()  # D26: a fresh windup replays the draw-in
+	perilous_fx.visible = show_mark
+	danger_mark.visible = show_mark
+	_danger_was_shown = show_mark
 	var pulse_color := TELEGRAPH_COLOR
 	if sweep_telegraph.visible or lunge_telegraph.visible:
 		var progress := _windup_progress()
@@ -1522,41 +1542,26 @@ func _update_marker() -> void:
 		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, fast_pulse)
 		marker.modulate = Color(1, 1, 1, lerpf(0.35, 1.0, frac))
 
-## The wiping slash line at the dummy's position; holds through the
-## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on
-## the parent so it survives the dummy being hidden.
-## Feel pass v3 (D13): the slash line WIPES in over DEATHBLOW_SLASH_WIPE from
-## its start corner instead of appearing whole, inside the same hold-then-fade
-## tween (wipe -> hold -> fade).
-## Feel pass v5 (D15): the filled red sector that used to sit under the slash
-## is gone. It was built from the same arc-points shape as the strike hitbox
-## wedge and drew in the enemy-danger red, so the player's deathblow payoff
-## read as a hitbox; red is reserved for enemy danger and hitboxes, and the
-## white slash line plus the silhouette beat carry the deathblow now.
+## The deathblow effect at the dummy's position, spawned on the parent so
+## it survives the dummy being hidden.
+## Through D24 this was a code-drawn slash line on a wall-clock
+## wipe-hold-fade tween, and D24 freed it with the corpse hide because the
+## lone line fading after the enemy vanished read as a sword left behind.
+## D26: the authored deathblow burst sprite (SpriteFx) replaces it - a
+## burst (slash beam, gold ring, sparks, ember tail) on a physics-ticked
+## age, playing its authored 800 ms at the death spot and freeing itself.
+## It is deliberately NOT freed in the DEAD-branch hide: it is the
+## deathblow's own effect, not a leftover of the enemy. Suite block P14
+## pins this contract.
 func _spawn_death_flash() -> void:
 	var host := get_parent()
 	if host == null:
 		return
-	var flash := Node2D.new()
+	var flash := SpriteFx.make("deathblow")
 	flash.name = "DeathblowFlash"
-	var slash := Line2D.new()
-	var slash_start := Vector2(-34, -24)
-	var slash_end := Vector2(34, 24)
-	slash.points = PackedVector2Array([slash_start, slash_start])
-	slash.width = 4.0
-	slash.default_color = Color(1.0, 0.92, 0.85)
-	flash.add_child(slash)
 	death_flash = flash
 	host.add_child(flash)
 	flash.global_position = global_position
-	var tween := flash.create_tween()
-	# Feel pass v3: the slash wipes in first, THEN holds through the beat.
-	tween.tween_method(func(u: float) -> void:
-		slash.points = PackedVector2Array([slash_start, slash_start.lerp(slash_end, u)]),
-		0.0, 1.0, Cfg.DEATHBLOW_SLASH_WIPE)
-	tween.tween_interval(Cfg.HITSTOP_DEATHBLOW)  # hold through the deathblow beat
-	tween.tween_property(flash, "modulate:a", 0.0, 0.4)
-	tween.tween_callback(flash.queue_free)
 
 func _arc_points(center_angle: float, half_span_deg: float, radius: float) -> PackedVector2Array:
 	var pts := PackedVector2Array()

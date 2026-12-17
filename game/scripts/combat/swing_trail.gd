@@ -1,51 +1,71 @@
 class_name SwingTrail
-extends Polygon2D
-## Feel pass v2 (D12): a fading ribbon along the swing arc, shown for the
-## active phase so the eye can track the blade. One node per combatant, reused
-## every swing. The owner calls reveal_arc() / reveal_thrust() every physics
-## frame of the active phase with the SAME range / arc constants its hit test
-## uses (visual truth), then tick() every frame: the ribbon holds at full alpha
-## while revealed and fades over Cfg.SWING_TRAIL_FADE once the active phase ends.
+extends Sprite2D
+## The swing trail. Through feel pass v10 this was a Polygon2D ribbon drawn
+## from the swing's own range / arc constants. D26: it renders the Art
+## department's authored crescent sheets instead (VFX pass 1: player and
+## dummy sets, white and perilous-red, 96x96 cells, anchor the character
+## ground origin at (48, 47)).
 ##
-## This is a motion trail, not a hitbox telegraph: a thin band along the blade
-## tip's path (the outer RIBBON_INNER_FRAC..100% of the reach), distinct from
-## the dummy's red strike-flash wedge that marks the hitbox at the resolve.
+## The reveal contract is unchanged, and it is the QA timing
+## investigation's rule for trails: NOT time-driven. The owner calls
+## reveal_arc() / reveal_thrust() every physics frame of the active phase
+## with the swing's progress t, and the frame is derived from t, so the
+## trail cannot outlive or underlive the swing it annotates; tick() then
+## fades it over Cfg.SWING_TRAIL_FADE once the reveals stop. The node
+## rotates to the swing's centre angle (the sheets are drawn for the south
+## facing; the anchor sits on the node origin, so rotation keeps the
+## crescent registered on the fighter's ground point at any facing).
+##
+## Trade, recorded in D26: the sprite arc is authored geometry, not the
+## literal hitbox polygon the ribbon drew. The hitbox's visual-truth role
+## belongs to the StrikeFlash wedge now. The sweep's full ring and the
+## thrust cone have no authored trail art yet; both show the red / white
+## crescent rotated to the swing direction until Art draws them.
 
-const RIBBON_INNER_FRAC := 0.55  # band from 55% of the reach out to the tip
-const ARC_STEPS := 16
+const RIBBON_INNER_FRAC := 0.55  # kept: owners still pass band radii from the old API
 const NORMAL_COLOR := Color(1.0, 1.0, 1.0, 0.35)     # player and dummy swings
 const PERILOUS_COLOR := Color(1.0, 0.2, 0.2, 0.4)    # sweep ring sweep, lunge thrust
+const FRAME_COUNT := 5
 
-## Seconds of fade left; the ribbon is visible while this is above zero.
+## Seconds of fade left; the trail is visible while this is above zero.
 var time_left := 0.0
 var base_color := NORMAL_COLOR
+## Which authored set this trail draws: "player" or "dummy". The owner
+## sets it right after construction, before the node enters the tree.
+var sheet_kind := "player"
 
 var _reveal_frame := -1
+var _white: Texture2D
+var _red: Texture2D
 
 
-## Angular reveal: the band grows from the swing's start edge (center -
-## half_span) toward its end edge as t goes 0 -> 1. A full t is exactly the
-## hitbox arc, inner_px..outer_px. `tint` is the ribbon colour (named so it does
-## not shadow Polygon2D.color - feel pass v4).
-func reveal_arc(center: float, half_span: float, inner_px: float, outer_px: float, t: float, tint: Color) -> void:
-	var from := center - half_span
-	var to := from + 2.0 * half_span * clampf(t, 0.0, 1.0)
-	var pts := _arc(from, to, outer_px)
-	pts.append_array(_arc(to, from, inner_px))
-	_show(pts, tint)
+func _ready() -> void:
+	_white = load("res://assets/sprites/vfx/swing_%s-swing_white.png" % sheet_kind)
+	_red = load("res://assets/sprites/vfx/swing_%s-swing_red.png" % sheet_kind)
+	texture = _white
+	hframes = FRAME_COUNT
+	centered = true
+	offset = Vector2(0, 1)  # cell centre (48, 48) minus the (48, 47) anchor
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
-## Radial reveal for a thrust: the narrow cone (center +- half_span) extends
-## from inner_px out to lerp(inner_px, outer_px, t) as the blade shoots out.
-func reveal_thrust(center: float, half_span: float, inner_px: float, outer_px: float, t: float, tint: Color) -> void:
-	var reach := lerpf(inner_px, outer_px, clampf(t, 0.0, 1.0))
-	var pts := _arc(center - half_span, center + half_span, reach)
-	pts.append_array(_arc(center + half_span, center - half_span, inner_px))
-	_show(pts, tint)
+## Angular reveal: the crescent rotates to the swing's centre and its frame
+## follows the swing's progress t (0 -> 1 over the active phase). The
+## range / arc arguments are the old polygon API's; the authored sheet
+## carries its own geometry, so they no longer shape the drawing.
+func reveal_arc(center: float, _half_span: float, _inner_px: float, _outer_px: float, t: float, tint: Color) -> void:
+	_show(center, t, tint)
 
 
-## Owner calls this once per physics frame. A frame that revealed holds at full
-## alpha; afterwards the ribbon fades linearly over Cfg.SWING_TRAIL_FADE and hides.
+## Radial reveal for a thrust: same treatment - the frame follows the
+## thrust's extension progress along its locked direction.
+func reveal_thrust(center: float, _half_span: float, _inner_px: float, _outer_px: float, t: float, tint: Color) -> void:
+	_show(center, t, tint)
+
+
+## Owner calls this once per physics frame. A frame that revealed holds at
+## full alpha; afterwards the trail fades linearly over Cfg.SWING_TRAIL_FADE
+## and hides.
 func tick(delta: float) -> void:
 	if _reveal_frame == Engine.get_physics_frames():
 		return
@@ -53,25 +73,16 @@ func tick(delta: float) -> void:
 		visible = false
 		return
 	time_left = maxf(0.0, time_left - delta)
-	var fade := base_color
-	fade.a = base_color.a * time_left / Cfg.SWING_TRAIL_FADE
-	color = fade
+	modulate.a = time_left / Cfg.SWING_TRAIL_FADE
 	visible = time_left > 0.0
 
 
-func _show(pts: PackedVector2Array, tint: Color) -> void:
-	polygon = pts
+func _show(center: float, t: float, tint: Color) -> void:
+	texture = _red if tint == PERILOUS_COLOR else _white
+	rotation = center - PI * 0.5  # the sheet's crescent is centred on south (+y)
+	frame = clampi(int(clampf(t, 0.0, 1.0) * float(FRAME_COUNT)), 0, FRAME_COUNT - 1)
 	base_color = tint
-	color = tint
+	modulate.a = 1.0
 	time_left = Cfg.SWING_TRAIL_FADE
 	_reveal_frame = Engine.get_physics_frames()
 	visible = true
-
-
-## Outer arc out, inner arc back: a ring-sector polygon in local (screen) space.
-func _arc(a_from: float, a_to: float, radius: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for k in ARC_STEPS + 1:
-		var a := lerpf(a_from, a_to, float(k) / float(ARC_STEPS))
-		pts.append(Iso.project_dir(a) * radius)
-	return pts

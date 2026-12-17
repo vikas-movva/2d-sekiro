@@ -47,7 +47,9 @@ func _ready() -> void:
 	position = Iso.to_screen(plane)
 	# Feel pass v1: contact sounds ride the existing signals instead of call sites.
 	strike_resolved.connect(_on_strike_sfx)
+	strike_resolved.connect(_on_strike_fx)
 	posture_broken.connect(_on_posture_broken_sfx)
+	posture_broken.connect(_on_posture_broken_fx)
 	# Feel pass v2: the posture break shakes the camera (its own tier).
 	posture_broken.connect(_on_posture_broken_shake)
 
@@ -191,6 +193,30 @@ func _on_posture_broken_sfx() -> void:
 ## (apply_posture emits posture_broken only on the transition into broken).
 func _on_posture_broken_shake() -> void:
 	CameraShake.shake(get_tree(), "break")
+
+
+## D26: the hit flash sprite rides the open-hit branch's own signal, the
+## same once-per-event discipline as the cue above: every open hit (a
+## landed sweep keeps its own kind and counts too) spawns one sprite on
+## the victim. A child of the victim, so it rides them and dies with
+## them; the D24 body flash stays as the anchored tint underneath it.
+func _on_strike_fx(kind: String, _attacker: Combatant, _defender: Combatant) -> void:
+	if kind != "hit" and kind != "sweep":
+		return
+	var fx := SpriteFx.make("hit")
+	fx.name = "HitFlash"
+	add_child(fx)
+	fx.position = Vector2.ZERO
+
+
+## D26: the posture-break burst, on the same transition-only signal as
+## the break cue and shake: one burst sprite on the broken combatant,
+## a child of the victim like the hit flash.
+func _on_posture_broken_fx() -> void:
+	var fx := SpriteFx.make("posture_break")
+	fx.name = "PostureBreakBurst"
+	add_child(fx)
+	fx.position = Vector2.ZERO
 
 
 ## Feel pass v10 (D20): posture damage scales with the RECEIVER's missing

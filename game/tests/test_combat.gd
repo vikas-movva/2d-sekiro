@@ -193,8 +193,11 @@ func _run_projection_checks() -> void:
 	# fade frame, so the shape is the whole real hitbox arc and alpha is just
 	# under the 0.35 peak.
 	await wait_until(func(): return probe.swing_time >= Cfg.PLAYER_ATTACK_WINDUP[0] + Cfg.PLAYER_ATTACK_ACTIVE[0], 40)
-	var trail_span := _wedge_span(probe.swing_trail.polygon, probe.facing_angle)
-	check("PROJECTION swing trail (v2 ribbon) draws the real hitbox at full sweep: outer 1.6 tiles = 76.8 px, +-55 deg around the facing, white fading from alpha 0.35 over 0.15 s (r %.1f, span %.1f deg, a %.2f)" % [trail_span.y, trail_span.x, probe.swing_trail.color.a], probe.swing_trail.visible and absf(trail_span.y - Cfg.PLAYER_ATTACK_RANGE * Cfg.TILE_PX) < 0.5 and absf(trail_span.x - rad_to_deg(Cfg.PLAYER_ATTACK_ARC_RAD) * 2.0) < 2.0 and probe.swing_trail.color.a > 0.3 and probe.swing_trail.color.a <= 0.35 + 0.001)
+	# D26: the trail is the authored crescent sprite now, not the polygon
+	# ribbon. At full sweep: the player white sheet on its final frame,
+	# rotated so the south-drawn crescent centres on the facing, fade just
+	# beginning from full.
+	check("PROJECTION swing trail (D26 sprite) at full sweep: player white sheet, final frame, rotated to the facing, fading from full over 0.15 s (rot %.3f vs %.3f, frame %d, a %.2f)" % [probe.swing_trail.rotation, probe.facing_angle - PI * 0.5, probe.swing_trail.frame, probe.swing_trail.modulate.a], probe.swing_trail.visible and probe.swing_trail.texture != null and probe.swing_trail.texture.resource_path.ends_with("swing_player-swing_white.png") and probe.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and absf(angle_difference(probe.swing_trail.rotation, probe.facing_angle - PI * 0.5)) < 0.05 and probe.swing_trail.modulate.a > 0.8 and probe.swing_trail.modulate.a <= 1.0)
 	var pd: TrainingDummy = DUMMY_SCENE.instantiate()
 	pd.spawn_plane = Vector2(6.5, 8.0)
 	root.add_child(pd)
@@ -950,7 +953,7 @@ func _run_dummy_suite() -> void:
 	check("deathblow costs the player no HP", player.hp == hp_before_exec)
 	check("dummy dead: state DEAD, hidden", dummy.state == TrainingDummy.State.DEAD and not dummy.visible)
 	check("HUD showed DEATHBLOW (text %s)" % hud.feedback_label.text, hud.feedback_label.text == "DEATHBLOW" and hud.feedback_label.modulate == CombatHud.DEATHBLOW_FEEDBACK_COLOR)  # D16: white-hot since v6 (was Color.RED)
-	check("D24 the deathblow flash is gone with the corpse by the end of the beat (it used to hold through the beat and fade on its own tween; P14 proves it spawned)", root.get_node_or_null("DeathblowFlash") == null)
+	check("D26 the deathblow burst sprite is still playing at the end of the beat (its authored 800 ms outlasts the 0.45 s EXEC lock; it frees itself on its own physics clock - P14 pins the end)", root.get_node_or_null("DeathblowFlash") != null)
 	await step(1)
 	check("lock-on cleared when the deathblow target died", player.lock_on_target == null and not hud.locked_label.visible)
 	# a corpse ignores stray hits: no second death, the respawn timer is not restarted
@@ -962,7 +965,7 @@ func _run_dummy_suite() -> void:
 	check("respawn emits hp_changed once", dummy_hp_changed == hpc_before + 2)
 	check("respawn: not deathblow-ready any more", not dummy.is_deathblow_ready())
 	check("respawned dummy has zero knock velocity (a shove never survives the respawn)", dummy.knock_velocity == Vector2.ZERO)
-	check("deathblow flash stays gone after the respawn (freed with the corpse, D24)", root.get_node_or_null("DeathblowFlash") == null)
+	check("deathblow burst is long gone after the respawn (it freed itself at its authored 0.8 s end, D26)", root.get_node_or_null("DeathblowFlash") == null)
 
 	# -- P6: deathblow readiness is posture-break only (D20, inverted) ----------------------
 	# Feel pass v10 (D20) deletes the HP-threshold path this block used to
@@ -1521,13 +1524,17 @@ func _run_dummy_suite() -> void:
 	await wait_until(func(): return not dummy.dead, 400)
 	await step(1)
 
-	# -- P14: the deathblow flash dies with the corpse (D24 fix) ------------------
-	# QA investigation 2026-12-17: the blade-like line lingering at the death
-	# spot is the DeathblowFlash, a Line2D parented to the arena host on its
-	# own wipe-hold-fade tween (~0.9 s), while the body and both swords hide
-	# with the dummy node. The fix keeps a death_flash reference and frees it
-	# in the DEAD-branch hide. Control first: the flash DOES spawn on the
-	# execute tick, while the corpse still shows.
+	# -- P14: the deathblow burst sprite's lifecycle (D26 contract) --------------
+	# History: the D24 fix freed the code-drawn slash line with the corpse
+	# hide, because the lone line fading after the enemy vanished read as a
+	# sword left behind (QA investigation 2026-12-17). D26 replaced the line
+	# with the authored deathblow burst sprite: a burst effect (beam, ring,
+	# sparks, embers) that is the deathblow's own payoff, playing its
+	# authored 800 ms at the death spot on the physics clock and freeing
+	# itself. The contract pinned here: it spawns on the execute tick while
+	# the corpse still shows, it is NOT freed at the corpse hide, it frees
+	# itself at its authored end, and the dropped sword (the other half of
+	# the D24 report) still hides with the body throughout.
 	dummy.plane = Vector2(8.0, 12.0)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.hp = dummy.max_hp
@@ -1555,8 +1562,13 @@ func _run_dummy_suite() -> void:
 	var p14_host := dummy.get_parent()
 	var flash_on_execute := false
 	var flash_after_hide := false
+	var flash_freed_frame := -1
+	var execute_frame := -1
 	var sword_stayed_hidden := true
 	var saw_hide := false
+	var flash_effect := ""  # read off the sprite while it lives: a freed
+	# object's reference reads as null in GDScript, so the node itself
+	# cannot be held for the assertions below
 	frames = 0
 	while frames < 900:
 		frames += 1
@@ -1565,17 +1577,22 @@ func _run_dummy_suite() -> void:
 				saw_hide = true
 			if dummy.dropped_sword.visible:
 				sword_stayed_hidden = false
-			var flash_now: bool = p14_host.get_node_or_null("DeathblowFlash") != null
-			if saw_hide:
-				if flash_now:
+			var flash_node := p14_host.get_node_or_null("DeathblowFlash")
+			if flash_node != null:
+				flash_effect = (flash_node as SpriteFx).effect
+				if execute_frame < 0:
+					execute_frame = frames
+				if saw_hide:
 					flash_after_hide = true
-			elif flash_now:
-				flash_on_execute = true
+				else:
+					flash_on_execute = true
+			elif execute_frame > 0 and flash_freed_frame < 0:
+				flash_freed_frame = frames
 		elif saw_hide:
 			break  # respawned: the watch is over
 		await physics_frame
-	check("P14 control: the deathblow spawned its DeathblowFlash while the corpse still showed (break %s, flash %s, hid %s)" % [p14_brk, flash_on_execute, saw_hide], p14_brk and flash_on_execute and saw_hide)
-	check("P14 the DeathblowFlash is already gone on the first tick the corpse is invisible, and none reappears through the respawn (lingered %s)" % flash_after_hide, saw_hide and not flash_after_hide)
+	check("P14 control: the deathblow spawned its burst sprite while the corpse still showed (break %s, flash %s, hid %s)" % [p14_brk, flash_on_execute, saw_hide], p14_brk and flash_on_execute and saw_hide)
+	check("P14 the burst is the authored deathblow SpriteFx, outlives the corpse hide by design (D26), and frees itself at its authored 0.8 s end (execute frame %d, freed frame %d, effect %s)" % [execute_frame, flash_freed_frame, flash_effect], flash_effect == "deathblow" and flash_after_hide and flash_freed_frame > 0 and flash_freed_frame - execute_frame >= 40 and flash_freed_frame - execute_frame <= 58)
 	check("P14 the dropped sword stays hidden on every tick from the execute through the respawn", sword_stayed_hidden)
 	await wait_until(func(): return not dummy.dead, 400)
 	await step(1)
@@ -1934,9 +1951,14 @@ func _run_feel_v2_suite() -> void:
 	check("F6 a deflect of the dummy's attack keeps the v1 white body flash (26 posture charge) and shows no guard ring", o == "deflect" and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.body_flash_time == TrainingDummy.BODY_FLASH_TIME and not dummy.guard_ring.visible)
 	await wait_until(func(): return player.state == Player.State.IDLE and dummy.body_flash_time <= 0.0, 60)
 
-	# -- F7: swing ribbons + whooshes by weight (real dummy) ----------------------------------
-	# Visual truth: each ribbon is drawn from the SAME Cfg range / arc the hit
-	# test uses, so the completed ribbon's geometry is checked against Cfg.
+	# -- F7: swing trails + whooshes by weight (real dummy) ----------------------------------
+	# D26: the trail is the authored crescent sprite. The checks pin the
+	# sprite contract with the same intent as the old ribbon geometry: the
+	# trail shows for the swing, carries the swing's colour class (white
+	# sheet vs perilous red sheet), rotates to the swing's direction, its
+	# frame follows the active-phase progress to the final frame at the
+	# cap, and it fades over Cfg.SWING_TRAIL_FADE. (The literal hitbox
+	# geometry is the StrikeFlash wedge's visual-truth job now.)
 	# The dummy has chased the player into a corner by now, so it is the one that moves:
 	# ~13 tiles of open floor between them, out of every reach even after the windup
 	# drift and the lunge's dash, so no swing lands: no hit, no hitstop in the way.
@@ -1947,11 +1969,9 @@ func _run_feel_v2_suite() -> void:
 	check("F7 start_combo(0) accepted", dummy.start_combo(0))
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	await step(1)
-	var w := _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
-	check("F7 slash: whoosh_light at STRIKE entry; a WHITE ribbon at the real strike radius growing along the arc (span %.1f of 120 deg, r %.1f = 1.7 tiles)" % [w.x, w.y], whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_light" and dummy.swing_trail.visible and dummy.swing_trail.color == SwingTrail.NORMAL_COLOR and absf(w.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and w.x > 0.0 and w.x < rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0)
+	check("F7 slash: whoosh_light at STRIKE entry; the trail shows the dummy WHITE crescent rotated to the facing (rot %.3f vs %.3f, frame %d)" % [dummy.swing_trail.rotation, dummy.facing_angle - PI * 0.5, dummy.swing_trail.frame], whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_light" and dummy.swing_trail.visible and dummy.swing_trail.base_color == SwingTrail.NORMAL_COLOR and dummy.swing_trail.texture != null and dummy.swing_trail.texture.resource_path.ends_with("swing_dummy-swing_white.png") and absf(angle_difference(dummy.swing_trail.rotation, dummy.facing_angle - PI * 0.5)) < 0.05)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
-	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
-	check("F7 the completed slash ribbon spans the real hitbox arc (span %.1f = 120 deg, r %.1f) at full alpha, fading next" % [w.x, w.y], dummy.swing_trail.visible and absf(w.x - rad_to_deg(Cfg.ENEMY_STRIKE_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.ENEMY_STRIKE_RANGE * Cfg.TILE_PX) < 0.5 and is_equal_approx(dummy.swing_trail.color.a, SwingTrail.NORMAL_COLOR.a))
+	check("F7 the completed slash trail sits on its final frame, still near full alpha, fading next (frame %d, a %.2f)" % [dummy.swing_trail.frame, dummy.swing_trail.modulate.a], dummy.swing_trail.visible and dummy.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and dummy.swing_trail.modulate.a > 0.8)
 	await step(int(ceil(Cfg.SWING_TRAIL_FADE * FPS)) + 2)
 	check("F7 the ribbon fades over Cfg.SWING_TRAIL_FADE (0.15 s) and hides", not dummy.swing_trail.visible)
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
@@ -1962,8 +1982,7 @@ func _run_feel_v2_suite() -> void:
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	check("F7 sweep: whoosh_perilous at STRIKE entry; the ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.visible and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
-	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
-	check("F7 the completed sweep ribbon is the full ring at the real 1.45-tile radius (span %.1f deg of 360, r %.1f)" % [w.x, w.y], w.x >= 335.0 and w.x <= 360.0 and absf(w.y - Cfg.SWEEP_RADIUS * Cfg.TILE_PX) < 0.5)  # a 16-segment ring never samples exactly +180 deg (it wraps to -180), so it measures 337.5
+	check("F7 the completed sweep trail is the RED crescent on its final frame (the authored set has no full-ring trail art; D26 records the trade)", dummy.swing_trail.visible and dummy.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and dummy.swing_trail.texture != null and dummy.swing_trail.texture.resource_path.ends_with("swing_dummy-swing_red.png"))
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = 0.0
@@ -1972,8 +1991,7 @@ func _run_feel_v2_suite() -> void:
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	check("F7 lunge: whoosh_perilous at STRIKE entry; the thrust ribbon is RED (perilous)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_perilous" and dummy.swing_trail.base_color == SwingTrail.PERILOUS_COLOR)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
-	w = _wedge_span(dummy.swing_trail.polygon, dummy.lunge_angle)
-	check("F7 the completed lunge ribbon is the thrust's real reach x arc along the locked direction (span %.1f = 60 deg, r %.1f = 0.9 tiles)" % [w.x, w.y], absf(w.x - rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX) < 0.5)
+	check("F7 the completed lunge trail is the RED crescent on its final frame along the locked direction (rot %.3f vs %.3f)" % [dummy.swing_trail.rotation, dummy.lunge_angle - PI * 0.5], dummy.swing_trail.visible and dummy.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and absf(angle_difference(dummy.swing_trail.rotation, dummy.lunge_angle - PI * 0.5)) < 0.05 and dummy.swing_trail.texture != null and dummy.swing_trail.texture.resource_path.ends_with("swing_dummy-swing_red.png"))
 	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 120)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	sfx_log.clear()
@@ -1981,8 +1999,7 @@ func _run_feel_v2_suite() -> void:
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	check("F7 stab: whoosh_stab at STRIKE entry; the thrust ribbon is WHITE (an ordinary swing)", whooshes.call().size() == 1 and whooshes.call()[0][0] == "whoosh_stab" and dummy.attack_kind == "stab" and dummy.swing_trail.base_color == SwingTrail.NORMAL_COLOR)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.STRIKE, 30)
-	w = _wedge_span(dummy.swing_trail.polygon, dummy.facing_angle)
-	check("F7 the completed stab ribbon is the stab's real reach x cone (span %.1f = 24 deg, r %.1f = 1.9 tiles)" % [w.x, w.y], absf(w.x - rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) * 2.0) < 2.0 and absf(w.y - Cfg.DUMMY_STAB_RANGE * Cfg.TILE_PX) < 0.5)
+	check("F7 the completed stab trail is the WHITE crescent on its final frame", dummy.swing_trail.visible and dummy.swing_trail.frame == SwingTrail.FRAME_COUNT - 1 and dummy.swing_trail.texture != null and dummy.swing_trail.texture.resource_path.ends_with("swing_dummy-swing_white.png"))
 
 	# -- F8: the dummy's floating posture bar eases (needs the dummy; done here so --
 	# --     the long fade wait below runs with no AI left in the tree) --------------
@@ -2138,6 +2155,7 @@ func _run_feel_v3_suite() -> void:
 	check("F9 the dummy's sweep blade eases out and HOLDS the cocked angle through the windup tail (hold %.1f deg -> %.1f deg, target %.1f)" % [h1, h2, dummy._windup_sword_deg()], absf(h1 - h2) < 0.2 and absf(h2 - dummy._windup_sword_deg()) < 1.0)
 	check("F9 the sweep's windup entry played the perilous warn sting (and no whoosh yet)", not sfx_log.is_empty() and sfx_log[0][0] == "perilous_warn" and sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh")).is_empty())
 	check("F9 the sweep telegraph is visible and the danger mark rides above the dummy", dummy.sweep_telegraph.visible and dummy.danger_mark.visible)
+	check("D26 the danger mark's drawing is the authored perilous indicator sprite, shown for the windup (effect %s, frame %d)" % [dummy.perilous_fx.effect, dummy.perilous_fx.frame], dummy.perilous_fx != null and dummy.perilous_fx.visible and dummy.perilous_fx.effect == "perilous")
 	var p1: float = dummy.sweep_telegraph.default_color.a
 	var s1: Vector2 = dummy.danger_mark.scale
 	await step(int(round(0.10 * Cfg.SWEEP_WINDUP * FPS)))  # later in the same windup
@@ -2176,7 +2194,7 @@ func _run_feel_v3_suite() -> void:
 	player.press_attack()
 	var be: Variant = await next_event(dummy, 120)
 	var sparks := root.get_children().filter(func(n: Node) -> bool: return n.name.begins_with("BlockSpark"))
-	check("F9 the dummy's block lands as an impact: 'block' resolves, the warm-white contact spark spawns at 0.6 scale, the bar flash fires at the short tier (flash %.3f)" % dummy.bars.flash_time, be != null and be[0] == "block" and sparks.size() == 1 and (sparks[0] as DeflectSpark).tint == Cfg.BLOCK_SPARK_TINT and is_equal_approx((sparks[0] as DeflectSpark).scale.x, Cfg.BLOCK_SPARK_SCALE) and dummy.bars.flash_time > 0.0 and dummy.bars.flash_time <= Cfg.BLOCK_BAR_FLASH_TIME + 0.001)
+	check("F9 the dummy's block lands as an impact: 'block' resolves, the authored block spark sprite spawns at authored scale (D26: the sheet is the smaller duller variant; the ring's tint / 0.6 scale are gone), the bar flash fires at the short tier (flash %.3f)" % dummy.bars.flash_time, be != null and be[0] == "block" and sparks.size() == 1 and (sparks[0] as SpriteFx).effect == "block" and (sparks[0] as SpriteFx).scale == Vector2.ONE and dummy.bars.flash_time > 0.0 and dummy.bars.flash_time <= Cfg.BLOCK_BAR_FLASH_TIME + 0.001)
 	check("D14 the block-tier bar flash is ORANGE at x1 (color %s, scale %s)" % [dummy.bars.flash_color, dummy.bars.scale], dummy.bars.flash_time > 0.0 and dummy.bars.flash_color == Cfg.BLOCK_BAR_FLASH_COLOR and dummy.bars.scale == Vector2.ONE)
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
 
@@ -2390,15 +2408,15 @@ func _run_feel_v5_suite() -> void:
 	var rendered := player.deathblow_arc.color * player.deathblow_arc.modulate
 	check("D15 the deathblow arc shows during the beat in the slash tone (rendered %s: red never dominates)" % rendered, got_exec and player.deathblow_arc.visible and not (rendered.r > rendered.g + 0.3 and rendered.r > rendered.b + 0.3))
 	var flash := root.get_node_or_null("DeathblowFlash")
-	var sector_found := false
-	var slash_line: Line2D = null
+	var drawn_child_found := false
 	if flash != null:
 		for child in flash.get_children():
-			if child is Polygon2D:
-				sector_found = true
-			if child is Line2D:
-				slash_line = child
-	check("D15 the dummy's death flash carries no filled sector at all, only the wiping slash line (flash present %s, sector %s)" % [flash != null, sector_found], flash != null and not sector_found and slash_line != null and not (slash_line.default_color.r > slash_line.default_color.g + 0.3 and slash_line.default_color.r > slash_line.default_color.b + 0.3))
+			if child is Polygon2D or child is Line2D:
+				drawn_child_found = true
+	# D26: the code-drawn slash line is gone entirely - the flash IS the
+	# authored burst sprite, with no drawn children at all, so the D15 rule
+	# (no red sector under the deathblow) holds by construction.
+	check("D15/D26 the dummy's death flash is the authored burst sprite: no filled sector, no code-drawn slash line (flash present %s, drawn child %s)" % [flash != null, drawn_child_found], flash != null and (flash as SpriteFx).effect == "deathblow" and not drawn_child_found)
 	await wait_until(func(): return player.state == Player.State.IDLE, 120)
 	await wait_until(func(): return not dummy.dead, 400)  # the dummy respawns for the next scenario
 
@@ -2463,15 +2481,21 @@ func _run_feel_v6_suite() -> void:
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
 	await wait_until(func(): return player.dash_cooldown <= 0.0, 90)
 
-	# -- D16 leftover: DeflectSpark ages on the physics clock -------------------------------------
+	# -- D16 leftover, D26 amendment: the spark ages on the physics clock AND
+	# honors hitstop. The code-drawn spark aged straight through the freeze
+	# (the old check below asserted exactly that); QA's VFX timing
+	# investigation (2026-12-17) called it the one real defect in the old
+	# effects, so D26's SpriteFx carries the Hitstop guard and this block
+	# pins the new contract instead. ----------------------------------------
 	player.press_guard()
 	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
-	var spark := root.get_node_or_null("DeflectSpark") as DeflectSpark
-	check("D16 setup: a deflect spawns its spark at age 0 (outcome %s)" % outcome, outcome == "deflect" and spark != null and spark.age == 0.0)
-	await step(6)  # six physics frames, most of them inside the deflect's own hitstop
-	check("D16 the spark ages in physics frames, straight through the hitstop (age %.3f after 6 frames; alpha %.2f, fading on the same clock)" % [spark.age, spark.modulate.a], spark != null and is_instance_valid(spark) and absf(spark.age - 6.0 / FPS) < 1.5 / FPS and spark.modulate.a < 1.0 and spark.modulate.a > 0.0)
-	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 30)
-	check("D16 the spark frees at its LIFE on the physics clock (0.5 s, 30 frames of age; D20 lengthened it from 0.2 s)", spark_freed)
+	var spark := root.get_node_or_null("DeflectSpark") as SpriteFx
+	check("D26 setup: a deflect spawns its sprite spark at age 0 (outcome %s)" % outcome, outcome == "deflect" and spark != null and spark.age == 0.0)
+	Hitstop.trigger(0.25)  # an artificial freeze, longer than the deflect's own 0.09 s
+	await step(6)  # six physics frames, all of them inside the freeze
+	check("D26 the spark's age does NOT advance inside hitstop (age %.3f and frame %d after 6 frozen frames; the old spark burned the freeze out of its life)" % [spark.age, spark.frame], spark != null and is_instance_valid(spark) and spark.age == 0.0 and spark.frame == 0)
+	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 90)
+	check("D26 the spark frees at its 0.5 s LIFE of unfrozen physics age once the freeze thaws (30 frames of age, D20's lengthening)", spark_freed)
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
 
 	# -- swap the stub for the real dummy: the scripted phase walk ---------------------------------
@@ -3500,7 +3524,7 @@ func _run_feel_v10_suite() -> void:
 	player.facing_angle = player.angle_to(dummy)
 	player.press_guard()
 	res = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
-	var spark := root.get_node_or_null("DeflectSpark") as DeflectSpark
+	var spark := root.get_node_or_null("DeflectSpark") as SpriteFx
 	check("D20 deflect setup: spark spawned holding both combatants (res %s)" % res, res == "deflect" and spark != null and spark.track_a == player and spark.track_b == dummy)
 	var spawn_pos := spark.global_position
 	var max_dev := 0.0

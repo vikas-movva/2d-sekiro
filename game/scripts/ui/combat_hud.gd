@@ -178,6 +178,13 @@ func _on_node_added(_node: Node) -> void:
 
 ## Wires the first node in group "player" and every node in group "enemies".
 func _bind_all() -> void:
+	# D26: _bind_all is deferred off every node_added, and the sprite
+	# effects raised the spawn traffic enough that a deferred bind now
+	# reliably lands after this HUD's scene has been freed (the suite's
+	# main-scene teardowns). A departed HUD has nothing to bind; the
+	# get_tree() calls below would error on it.
+	if not is_inside_tree():
+		return
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Combatant
 		if player != null:

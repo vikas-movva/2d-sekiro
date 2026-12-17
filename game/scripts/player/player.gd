@@ -169,6 +169,7 @@ func _ready() -> void:
 	# active phase (was the v1 hitbox wedge at the resolve moment).
 	swing_trail = SwingTrail.new()
 	swing_trail.name = "SwingTrail"
+	swing_trail.sheet_kind = "player"  # D26: the authored player crescent set
 	swing_trail.visible = false
 	add_child(swing_trail)
 	move_child(swing_trail, 0)  # beneath Body and Sword
@@ -1008,15 +1009,18 @@ func _update_swing_trail(delta: float) -> void:
 ## Contact spark at the screen-space midpoint between the deflecting player
 ## and the shoved attacker. One short-lived node per deflect, scaled by the
 ## deflect chain step (feel pass v2).
+## D26: the authored deflect burst sprite (SpriteFx), on the same seat and
+## tracking contract; its physics-ticked age honors hitstop, which the
+## code-drawn spark's never did.
 func _spawn_deflect_spark(attacker: Combatant) -> void:
 	var host := get_parent()
 	if host == null or attacker == null or not is_instance_valid(attacker):
 		return
-	var spark := DeflectSpark.new()
+	var spark := SpriteFx.make("deflect")
 	spark.name = "DeflectSpark"
 	spark.scale = Vector2.ONE * deflect_chain_scale()
 	# Feel pass v10 (D20): the spark rides the live midpoint of the two
-	# fighters (DeflectSpark.track_a / track_b).
+	# fighters (SpriteFx.track_a / track_b).
 	spark.track_a = self
 	spark.track_b = attacker
 	host.add_child(spark)
@@ -1078,30 +1082,34 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		_spawn_block_spark(attacker)
 
 
-## Mikiri stomp flash (moveset v1): the same short-lived white ring as the
-## deflect spark, at the player's own feet, scaled by the deflect chain.
+## Mikiri stomp flash (moveset v1): the counter effect at the player's own
+## feet, scaled by the deflect chain.
+## D26: the authored Mikiri sprite - its anchor is the ground pin point,
+## so seated on the player it lands where the blade is caught, and it
+## rides the player per tick like the ring did.
 func _spawn_stomp_flash() -> void:
 	var host := get_parent()
 	if host == null:
 		return
-	var spark := DeflectSpark.new()
+	var spark := SpriteFx.make("mikiri")
 	spark.name = "MikiriStomp"
 	spark.scale = Vector2.ONE * deflect_chain_scale()
-	spark.track_a = self  # feel pass v10 (D20): the ring rides the player's feet
+	spark.track_a = self  # feel pass v10 (D20): the effect rides the player's feet
 	host.add_child(spark)
 	spark.global_position = global_position
 
 
-## Feel pass v3 (D13): the block contact spark - the deflect ring, smaller and
-## warm-white, at the blade midpoint, so steel-on-steel reads as contact.
+## Feel pass v3 (D13): the block contact spark at the blade midpoint, so
+## steel-on-steel reads as contact.
+## D26: the authored block sheet - it IS the smaller, duller variant, so
+## the old tint / 0.6 scale the ring needed no longer apply; the sprite
+## renders at authored scale on the same midpoint seat.
 func _spawn_block_spark(attacker: Combatant) -> void:
 	var host := get_parent()
 	if host == null or attacker == null or not is_instance_valid(attacker):
 		return
-	var spark := DeflectSpark.new()
+	var spark := SpriteFx.make("block")
 	spark.name = "BlockSpark"
-	spark.tint = Cfg.BLOCK_SPARK_TINT
-	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
 	spark.track_a = self  # feel pass v10 (D20): rides the live midpoint
 	spark.track_b = attacker
 	host.add_child(spark)
