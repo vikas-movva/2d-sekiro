@@ -84,6 +84,11 @@ var screen_flash_tint := Color.WHITE
 var teach_label: Label
 var teach_dummy: TrainingDummy = null
 var teach_complete_time := 0.0
+## Feel pass v9 (D19): the phase 5 lesson currently on the prompt ("" when
+## none); a change of lesson restarts the prompt window, and the id stays
+## set past the lesson's retirement so the completion line that follows
+## gets its own fresh window.
+var teach_lesson_id := ""
 ## Feel pass v8 (D18): the run labels under the player bars (built in _ready
 ## like the teaching prompt): the flask's remaining charges and the kill
 ## streak. Both read live state every physics tick, one source each.
@@ -276,6 +281,11 @@ static func defeat_text(kind: String) -> String:
 			return "DEFEAT - THE SWEEP CANNOT BE GUARDED: DASH OUT OF THE RING"
 		"thrust":
 			return "DEFEAT - THE LUNGE IGNORES GUARD: ANSWER WITH THE MIKIRI COUNTER"
+		# Feel pass v9 (D19): the stab has its own silhouette and timing
+		# (a straight thrust, deflectable like a slash), so it names its
+		# own lesson instead of the generic deflect line.
+		"stab":
+			return "DEFEAT - THE STAB COMES STRAIGHT ON: TIME THE DEFLECT TO THE THRUST"
 		_:
 			return "DEFEAT - TIME THE DEFLECT AS THE BLADE LANDS"
 
@@ -404,6 +414,27 @@ func _tick_teach_prompt(delta: float) -> void:
 		teach_label.visible = false
 		return
 	if teach_dummy.phase >= 5:
+		# Feel pass v9 (D19): while a phase 5 lesson is owed it holds the
+		# prompt for a full TEACH_COMPLETE_TIME window and retires as the
+		# window expires (the dummy's latches make each lesson once per
+		# run); a new lesson restarts the window.
+		var lesson := teach_dummy.phase5_lesson_id()
+		if lesson != "":
+			if lesson != teach_lesson_id:
+				teach_lesson_id = lesson
+				teach_complete_time = Cfg.TEACH_COMPLETE_TIME
+			teach_complete_time = maxf(0.0, teach_complete_time - delta)
+			teach_label.text = teach_dummy.phase_prompt()
+			teach_label.visible = true
+			if teach_complete_time <= 0.0:
+				teach_dummy.mark_phase5_lesson(lesson)
+			return
+		# No lesson owed: the completion line shows for its window and
+		# fades (D16); a lesson that just retired leaves teach_lesson_id
+		# set, which grants the completion line a fresh window here.
+		if teach_lesson_id != "":
+			teach_lesson_id = ""
+			teach_complete_time = Cfg.TEACH_COMPLETE_TIME
 		if teach_complete_time <= 0.0:
 			teach_label.visible = false
 			return

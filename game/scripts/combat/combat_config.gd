@@ -164,11 +164,27 @@ const PRESSURE_ADVANCE_SPEED := 9.0
 const DUMMY_DEFLECT_BLOCKS := 3
 const DUMMY_DEFLECT_WINDOW := 2.5
 const DUMMY_RIPOSTE_WINDUP := 0.45
+## Feel pass v9 (D19): the riposte's second form. When the deflect happens
+## at or beyond DUMMY_RIPOSTE_STAB_RANGE the riposte is a stab (the combo C
+## silhouette: DUMMY_STAB_RANGE reach, the narrow arc, light damage, a
+## normal deflectable strike, never perilous); inside it, the slash. The
+## threshold sits mid-band of the distances a deflect can happen at (body
+## contact out to the player's 1.6 reach, closed by the swing's lunge), so
+## both forms occur in real play: point-blank pressure is slashed, a
+## deflect at the edge of blade reach is stabbed back down the line.
+const DUMMY_RIPOSTE_STAB_RANGE := 1.25
 ## The player's recoil after its swing is deflected: a short open state
-## (buffered presses still fire at its end, like hitstun). 0.35 s against
-## the riposte's 0.45 s windup plus its resolve point leaves exactly one
-## fresh guard press of room: the riposte is answerable, never free.
-const PLAYER_RECOIL_TIME := 0.35
+## (buffered presses still fire at its end, like hitstun). Feel pass v9
+## (D19): 0.35 -> 0.42. The guard that answers the riposte can only start
+## when the recoil ends, so the recoil's length sets where the deflect
+## window [recoil, recoil + 0.16] falls against the riposte's resolve at
+## windup + 45% of active = 0.504 s: at 0.35 the window closed at 0.51,
+## 0.006 s past the resolve (a coin flip on tick alignment); at 0.42 the
+## resolve lands at guard age 0.084, with 0.076 s of slack, and the guard
+## itself still covers a block out to 0.76 s for a later press. The
+## riposte's 0.45 s windup is untouched: the punish stays prompt, the
+## answer becomes honest.
+const PLAYER_RECOIL_TIME := 0.42
 
 const EXECUTE_HP_FRAC := 0.30
 
@@ -206,6 +222,15 @@ const SHAKE_BREAK_PX := 8.0
 const SHAKE_BREAK_TIME := 0.25
 const SHAKE_DEATHBLOW_PX := 10.0
 const SHAKE_DEATHBLOW_TIME := 0.40
+## Feel pass v9 (D19): the trauma model (Eiserloh). The tiers above are now
+## trauma INPUTS: an event adds sqrt(px / SHAKE_MAX_PX) trauma (so a lone
+## event still peaks at its tier's px), trauma decays linearly at
+## TRAUMA_DECAY_RATE per second, and the shake's output amplitude is
+## SHAKE_MAX_PX * trauma^2 - light hits stay subtle, stacked hits escalate
+## toward the deathblow's 10 px ceiling, and the response is a pure
+## function of the accumulated trauma.
+const SHAKE_MAX_PX := 10.0
+const TRAUMA_DECAY_RATE := 2.5
 ## Feel pass v3: the deflect tier also kicks 3 px along attacker -> defender as
 ## its first offset when the freeze releases, and the deathblow tier rotates
 ## the camera up to +/- this many degrees so the big shake reads as a kick.

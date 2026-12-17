@@ -140,6 +140,7 @@ func _run() -> void:
 	await _run_feel_v6_suite()
 	await _run_feel_v7_suite()
 	await _run_feel_v8_suite()
+	await _run_feel_v9_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -2104,6 +2105,11 @@ func _run_feel_v5_suite() -> void:
 func _run_feel_v6_suite() -> void:
 	events.clear()
 	sfx_log.clear()
+	# Feel pass v9 (D19): earlier suites reach phase 5 in this same process,
+	# which would spend the dummy's one-time phase 5 lessons; reset the
+	# latches so the phase walk below teaches from a cold run state.
+	TrainingDummy.p5_guard_lesson_shown = false
+	TrainingDummy.p5_flask_lesson_shown = false
 	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
 	root.add_child(arena)
 	player = PLAYER_SCENE.instantiate()
@@ -2307,8 +2313,22 @@ func _run_feel_v6_suite() -> void:
 	player.press_guard()
 	var mikiri_ok := await wait_until(func(): return dummy.phase == 5, 120)
 	check("D16 phase 4: the phase AI lunges from its band (lunged %s) and one Mikiri advances to phase 5, completing the walk in order (phase %d, trail %s)" % [lunged, dummy.phase, str(phase_trail)], lunged and mikiri_ok and dummy.phase == 5 and phase_trail == [2, 3, 4, 5])
-	# phase 5: the completion line shows, then fades after TEACH_COMPLETE_TIME
-	check("D16 phase 5 shows the completion line (text %s)" % hud.teach_label.text, hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("FULL MOVESET"))
+	# phase 5: feel pass v9 (D19) amended this block: phase 5 now opens with
+	# the one-time guard lesson, and the completion line follows once the
+	# lesson's window retires (the fighters are pinned apart while waiting,
+	# so no phase 5 exchange can arm the flask lesson mid-check).
+	await step(3)
+	check("D19 phase 5 opens with the guard lesson, not the completion line (text %s)" % hud.teach_label.text, hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text == TrainingDummy.P5_GUARD_LESSON)
+	var completion_seen := false
+	for f in 400:
+		player.plane = Vector2(1, 1)
+		dummy.plane = Vector2(15, 15)
+		player.hp = player.max_hp
+		await physics_frame
+		if hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt() and hud.teach_label.text.contains("FULL MOVESET"):
+			completion_seen = true
+			break
+	check("D19 ... and the completion line follows once the lesson retires (seen %s, text %s)" % [completion_seen, hud.teach_label.text], completion_seen)
 	await step(int(Cfg.TEACH_COMPLETE_TIME * FPS) + 30)
 	check("D16 ... and the completion line fades after 3.0 s: no prompt in phase 5", not hud.teach_label.visible)
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
@@ -2588,7 +2608,7 @@ func _run_feel_v8_suite() -> void:
 	await step(3)
 	player.toggle_lock_on()  # the headless cursor owns the free facing; lock-on keeps the player's blade on the dummy for every scripted swing below
 
-	check("D18 Cfg mirrors the v8 numbers: 3 counted blocks in a sliding 2.5 s window arm the deflect, riposte windup 0.45, player recoil 0.35, flask 3 charges / 40 HP / 0.9 s, and the delayed_hold cue exists", Cfg.DUMMY_DEFLECT_BLOCKS == 3 and Cfg.DUMMY_DEFLECT_WINDOW == 2.5 and Cfg.DUMMY_RIPOSTE_WINDUP == 0.45 and Cfg.PLAYER_RECOIL_TIME == 0.35 and Cfg.FLASK_CHARGES == 3 and Cfg.FLASK_HEAL == 40.0 and Cfg.FLASK_DRINK_TIME == 0.9 and sfx != null and sfx.has_cue("delayed_hold"))
+	check("D18 Cfg mirrors the v8 numbers: 3 counted blocks in a sliding 2.5 s window arm the deflect, riposte windup 0.45, player recoil 0.42 (D19: widened from 0.35 so the buffered answer deflects deterministically), flask 3 charges / 40 HP / 0.9 s, and the delayed_hold cue exists", Cfg.DUMMY_DEFLECT_BLOCKS == 3 and Cfg.DUMMY_DEFLECT_WINDOW == 2.5 and Cfg.DUMMY_RIPOSTE_WINDUP == 0.45 and Cfg.PLAYER_RECOIL_TIME == 0.42 and Cfg.FLASK_CHARGES == 3 and Cfg.FLASK_HEAL == 40.0 and Cfg.FLASK_DRINK_TIME == 0.9 and sfx != null and sfx.has_cue("delayed_hold"))
 	check("D18 a cold run starts with no streak and a full flask (streak %d, charges %d)" % [Player.kill_streak, player.flask_charges], Player.kill_streak == 0 and Player.best_streak == 0 and player.flask_charges == Cfg.FLASK_CHARGES)
 
 	# -- the guard escalation: spam is deflected and riposted -------------------
@@ -2822,6 +2842,246 @@ func _run_feel_v8_suite() -> void:
 	check("D18 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
 
 
+## Feel pass v9 (D19): the riposte answer proven both ways (a press buffered
+## during RECOIL and a fresh press after it both deflect; the margin is the
+## widened 0.42 s recoil against the untouched 0.45 s windup), the trauma
+## shake (stacking, linear decay, squared response, deterministic replay),
+## the four new cues each counted against their neighbor events, phase 5's
+## one-time lessons, the stab riposte, and the stab defeat lesson.
+func _run_feel_v9_suite() -> void:
+	print("-- feel pass v9 suite --")
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	enemy = dummy
+	events.clear()
+	sfx_log.clear()
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	var sfx := get_first_node_in_group("sfx") as Sfx
+	if sfx != null:
+		sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	TrainingDummy.retry_phase = 0
+	TrainingDummy.p5_guard_lesson_shown = false
+	TrainingDummy.p5_flask_lesson_shown = false
+	player.plane = Vector2(8, 8)
+	dummy.plane = Vector2(8, 10)
+	await step(3)
+	player.toggle_lock_on()  # scripted swings stay on the dummy, as in v8
+	var cue_count := func(cue: String) -> int:
+		var n := 0
+		for e in sfx_log:
+			if e[0] == cue:
+				n += 1
+		return n
+
+	check("D19 Cfg mirrors the v9 numbers: recoil 0.42 with the riposte windup still 0.45, the stab riposte threshold 1.25, trauma max 10 px decaying 2.5 per s, and the four new cues exist", Cfg.PLAYER_RECOIL_TIME == 0.42 and Cfg.DUMMY_RIPOSTE_WINDUP == 0.45 and Cfg.DUMMY_RIPOSTE_STAB_RANGE == 1.25 and Cfg.SHAKE_MAX_PX == 10.0 and Cfg.TRAUMA_DECAY_RATE == 2.5 and sfx != null and sfx.has_cue("pressure_sting") and sfx.has_cue("whoosh_quickened") and sfx.has_cue("flask_raise") and sfx.has_cue("flask_done"))
+	check("D19 defeat_text names the stab with its own lesson, distinct from the slash and thrust lines (stab '%s')" % CombatHud.defeat_text("stab"), CombatHud.defeat_text("stab") == "DEFEAT - THE STAB COMES STRAIGHT ON: TIME THE DEFLECT TO THE THRUST" and CombatHud.defeat_text("stab") != CombatHud.defeat_text("slash") and CombatHud.defeat_text("stab") != CombatHud.defeat_text("thrust"))
+
+	# -- the flask cues: raise at the start, done only on completion -------------
+	dummy.plane = Vector2(15, 15)
+	player.plane = Vector2(2, 2)
+	sfx_log.clear()
+	player.hp = 50.0
+	player.press_heal()
+	await step(2)
+	var raise_mid: bool = cue_count.call("flask_raise") == 1 and cue_count.call("flask_done") == 0 and player.state == Player.State.DRINK
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	check("D19 the flask raise sounds at drink start and the done tick lands when the drink completes (mid-drink %s, raise %d, done %d, charges %d)" % [raise_mid, cue_count.call("flask_raise"), cue_count.call("flask_done"), player.flask_charges], raise_mid and cue_count.call("flask_raise") == 1 and cue_count.call("flask_done") == 1 and player.flask_charges == Cfg.FLASK_CHARGES - 1)
+	dummy.plane = Vector2(15, 15)
+	player.hp = 50.0
+	player.press_heal()
+	await step(16)  # mid-drink
+	player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	var interrupted := player.state == Player.State.HITSTUN
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	check("D19 an interrupted drink earns no done tick (interrupted %s, raise %d, done %d)" % [interrupted, cue_count.call("flask_raise"), cue_count.call("flask_done")], interrupted and cue_count.call("flask_raise") == 2 and cue_count.call("flask_done") == 1)
+	dummy.plane = Vector2(15, 15)
+	player.hp = 50.0
+	player.press_heal()
+	await wait_until(func() -> bool: return player.state == Player.State.IDLE, 120)
+	player.press_heal()  # zero charges now: refused, and silent
+	await step(5)
+	check("D19 a third drink completes (raise 3, done 2) and a press at zero charges adds no raise (raise %d, done %d, state %s, charges %d)" % [cue_count.call("flask_raise"), cue_count.call("flask_done"), player.state, player.flask_charges], cue_count.call("flask_raise") == 3 and cue_count.call("flask_done") == 2 and player.state == Player.State.IDLE and player.flask_charges == 0)
+	player.hp = player.max_hp
+
+	# -- the trauma shake ---------------------------------------------------------
+	var shake := get_first_node_in_group("camera_shake") as CameraShake
+	await wait_until(func() -> bool: return not shake.is_shaking() and not Hitstop.active(), 120)
+	shake.add_shake(Cfg.SHAKE_BLOCK_PX, Cfg.SHAKE_BLOCK_TIME)
+	shake.add_shake(Cfg.SHAKE_BLOCK_PX, Cfg.SHAKE_BLOCK_TIME)
+	var stacked_trauma := shake.trauma
+	check("D19 events add trauma: two block tiers stack to 2 * sqrt(2/10) = %.4f (trauma %.4f)" % [2.0 * sqrt(Cfg.SHAKE_BLOCK_PX / Cfg.SHAKE_MAX_PX), stacked_trauma], is_equal_approx(stacked_trauma, 2.0 * sqrt(Cfg.SHAKE_BLOCK_PX / Cfg.SHAKE_MAX_PX)))
+	await step(12)
+	var trauma_a := shake.trauma
+	var amp_a := shake.output_amplitude
+	check("D19 trauma decays linearly and the response is squared: after 12 frames trauma %.4f (expected %.4f), output amplitude %.3f == 10 * trauma^2, offset inside the amplitude" % [trauma_a, stacked_trauma - 12.0 * Cfg.TRAUMA_DECAY_RATE / FPS, amp_a], absf(trauma_a - (stacked_trauma - 12.0 * Cfg.TRAUMA_DECAY_RATE / FPS)) < 0.001 and is_equal_approx(amp_a, Cfg.SHAKE_MAX_PX * trauma_a * trauma_a) and shake.offset.length() <= amp_a * sqrt(2.0) + 0.001)
+	await wait_until(func() -> bool: return not shake.is_shaking(), 120)
+	check("D19 the shake ends clean at zero trauma (trauma %.4f, offset %s, cam offset %s)" % [shake.trauma, shake.offset, player.cam.offset], shake.trauma == 0.0 and shake.offset == Vector2.ZERO and player.cam.offset == Vector2.ZERO)
+	shake.add_shake(Cfg.SHAKE_BLOCK_PX, Cfg.SHAKE_BLOCK_TIME)
+	shake.add_shake(Cfg.SHAKE_BLOCK_PX, Cfg.SHAKE_BLOCK_TIME)
+	await step(12)
+	check("D19 shake output is a deterministic function of accumulated trauma: the identical event sequence reproduces the identical trajectory (trauma %.6f vs %.6f, amplitude %.6f vs %.6f)" % [shake.trauma, trauma_a, shake.output_amplitude, amp_a], shake.trauma == trauma_a and shake.output_amplitude == amp_a)
+	await wait_until(func() -> bool: return not shake.is_shaking(), 120)
+
+	# -- the pressure sting ---------------------------------------------------------
+	player.plane = Vector2(2, 2)
+	dummy.plane = Vector2(14, 14)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.pressure = false
+	dummy.no_resolution_time = Cfg.PRESSURE_TIME - 0.5
+	sfx_log.clear()
+	await step(20)  # the clock gathers (2.0 + 0.33 < 2.5): no flip, no sting
+	check("D19 no sting while the pressure clock gathers (stings %d, pressure %s, clock %.2f)" % [cue_count.call("pressure_sting"), dummy.pressure, dummy.no_resolution_time], cue_count.call("pressure_sting") == 0 and not dummy.pressure)
+	var engaged := await wait_until(func() -> bool: return dummy.pressure, 60)
+	check("D19 the sting sounds exactly once as pressure engages (engaged %s, stings %d)" % [engaged, cue_count.call("pressure_sting")], engaged and cue_count.call("pressure_sting") == 1)
+	for f in 120:  # pressure holds, pinned apart: no second sting
+		player.plane = Vector2(2, 2)
+		dummy.plane = Vector2(14, 14)
+		player.hp = player.max_hp
+		await physics_frame
+	check("D19 holding pressure adds no sting (stings %d, pressure %s)" % [cue_count.call("pressure_sting"), dummy.pressure], cue_count.call("pressure_sting") == 1 and dummy.pressure)
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+	var engaged2 := false
+	for f in 300:
+		player.plane = Vector2(2, 2)
+		dummy.plane = Vector2(14, 14)
+		player.hp = player.max_hp
+		await physics_frame
+		if dummy.pressure:
+			engaged2 = true
+			break
+	check("D19 a second engagement stings a second time (engaged %s, stings %d)" % [engaged2, cue_count.call("pressure_sting")], engaged2 and cue_count.call("pressure_sting") == 2)
+	dummy.pressure = false
+	dummy.no_resolution_time = 0.0
+
+	# -- the quickened whoosh ---------------------------------------------------------
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.posture = 0.0
+	player.plane = Vector2(8, 4)  # parked clear of the swings
+	dummy.plane = Vector2(8, 10)
+	sfx_log.clear()
+	var e_ok := dummy.start_combo(4)
+	var e_strike := await wait_until(func() -> bool: return dummy.swing_index == 1 and dummy.state == TrainingDummy.State.STRIKE, 400)
+	await step(2)
+	check("D19 combo E's quickened swing carries its own whoosh, distinct from swing 1's light whoosh (loaded %s, strike %s, quickened %d, light %d)" % [e_ok, e_strike, cue_count.call("whoosh_quickened"), cue_count.call("whoosh_light")], e_ok and e_strike and cue_count.call("whoosh_quickened") == 1 and cue_count.call("whoosh_light") == 1)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	var a_ok := dummy.start_combo(0)
+	var a_strike := await wait_until(func() -> bool: return dummy.swing_index == 2 and dummy.state == TrainingDummy.State.STRIKE, 400)
+	await step(2)
+	check("D19 the neighbor combo A adds no quickened whoosh (loaded %s, strike %s, quickened still %d, light now %d)" % [a_ok, a_strike, cue_count.call("whoosh_quickened"), cue_count.call("whoosh_light")], a_ok and a_strike and cue_count.call("whoosh_quickened") == 1 and cue_count.call("whoosh_light") == 3)
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+
+	# -- the riposte answers: buffered, fresh, and the stab form -----------------------
+	dummy.phase = 5
+	dummy.peril_cooldown = 999.0
+	dummy.posture = 0.0
+	player.posture = 0.0
+	player.hp = player.max_hp
+	var deflected1 := await _force_dummy_deflect(false)
+	events.clear()
+	player.press_guard()  # buffered during RECOIL: the press the v8 margin made a coin flip
+	var ans1: Array = await _poll_riposte_answer()
+	check("D19 the buffered answer: a guard press buffered during RECOIL deflects the slash riposte (deflected %s, guard seen %s, kind %s, form %s, player hp %.1f)" % [deflected1, ans1[2], ans1[0], ans1[1], player.hp], deflected1 and ans1[2] and ans1[0] == "deflect" and ans1[1] == "slash" and is_equal_approx(player.hp, player.max_hp))
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	dummy.posture = 0.0
+	var deflected2 := await _force_dummy_deflect(false)
+	events.clear()
+	var idle_again := await wait_until(func() -> bool: return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	player.press_guard()  # the fresh press, after the recoil has ended
+	var ans2: Array = await _poll_riposte_answer()
+	check("D19 the fresh answer: a guard press after RECOIL ends deflects the slash riposte (deflected %s, idle first %s, kind %s, form %s, player hp %.1f)" % [deflected2, idle_again, ans2[0], ans2[1], player.hp], deflected2 and idle_again and ans2[0] == "deflect" and ans2[1] == "slash" and is_equal_approx(player.hp, player.max_hp))
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	dummy.posture = 0.0
+	var deflected3 := await _force_dummy_deflect(true)
+	events.clear()
+	var idle3 := await wait_until(func() -> bool: return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	player.press_guard()
+	var ans3: Array = await _poll_riposte_answer()
+	check("D19 the stab riposte: a deflect beyond 1.25 tiles is answered with the stab form, and it deflects like any stab (deflected %s, idle first %s, kind %s, form %s, player hp %.1f)" % [deflected3, idle3, ans3[0], ans3[1], player.hp], deflected3 and idle3 and ans3[0] == "deflect" and ans3[1] == "stab" and is_equal_approx(player.hp, player.max_hp))
+	await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.IDLE_GUARD, 240)
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+
+	# -- phase 5's one-time lessons ------------------------------------------------------
+	arena = ARENA_SCENE.instantiate()
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	enemy = dummy
+	events.clear()
+	sfx_log.clear()
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	TrainingDummy.retry_phase = 0
+	TrainingDummy.p5_guard_lesson_shown = false
+	TrainingDummy.p5_flask_lesson_shown = false
+	player.plane = Vector2(1, 1)
+	dummy.plane = Vector2(15, 15)
+	await step(3)
+	dummy.phase = 5
+	await step(3)
+	check("D19 phase 5's first lesson is the guard lesson, from phase_prompt (prompt '%s', label '%s')" % [dummy.phase_prompt(), hud.teach_label.text], dummy.phase_prompt() == TrainingDummy.P5_GUARD_LESSON and hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt())
+	var guard_retired := false
+	for f in 400:  # pinned apart: no phase 5 exchange can arm the flask lesson here
+		player.plane = Vector2(1, 1)
+		dummy.plane = Vector2(15, 15)
+		player.hp = player.max_hp
+		await physics_frame
+		if TrainingDummy.p5_guard_lesson_shown:
+			guard_retired = true
+			break
+	check("D19 the guard lesson shows once and retires, and the completion line returns (retired %s, prompt '%s', owed '%s')" % [guard_retired, dummy.phase_prompt(), dummy.phase5_lesson_id()], guard_retired and dummy.phase_prompt().contains("FULL MOVESET") and dummy.phase5_lesson_id() == "")
+	dummy.phase_changed.emit(5)
+	await step(3)
+	check("D19 re-entering phase 5 does not repeat the guard lesson (prompt '%s')" % dummy.phase_prompt(), dummy.phase_prompt().contains("FULL MOVESET"))
+	check("D19 the flask lesson is not armed before the player is hurt in phase 5 (armed %s, owed '%s')" % [dummy.flask_lesson_armed, dummy.phase5_lesson_id()], not dummy.flask_lesson_armed and dummy.phase5_lesson_id() == "")
+	dummy.plane = Vector2(8, 10)
+	player.plane = Vector2(8, 8.6)
+	player.hp = player.max_hp
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.start_combo(0)
+	var hurt_ev = await next_event(player, 200)
+	await step(3)
+	check("D19 a phase 5 hit with charges remaining arms the flask lesson, and the prompt and HUD carry it (event %s, armed %s, prompt '%s', label '%s')" % [hurt_ev[0] if hurt_ev != null else "none", dummy.flask_lesson_armed, dummy.phase_prompt(), hud.teach_label.text], hurt_ev != null and dummy.flask_lesson_armed and dummy.phase_prompt() == TrainingDummy.P5_FLASK_LESSON and hud.teach_label.visible and hud.teach_label.text == dummy.phase_prompt())
+	var flask_retired := false
+	for f in 400:  # pinned apart again while the lesson's window runs out
+		player.plane = Vector2(1, 1)
+		dummy.plane = Vector2(15, 15)
+		player.hp = player.max_hp
+		await physics_frame
+		if TrainingDummy.p5_flask_lesson_shown:
+			flask_retired = true
+			break
+	check("D19 the flask lesson retires too, and the prompt returns to the completion line (retired %s, prompt '%s')" % [flask_retired, dummy.phase_prompt()], flask_retired and dummy.phase_prompt().contains("FULL MOVESET"))
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D19 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
+
+
 func _run_gamepad_suite() -> void:
 	# -- InputMap content: the D3 mapping written by tools/setup_input.gd -----------
 	var buttons_ok := true
@@ -3046,6 +3306,65 @@ func count_events(kind: String, defender: Combatant) -> int:
 		if e[0] == kind and e[2] == defender:
 			n += 1
 	return n
+
+## Feel pass v9 (D19): the v8 spam fixture driven to the deflect - three
+## counted blocks at close range arm the dummy, then a fourth swing (close,
+## or at far spacing when `far`) is deflected and the player recoils.
+## Returns true only on that exact outcome. The dummy's plane is pinned
+## while a swing is in flight so the deflect distance is the fixture's,
+## not the AI's drift (the stab threshold is read at the deflect moment).
+func _force_dummy_deflect(far: bool) -> bool:
+	for i in 4:
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.knock_velocity = Vector2.ZERO
+		player.knock_velocity = Vector2.ZERO
+		dummy.plane = Vector2(8, 10)
+		var dist := 1.85 if (far and i == 3) else 1.4
+		player.plane = dummy.plane - Vector2(0, dist)
+		player.facing_angle = player.angle_to(dummy)
+		dummy.facing_angle = dummy.angle_to(player)
+		player.hp = player.max_hp
+		await wait_until(func() -> bool: return player.state == Player.State.IDLE, 90)
+		events.clear()
+		player.press_attack()
+		var ev: Variant = null
+		var f := 0
+		while f < 90 and ev == null:
+			dummy.plane = Vector2(8, 10)
+			for e in events:
+				if e[2] == dummy:
+					ev = e
+			if ev == null:
+				f += 1
+				await physics_frame
+		if i < 3:
+			if ev == null or ev[0] != "block":
+				return false
+		else:
+			return ev != null and ev[0] == "deflect" and player.state == Player.State.RECOIL
+	return false
+
+## Feel pass v9 (D19): polls until the dummy's riposte resolves on the
+## player. Returns [kind, form, saw_guard]: the resolution kind, the
+## riposte's form read off the dummy's live attack_kind during its windup
+## or strike, and whether the player's guard came up at any point.
+func _poll_riposte_answer() -> Array:
+	var kind := ""
+	var form := ""
+	var saw_guard := false
+	var f := 0
+	while f < 240 and kind == "":
+		if player.state == Player.State.GUARD:
+			saw_guard = true
+		if dummy.state == TrainingDummy.State.WINDUP or dummy.state == TrainingDummy.State.STRIKE:
+			form = dummy.attack_kind
+		for e in events:
+			if e[2] == player:
+				kind = e[0]
+		if kind == "":
+			f += 1
+			await physics_frame
+	return [kind, form, saw_guard]
 
 func pframes() -> int:
 	return Engine.get_physics_frames()

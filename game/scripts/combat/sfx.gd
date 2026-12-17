@@ -13,7 +13,7 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
-const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death", "delayed_hold"]
+const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death", "delayed_hold", "pressure_sting", "whoosh_quickened", "flask_raise", "flask_done"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
 ## light = short and high (cutoff sweeps up), heavy = longer and lower (sweeps
@@ -28,6 +28,10 @@ const WHOOSHES := {
 	# Feel pass v3 (D13): the dash, the answer to the sweep, sounds like motion
 	# now instead of a teleport.
 	"whoosh_dash": {"duration": 0.12, "volume": 0.2, "lo": 900.0, "hi": 300.0, "hp": 150.0, "pow": 1.0, "seed": 0x5E1C9},
+	# Feel pass v9 (D19): combo E's quickened swing gets its own whoosh - the
+	# shortest and highest of the set, so the quickened beat is heard as well
+	# as seen (in v8 it shared the light swing's whoosh).
+	"whoosh_quickened": {"duration": 0.06, "volume": 0.24, "lo": 2400.0, "hi": 6400.0, "hp": 1100.0, "pow": 0.5, "seed": 0x5E1CC},
 }
 
 ## cue name -> Array[AudioStreamPlayer]; voices are stolen oldest-first.
@@ -49,6 +53,10 @@ func _ready() -> void:
 	_voices["player_death"] = _make_voices("PlayerDeath", _build_player_death())
 	# Feel pass v8 (D18): combo D's delayed hold accent.
 	_voices["delayed_hold"] = _make_voices("DelayedHold", _build_delayed_hold())
+	# Feel pass v9 (D19): the pressure sting and the flask cues.
+	_voices["pressure_sting"] = _make_voices("PressureSting", _build_pressure_sting())
+	_voices["flask_raise"] = _make_voices("FlaskRaise", _build_flask_raise())
+	_voices["flask_done"] = _make_voices("FlaskDone", _build_flask_done())
 
 
 ## Plays a cue at `pitch` (1.0 = as synthesized); a no-op for an unknown cue
@@ -350,4 +358,57 @@ func _build_player_death() -> AudioStreamWAV:
 		lp += a * (rng.randf_range(-1.0, 1.0) - lp)
 		var v := sin(phase) * (1.0 - u) + lp * exp(-t / 0.2) * 0.25
 		bytes.encode_s16(i * 2, _pcm16(v * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Pressure sting (feel pass v9, D19): a sine rising 220 -> 440 Hz over
+## 0.25 s, played once as the pressure state flips on, so the ring's
+## attack is heard even when the eye is on the bars.
+func _build_pressure_sting() -> AudioStreamWAV:
+	const DURATION := 0.25
+	const VOLUME := 0.35
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(220.0, 440.0, u) / RATE
+		var tone := sin(phase) + sin(2.0 * phase) * 0.15
+		bytes.encode_s16(i * 2, _pcm16(tone * exp(-t / 0.18) * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Flask raise (feel pass v9, D19): a short soft tone rising 260 -> 340 Hz
+## as the flask comes up at drink start.
+func _build_flask_raise() -> AudioStreamWAV:
+	const DURATION := 0.15
+	const VOLUME := 0.35
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(260.0, 340.0, u) / RATE
+		bytes.encode_s16(i * 2, _pcm16(sin(phase) * exp(-t / 0.1) * VOLUME * _tail(t, DURATION)))
+	return _wav(bytes)
+
+
+## Flask done (feel pass v9, D19): a bright short blip rising 660 -> 880 Hz,
+## the completion tick only an uninterrupted drink earns.
+func _build_flask_done() -> AudioStreamWAV:
+	const DURATION := 0.08
+	const VOLUME := 0.3
+	var bytes := PackedByteArray()
+	var n := _sample_count(DURATION)
+	bytes.resize(n * 2)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / DURATION
+		phase += TAU * lerpf(660.0, 880.0, u) / RATE
+		bytes.encode_s16(i * 2, _pcm16(sin(phase) * exp(-t / 0.05) * VOLUME * _tail(t, DURATION)))
 	return _wav(bytes)

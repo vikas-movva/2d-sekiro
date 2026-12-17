@@ -97,6 +97,12 @@ const DEFLECT_RING_COLOR := Color(1.0, 0.85, 0.4)
 ## White-hot, the DeathblowArc's tone; _ready pins both scene children to
 ## this constant so the scene file cannot drift from it (D15's mechanism).
 const DEATHBLOW_MARKER_COLOR := Color(1.0, 0.98, 0.95)
+## Feel pass v9 (D19): phase 5's two one-time lessons. The guard lesson
+## shows on first entry into phase 5; the flask lesson arms the first time
+## the dummy hurts the player in phase 5 while charges remain. Each shows
+## once per run (the statics below), in the prompt's established voice.
+const P5_GUARD_LESSON := "THE GUARD LEARNS - watch the gold ring: blocked swings arm its deflect"
+const P5_FLASK_LESSON := "YOU ARE HURT - drink the flask (Q / D-pad up) when the dance gives you room"
 const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
@@ -135,12 +141,21 @@ signal phase_changed(new_phase: int)
 ## owed a restore, and a cold start (a fresh process) always begins at 1.
 static var retry_phase := 0
 
+## Feel pass v9 (D19): the phase 5 lessons' shown latches. Static like
+## retry_phase, so they survive respawns and the death-retry reload inside
+## a run; a cold start teaches again.
+static var p5_guard_lesson_shown := false
+static var p5_flask_lesson_shown := false
+
 var phase := 1
 var phase_deflects := 0                # phase 1: player deflects of this dummy's strikes
 var phase_break_seen := false          # phase 2: a posture break has landed, the deathblow is still owed
 var phase_sweeps := 0                  # phase 3: sweeps the player survived or escaped
 var phase_mikiris := 0                 # phase 4: Mikiri counters landed
 var _phase_player_bound := false       # the player's strike_resolved is tapped once, lazily (spawn order varies)
+## Feel pass v9 (D19): the flask lesson's arm - set when this dummy first
+## hurts the player in phase 5 while the player still holds charges.
+var flask_lesson_armed := false
 var combo: Array = []                  # Array of {"type", "windup", "gap", "heavy"}; one Cfg.DUMMY_COMBOS row
 var swing_index := 0
 var last_combo_index := 0              # start_combo(-1) never repeats this one
@@ -352,8 +367,10 @@ func _tick_state(delta: float) -> void:
 	if live_player != null and state != State.STAGGERED and state != State.DEAD:
 		if distance_to(live_player) > Cfg.ENEMY_STRIKE_RANGE:
 			no_resolution_time += delta
-			if no_resolution_time >= Cfg.PRESSURE_TIME:
+			if no_resolution_time >= Cfg.PRESSURE_TIME and not pressure:
 				pressure = true
+				# Feel pass v9 (D19): the pressure sting, once per engagement.
+				Sfx.play_from(get_tree(), "pressure_sting")
 	state_time += delta
 	pulse_time += delta
 	body_flash_time = maxf(0.0, body_flash_time - delta)
@@ -476,9 +493,13 @@ func _record_retry_phase() -> void:
 		retry_phase = phase
 
 
-func _on_phase_answer(kind: String, attacker, _defender) -> void:
+func _on_phase_answer(kind: String, attacker, defender) -> void:
 	if attacker != self:
 		return  # only this dummy's own strikes teach its phases
+	# Feel pass v9 (D19): the flask lesson arms the first time this dummy
+	# hurts the player in phase 5 while the player still holds charges.
+	if phase >= 5 and (kind == "hit" or kind == "sweep") and defender is Player and (defender as Player).flask_charges > 0:
+		flask_lesson_armed = true
 	match phase:
 		1:
 			if kind == "deflect":
@@ -526,7 +547,37 @@ func phase_prompt() -> String:
 		4:
 			return "THE LUNGE IGNORES GUARD - answer it with a deflect-timed guard: the MIKIRI counter"
 		_:
+			# Feel pass v9 (D19): phase 5's one-time lessons come first -
+			# the guard lesson, then the flask lesson once it arms - and
+			# the completion line returns when both are retired.
+			match phase5_lesson_id():
+				"guard":
+					return P5_GUARD_LESSON
+				"flask":
+					return P5_FLASK_LESSON
 			return "FULL MOVESET - the lesson is over, the duel is real"
+
+
+## Feel pass v9 (D19): which phase 5 lesson is owed, if any: "guard" on
+## first entry into phase 5, then "flask" once the flask lesson has armed
+## and not yet shown. Empty when no lesson is owed.
+func phase5_lesson_id() -> String:
+	if phase < 5:
+		return ""
+	if not p5_guard_lesson_shown:
+		return "guard"
+	if flask_lesson_armed and not p5_flask_lesson_shown:
+		return "flask"
+	return ""
+
+
+## Feel pass v9 (D19): retire a phase 5 lesson (the HUD calls this when
+## the lesson's prompt window expires, so each lesson shows once per run).
+func mark_phase5_lesson(id: String) -> void:
+	if id == "guard":
+		p5_guard_lesson_shown = true
+	elif id == "flask":
+		p5_flask_lesson_shown = true
 
 
 ## Phase 1's only attack: combo A swing 1 alone (Cfg.DUMMY_TEACH_SLASH), so
@@ -1078,14 +1129,24 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		_spawn_block_spark(attacker)
 
 
-## Feel pass v8 (D18): the riposte - one light slash on a short windup,
+## Feel pass v8 (D18): the riposte - one light attack on a short windup,
 ## started the tick the deflect lands. A plain combo row of one, so the
 ## swing flows through the normal windup / strike / recover path and the
 ## player answers it with the normal verbs.
+## Feel pass v9 (D19): the riposte has a second form. The deflect's range
+## decides it, read here at the deflect moment (before the deflect shove
+## integrates): at or beyond Cfg.DUMMY_RIPOSTE_STAB_RANGE the riposte is a
+## stab - the combo C silhouette (Cfg.DUMMY_STAB_RANGE reach, the narrow
+## arc, light damage), a normal deflectable strike, never perilous -
+## inside it, the slash.
 func _start_riposte() -> void:
-	combo = [{"type": "slash", "windup": Cfg.DUMMY_RIPOSTE_WINDUP, "gap": 0.0, "heavy": false}]
+	var form := "slash"
+	var target := _player()
+	if target != null and distance_to(target) >= Cfg.DUMMY_RIPOSTE_STAB_RANGE:
+		form = "stab"
+	combo = [{"type": form, "windup": Cfg.DUMMY_RIPOSTE_WINDUP, "gap": 0.0, "heavy": false}]
 	swing_index = 0
-	attack_kind = "slash"
+	attack_kind = form
 	_enter(State.WINDUP)
 
 
@@ -1228,6 +1289,9 @@ func _update_guard_ring() -> void:
 func _whoosh_cue() -> String:
 	if _is_perilous():
 		return "whoosh_perilous"
+	# Feel pass v9 (D19): the quickened swing's own whoosh.
+	if _swing_quickened():
+		return "whoosh_quickened"
 	if _swing_type() == "stab":
 		return "whoosh_stab"
 	var heavy: bool = _swing().get("heavy", false)

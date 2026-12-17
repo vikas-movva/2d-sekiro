@@ -494,6 +494,8 @@ func press_heal() -> void:
 func _start_drink() -> void:
 	flask_charges -= 1
 	drink_healed = 0.0
+	# Feel pass v9 (D19): the flask raise cue, once per drink start.
+	Sfx.play_from(get_tree(), "flask_raise")
 	_enter(State.DRINK)
 
 
@@ -579,6 +581,10 @@ func _tick_state(delta: float) -> void:
 					hp = new_hp
 					hp_changed.emit(hp, max_hp)
 			if state_time >= Cfg.FLASK_DRINK_TIME:
+				# Feel pass v9 (D19): the completion tick - only an
+				# uninterrupted drink reaches this line (an interrupt
+				# leaves DRINK through _on_hit instead).
+				Sfx.play_from(get_tree(), "flask_done")
 				_end_action()
 		State.STAGGERED:
 			if state_time >= Cfg.PLAYER_BREAK_STAGGER:
