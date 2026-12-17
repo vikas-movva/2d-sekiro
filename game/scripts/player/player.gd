@@ -10,6 +10,10 @@ extends Combatant
 ## Feel pass v3 (D13): the dash is buffered, eased and ghosted; an attack press
 ## lands through the whole guard; hitstun buffers presses; the blade winds up
 ## with an anticipation hold; the deflect zoom-kicks the camera; blocks spark.
+## Feel pass v5 (D15): input is polled during hitstop too (a press landing in a
+## freeze is captured, never dropped), a guard press in the guard's final
+## 0.06 s buffers a renewal, and the deathblow arc renders white-hot (red is
+## reserved for enemy danger and hitboxes).
 
 enum State { IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD }
 ## D3 gamepad: which device last aimed. A deflected right stick owns the facing
@@ -43,6 +47,11 @@ const GUARD_DIM_COLOR := Color(1.0, 0.85, 0.2, 0.55)
 const DEATHBLOW_ARC_OUTER := 70.0
 const DEATHBLOW_ARC_INNER := 40.0
 const DEATHBLOW_ARC_HALF_SPAN_DEG := 70.0
+## Feel pass v5 (D15): the deathblow arc's slash tone. Red is reserved for
+## enemy danger and hitboxes (the dummy's telegraphs, strike flash and guard
+## ring); the player's deathblow payoff is white-hot. Applied to the scene
+## node in _ready so the scene file cannot drift back to red.
+const DEATHBLOW_ARC_COLOR := Color(1.0, 0.98, 0.95, 1.0)
 const ARC_STEPS := 16
 # Feel pass v1: body flash on a DEFLECT / MIKIRI (0.1 s, the contact flash);
 # feel pass v2 keeps it distinct from the HP-damage hit flash (Cfg.HIT_FLASH_TIME).
@@ -130,6 +139,7 @@ func _ready() -> void:
 	hp = max_hp
 	max_posture = Cfg.PLAYER_MAX_POSTURE
 	posture = 0.0
+	deathblow_arc.color = DEATHBLOW_ARC_COLOR  # feel pass v5 (D15): white-hot, never the enemy's red
 	print("2D Sekiro player ready (top-down combat)")
 	# D3 gamepad: visible confirmation in the log when a pad pairs (or drops).
 	var pads := Input.get_connected_joypads()
@@ -155,9 +165,16 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Feel pass v5 (D15): poll BEFORE the hitstop early-return. A press whose
+	# just-pressed frame lands inside a freeze used to be dropped whole,
+	# because the poll sat behind this check and the edge is gone by the first
+	# unfrozen frame. Every combat timer is frozen, so a press handled now is
+	# indistinguishable from one fired on the first unfrozen tick: an immediate
+	# start cannot advance until the freeze ends, and a buffered press
+	# consumes through the usual priority when its state ends.
+	_poll_input()
 	if Hitstop.active():
 		return
-	_poll_input()
 	_tick_state(delta)
 	super._physics_process(delta)
 	_update_visuals(delta)
@@ -276,6 +293,15 @@ func press_guard() -> void:
 	if state == State.IDLE:
 		guard_age = 0.0
 		_enter(State.GUARD)
+		return
+	if state == State.GUARD:
+		# Feel pass v5 (D15): a press inside the guard's final
+		# Cfg.GUARD_RENEWAL_BUFFER buffers a renewal that fires the tick the
+		# guard expires (through _end_action, like every buffered press). The
+		# live guard's window is NOT re-armed (D14 above stands): the renewal
+		# is a fresh guard that starts only after this one ends.
+		if _state_time_left() <= Cfg.GUARD_RENEWAL_BUFFER:
+			guard_buffer = maxf(Cfg.INPUT_BUFFER, _state_time_left())
 		return
 	# Feel pass v2: a press inside an attack's recovery tail, or during the
 	# dash, buffers into a guard raised the moment that state ends.

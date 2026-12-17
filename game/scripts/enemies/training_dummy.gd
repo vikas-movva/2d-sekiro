@@ -64,9 +64,6 @@ const GUARD_RING_RADIUS := 22.0
 const GUARD_RING_SEGMENTS := 32
 const GUARD_FLASH_COLOR := Color(1.0, 0.25, 0.1, 0.95)
 const MARKER_HZ := 2.0
-const SLASH_HALF_SPAN_DEG := 70.0
-const SLASH_OUTER := 76.0
-const SLASH_INNER := 22.0
 const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
@@ -980,24 +977,23 @@ func _update_marker() -> void:
 		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, pulse)
 		marker.modulate = Color(1, 1, 1, lerpf(0.65, 1.0, pulse))
 
-## Big red arc + slash line at the dummy's position; holds through the
+## The wiping slash line at the dummy's position; holds through the
 ## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on
 ## the parent so it survives the dummy being hidden.
 ## Feel pass v3 (D13): the slash line WIPES in over DEATHBLOW_SLASH_WIPE from
 ## its start corner instead of appearing whole, inside the same hold-then-fade
 ## tween (wipe -> hold -> fade).
+## Feel pass v5 (D15): the filled red sector that used to sit under the slash
+## is gone. It was built from the same arc-points shape as the strike hitbox
+## wedge and drew in the enemy-danger red, so the player's deathblow payoff
+## read as a hitbox; red is reserved for enemy danger and hitboxes, and the
+## white slash line plus the silhouette beat carry the deathblow now.
 func _spawn_death_flash() -> void:
 	var host := get_parent()
 	if host == null:
 		return
 	var flash := Node2D.new()
 	flash.name = "DeathblowFlash"
-	var arc := Polygon2D.new()
-	var pts := _arc_points(facing_angle, SLASH_HALF_SPAN_DEG, SLASH_OUTER)
-	pts.append_array(_arc_points(facing_angle, -SLASH_HALF_SPAN_DEG, SLASH_INNER))  # inner edge runs back
-	arc.polygon = pts
-	arc.color = Color(1.0, 0.12, 0.1, 0.9)
-	flash.add_child(arc)
 	var slash := Line2D.new()
 	var slash_start := Vector2(-34, -24)
 	var slash_end := Vector2(34, 24)

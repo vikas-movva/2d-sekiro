@@ -17,6 +17,11 @@ const DEFLECT_WINDOW := 0.16
 ## past DEFLECT_WINDOW cancels the guard at once; presses inside the window keep
 ## the buffered path.
 const GUARD_TOTAL := 0.34
+## Feel pass v5 (D15): a guard press inside the final GUARD_RENEWAL_BUFFER of a
+## live guard buffers a renewal that fires the tick the guard expires. The live
+## guard's deflect window is NOT re-armed (D14 stands); the renewal is a fresh
+## guard that starts only after expiry.
+const GUARD_RENEWAL_BUFFER := 0.06
 const GUARD_ARC_RAD := deg_to_rad(75.0)
 
 const LOCKON_RANGE := 12.5
@@ -176,15 +181,20 @@ const GUARD_FLASH_TIME := 0.10
 const SWING_TRAIL_FADE := 0.15
 ## Input buffer: attack and deflect presses landing inside the final 0.18 s of
 ## an attack / guard / dash recovery buffer into the next action. Forgiveness
-## only: no committed state gets longer, presses are just not dropped.
+## only: no committed state gets longer, presses are just not dropped. Feel
+## pass v5 (D15): input is also polled while Hitstop is active, so a press
+## landing inside a freeze is captured by the same buffers instead of being
+## dropped (Player._physics_process polls before its hitstop early-return).
 const INPUT_BUFFER := 0.18
 ## Posture bars fill and drain over this many seconds (ease-out) instead of
 ## snapping; the true value stays readable at once.
 const POSTURE_TWEEN_TIME := 0.12
-## Floor marks: one slash decal per open-hit resolve point, at most this many
-## live, each fading over this many seconds.
+## Floor marks: one slash decal per open hit, at the blade contact point, at
+## most this many live, each fading over this many seconds. Feel pass v5
+## (D15): fade 6.0 -> 2.0 - at 6 s the bright decals stacked up around the
+## player and read as ghosting bars instead of floor scores.
 const FLOOR_MARK_CAP := 32
-const FLOOR_MARK_FADE := 6.0
+const FLOOR_MARK_FADE := 2.0
 ## Deflect chain: consecutive deflects (Mikiri counts) within this many seconds
 ## step the spark scale and the cue pitch up by CHAIN_STEP per step, capped at
 ## CHAIN_CAP steps. The counter resets once the gap passes.

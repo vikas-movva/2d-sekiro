@@ -1,18 +1,21 @@
 class_name FloorMarks
 extends Node2D
 ## Feel pass v2 (D12): slash decals on the arena floor, one at every open-hit
-## resolve point, so consequence stays perceivable on the arena after the
+## contact point, so consequence stays perceivable on the arena after the
 ## knockback has carried the victim away. At most Cfg.FLOOR_MARK_CAP live marks
 ## (the oldest goes first), each fading over Cfg.FLOOR_MARK_FADE seconds.
 ##
 ## The arena floor owns the instance (like Sfx), so the marks draw beneath the
 ## combatants and persist through a pause: they are scenery, and being frozen
 ## with the tree is exactly right. Combatant.take_strike's open branch calls
-## FloorMarks.spawn() with the victim's plane position at the resolve.
+## FloorMarks.spawn() with the contact point at the resolve (feel pass v5,
+## D15: the victim's edge toward the attacker, not its center; the alpha
+## dropped 0.55 -> 0.35 the same pass, when center-spawned bright marks that
+## lived 6 s read as ghosting bars floating between the fighters).
 
 const LENGTH_PX := 26.0  # a short slash: about half a tile
 const WIDTH_PX := 3.0
-const COLOR := Color(0.92, 0.9, 0.84, 0.55)
+const COLOR := Color(0.92, 0.9, 0.84, 0.35)
 ## Each mark tilts randomly this far around the cut axis (the line across the
 ## hit direction), so a floor full of them reads as scratches, not a pattern.
 const SPREAD_RAD := deg_to_rad(25.0)

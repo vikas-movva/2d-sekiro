@@ -31,7 +31,7 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Value | Number |
 |---|---|
 | Deflect window | 0.16 s from press |
-| Guard total duration | 0.34 s fixed per press (window + follow-through block); a press during a live guard is ignored, the next press after expiry re-arms; an attack or dash press past the 0.16 s window cancels the guard at once (the dash needs its cooldown ready) |
+| Guard total duration | 0.34 s fixed per press (window + follow-through block); a press during a live guard is ignored, the next press after expiry re-arms; an attack or dash press past the 0.16 s window cancels the guard at once (the dash needs its cooldown ready); a guard press in the final 0.06 s of a live guard buffers a renewal that fires at expiry, without re-arming the live window (D15) |
 | Guard arc | 75 degrees either side of facing (auto vs locked target) |
 | Player HP / posture | 100 / 100 |
 | Player posture decay | 12 per s after 1.1 s pause |
@@ -77,9 +77,9 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 | Swing whoosh | attacker-side cue at active entry, pitch and duration by weight (light, heavy, stab, perilous); dash has its own whoosh_dash at dash start |
 | Deathblow impact frame | 2-frame over-bright white silhouette before the corpse hides (the dummy's HP death holds the same silhouette); slash line wipes in over 0.08 s; 2-frame 0.6-alpha screen flash; deflect ping layered at pitch 0.7 under the boom |
 | Player death beat | "DEFEAT" callout in red at top priority (fades over 0.3 s); death shake tier 9 px / 0.30 s; "player_death" cue (0.6 s, 220 to 55 Hz falling tone under soft noise); red screen flash 1.0/0.1/0.1 at 0.35 alpha fading over 0.30 s |
-| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer); an attack press inside the guard's 0.16 s window lands through the rest of the guard (buffer = max(0.18, remaining guard)), past it the press cancels the guard (D14); attack / guard / dash presses during hitstun buffer at the remaining time |
+| Input buffer | 0.18 s at the tail of attack, guard and dash recovery (attack and deflect presses buffer); an attack press inside the guard's 0.16 s window lands through the rest of the guard (buffer = max(0.18, remaining guard)), past it the press cancels the guard (D14); attack / guard / dash presses during hitstun buffer at the remaining time; input is polled during hitstop too, so a press landing inside a freeze is captured and fires through the same buffer priority instead of being dropped (D15); a guard press in the final 0.06 s of a live guard buffers a renewal (D15) |
 | Posture bar tween | 0.12 s ease-out on fill and drain; posture break flashes the bar |
-| Floor marks | slash decal per open-hit resolve point, cap 32, 6 s fade |
+| Floor marks | slash decal at the blade contact point of each open hit (the victim's edge toward the attacker), cap 32, 2 s fade, drawn at 0.35 alpha |
 | Deflect chain | within 1.2 s: spark scale and cue pitch +15% per step, cap 5 steps |
 | HP damage ghost | dark-red trailing bar on the HUD holds 0.15 s then eases to the true HP over 0.35 s; the bar's back panel is opaque near-black with a 1 px light border |
 | Lock-on | range 12.5 tiles, turn rate 12 rad per s |
@@ -89,7 +89,7 @@ Guard-timing rule (2026-12-15, replaces hold-based guard): the old design exited
 
 States: advance, guard, attack combo, recover, posture-broken, dead. Guard is the default: player attacks into guard cost the dummy posture, no HP. Combos are telegraphed (weapon white on windup, red on the active swing) with distinct beat timings so the deflect rhythm is learnable. The dummy has hyper-armor during its swings. After each combo it is open for 1.1 s: attacks land full damage. The dummy respawns 2 s after death.
 
-Moveset v1 (2026-12-15): the bread and butter is combos A/B (slashes) and C (stabs, longer reach, faster windup, narrow arc). Two Sekiro-style perilous attacks join the rotation, both telegraphed with red from windup start (the normal windup telegraph stays white so the two read differently at a glance): the sweep (360 degrees around the dummy; guard is useless, the answer is dashing out of the ring) and the lunge (a committed forward thrust from range; the answer is dashing it or Mikiri-countering it: deflect-timed guard turns the thrust into a stomp that costs the dummy 40 posture and a long recover). The AI picks from separation and the 4 s perilous cooldown: under 1.0 tiles it mixes in sweeps to punish crowding, in the 2.4 to 3.4 band it lunges, otherwise it plays combos. Solid body collision (radii above) means standing inside the dummy to dodge its arc is no longer possible.
+Moveset v1 (2026-12-15): the bread and butter is combos A/B (slashes) and C (stabs, longer reach, faster windup, narrow arc). Two Sekiro-style perilous attacks join the rotation, both telegraphed with red from windup start (the normal windup telegraph stays white so the two read differently at a glance): the sweep (360 degrees around the dummy; guard is useless, the answer is dashing out of the ring) and the lunge (a committed forward thrust from range; the answer is dashing it or Mikiri-countering it: deflect-timed guard turns the thrust into a stomp that costs the dummy 40 posture and a long recover). The AI picks from separation and the 3.5 s perilous cooldown: under 1.2 tiles it mixes in sweeps to punish crowding, in the 1.8 to 3.4 band it lunges, otherwise it plays combos. Solid body collision (radii above) means standing inside the dummy to dodge its arc is no longer possible.
 
 ## Feel pass v1 (D4 addendum, 2026-12-13)
 
@@ -136,6 +136,16 @@ Driven by the pass v3 Critic's 7.6/10 verdict. The deflect loop was exploitable 
 - Heavy anticipation: the dummy cocks heavy swings to -75 degrees so the finisher reads from the windup alone.
 - Deterministic harness: shake decay, the floating-bar flash decay, the HUD ghost / feedback / flash ticks and the floor-mark fade tick in _physics_process, and the test harness pins the global RNG (the dummy's idle AI rolls on it), so the fixed-fps test suite runs the same every time.
 - Small fixes: the dummy's HP death holds the 2-frame white silhouette before hiding; the HUD HP back panel is opaque near-black with a light border; swing_trail.gd no longer shadows Polygon2D.color.
+
+## Feel pass v5 (D15, 2026-12-16)
+
+Driven by the pass v4 Critic's 7.3/10 verdict and two user playtest reports from the same day. The theme is input trust and visual truth: nothing new is added; three places where the game broke its own promises are closed.
+
+- Hitstop input capture: the player polls input on every physics frame, frozen or not. A press that lands inside a hitstop (0.03 to 0.12 s) used to be dropped whole because polling sat behind the hitstop early-return; now it takes the normal press path and fires through the existing buffer priority (attack over guard over dash) with the standard 0.18 s semantics. The regression checks inject real input events during a live freeze, the path the old suite never exercised.
+- Guard renewal buffer: a guard press in the final 0.06 s of a live guard buffers a renewal that fires the tick the guard expires. The mash-proof rule is untouched: the press does not re-arm the live guard's deflect window.
+- Deathblow color language: red means enemy danger and hitboxes only (perilous telegraphs, the dummy's strike flash, its guard ring). The player's deathblow is white-hot: the DeathblowArc renders in the bright slash tone instead of its old red scene color, and the dummy's death flash drops its filled red sector, keeping the wiping warm-white slash line and the silhouette beat. Timing, zoom, shake, screen flash and silhouette are unchanged.
+- Floor marks render as floor decals: the playtest's ghosting bars were the floor slash decals spawning at the victim's body center at near-white 0.55 alpha for 6 s, so knockback left bright bars floating between the fighters, stacking up to 32. They now spawn at the blade contact point (the victim's edge toward the attacker), draw at 0.35 alpha and fade over 2 s.
+- Doc truth: the Training dummy pattern prose above now matches the table and Cfg on the perilous numbers (3.5 s cooldown, sweep under 1.2 tiles, lunge band 1.8 to 3.4).
 
 
 ## Deferred (unchanged proposals)

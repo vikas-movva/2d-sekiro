@@ -136,6 +136,7 @@ func _run() -> void:
 	await _run_dummy_suite()
 	await _run_feel_v2_suite()
 	await _run_feel_v3_suite()
+	await _run_feel_v5_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -641,6 +642,11 @@ func _run_player_suite() -> void:
 	# during the live guard are ignored, so a deflect comes only from a fresh
 	# press's window and every later strike on that guard is a block. (Under the
 	# old rule each press past the window re-armed it: every strike deflected.)
+	# D15 addendum: a mash press landing in a guard's final 0.06 s now buffers a
+	# renewal, so guards chain with no idle gap and coverage rises to the
+	# per-guard bound (0.16 s of window per 0.34 s guard): 6 of 12 strikes meet a
+	# window, the other 6 are still blocks. No window widens and no live guard
+	# re-arms, so the mash still cannot auto-deflect.
 	player.hp = player.max_hp
 	player.posture = 0.0
 	var mash: Array[String] = []
@@ -655,7 +661,7 @@ func _run_player_suite() -> void:
 		await step(1)
 	var n_deflect := mash.count("deflect")
 	var n_block := mash.count("block")
-	check("D14 a 6 Hz mash no longer auto-deflects: 12 strikes over 4 s -> %d deflect / %d block / %d open or other (under the old re-arm rule all 12 deflected)" % [n_deflect, n_block, mash.size() - n_deflect - n_block], mash.size() == 12 and n_deflect == 4 and n_block == 8)
+	check("D14 a 6 Hz mash no longer auto-deflects: 12 strikes over 4 s -> %d deflect / %d block / %d open or other (D15 renewals chain the guards to the 0.16-per-0.34 coverage bound, up from 4/8; under the old re-arm rule all 12 deflected)" % [n_deflect, n_block, mash.size() - n_deflect - n_block], mash.size() == 12 and n_deflect == 6 and n_block == 6)
 	player.hp = player.max_hp
 	player.posture = 0.0
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active() and player.knock_velocity == Vector2.ZERO, 240)  # the shoves slide the player; let them settle
@@ -1364,7 +1370,7 @@ func _run_feel_v2_suite() -> void:
 		return sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh"))
 
 	# -- F0: Cfg mirrors the doc table (D4), owners in place -------------------------------
-	check("F0 Cfg mirrors the feel v2 table: shake 3/0.12 light, 5/0.16 heavy, 4/0.14 deflect, 6/0.18 mikiri, 8/0.25 break, 10/0.40 deathblow; zoom 1.5 -> 1.62; hit flash 0.08; guard flash 0.10; trail fade 0.15; input buffer 0.18; posture tween 0.12; marks 32 / 6.0 s; chain 1.2 s / +15% / cap 5", Cfg.SHAKE_LIGHT_PX == 3.0 and Cfg.SHAKE_LIGHT_TIME == 0.12 and Cfg.SHAKE_HEAVY_PX == 5.0 and Cfg.SHAKE_HEAVY_TIME == 0.16 and Cfg.SHAKE_DEFLECT_PX == 4.0 and Cfg.SHAKE_DEFLECT_TIME == 0.14 and Cfg.SHAKE_MIKIRI_PX == 6.0 and Cfg.SHAKE_MIKIRI_TIME == 0.18 and Cfg.SHAKE_BREAK_PX == 8.0 and Cfg.SHAKE_BREAK_TIME == 0.25 and Cfg.SHAKE_DEATHBLOW_PX == 10.0 and Cfg.SHAKE_DEATHBLOW_TIME == 0.40 and Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEATHBLOW == 1.62 and Cfg.HIT_FLASH_TIME == 0.08 and Cfg.GUARD_FLASH_TIME == 0.10 and Cfg.SWING_TRAIL_FADE == 0.15 and Cfg.INPUT_BUFFER == 0.18 and Cfg.POSTURE_TWEEN_TIME == 0.12 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 6.0 and Cfg.DEFLECT_CHAIN_WINDOW == 1.2 and Cfg.DEFLECT_CHAIN_STEP == 0.15 and Cfg.DEFLECT_CHAIN_CAP == 5)
+	check("F0 Cfg mirrors the feel v2 table: shake 3/0.12 light, 5/0.16 heavy, 4/0.14 deflect, 6/0.18 mikiri, 8/0.25 break, 10/0.40 deathblow; zoom 1.5 -> 1.62; hit flash 0.08; guard flash 0.10; trail fade 0.15; input buffer 0.18; posture tween 0.12; marks 32 / 2.0 s (fade retuned in D15); chain 1.2 s / +15% / cap 5", Cfg.SHAKE_LIGHT_PX == 3.0 and Cfg.SHAKE_LIGHT_TIME == 0.12 and Cfg.SHAKE_HEAVY_PX == 5.0 and Cfg.SHAKE_HEAVY_TIME == 0.16 and Cfg.SHAKE_DEFLECT_PX == 4.0 and Cfg.SHAKE_DEFLECT_TIME == 0.14 and Cfg.SHAKE_MIKIRI_PX == 6.0 and Cfg.SHAKE_MIKIRI_TIME == 0.18 and Cfg.SHAKE_BREAK_PX == 8.0 and Cfg.SHAKE_BREAK_TIME == 0.25 and Cfg.SHAKE_DEATHBLOW_PX == 10.0 and Cfg.SHAKE_DEATHBLOW_TIME == 0.40 and Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEATHBLOW == 1.62 and Cfg.HIT_FLASH_TIME == 0.08 and Cfg.GUARD_FLASH_TIME == 0.10 and Cfg.SWING_TRAIL_FADE == 0.15 and Cfg.INPUT_BUFFER == 0.18 and Cfg.POSTURE_TWEEN_TIME == 0.12 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 2.0 and Cfg.DEFLECT_CHAIN_WINDOW == 1.2 and Cfg.DEFLECT_CHAIN_STEP == 0.15 and Cfg.DEFLECT_CHAIN_CAP == 5)
 	check("F0 the shake node lives under the player's Camera2D, which carries Cfg's resting zoom (1.5)", shake != null and shake.get_parent() == player.cam and player.cam.zoom == Vector2.ONE * Cfg.CAMERA_ZOOM and not shake.is_shaking())
 	check("F0 the arena floor owns the floor marks node, empty at spawn", marks != null and marks.get_parent() == arena and marks.live_count() == 0)
 
@@ -1571,12 +1577,13 @@ func _run_feel_v2_suite() -> void:
 	dummy.state = TrainingDummy.State.RECOVER  # an open state
 	var hp0 := dummy.hp
 	var at := dummy.plane
+	var contact := at + Vector2.from_angle(dummy.angle_to(player)) * dummy.body_radius  # D15: the blade contact point
 	var marks_before := marks.live_count()
 	o = dummy.take_strike(12.0, 8.0, player, false)
 	check("F6 open hit on the dummy: 0.08 s white body flash (Cfg.HIT_FLASH_TIME), applied at the resolve", o == "hit" and dummy.body_flash_time == Cfg.HIT_FLASH_TIME and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.hp == hp0 - 12.0)
 	await step(2)
 	check("F6 the dummy's white body shows THROUGH the hitstop freeze (not from the next unfrozen tick)", Hitstop.active() and dummy.body.modulate == TrainingDummy.BODY_FLASH_MODULATE and dummy.body_flash_time == Cfg.HIT_FLASH_TIME)
-	check("F6 the open hit left one floor mark at the resolve point (%.2f, %.2f), cut across the hit direction" % [at.x, at.y], marks.live_count() == marks_before + 1 and marks.marks[marks.marks.size() - 1].plane == at)
+	check("F6 the open hit left one floor mark at the blade contact point (%.2f, %.2f: the dummy's edge toward the player, D15), cut across the hit direction" % [contact.x, contact.y], marks.live_count() == marks_before + 1 and marks.marks[marks.marks.size() - 1].plane.is_equal_approx(contact))
 	await wait_until(func(): return dummy.body_flash_time <= 0.0 and not Hitstop.active(), 30)
 	check("F6 the hit flash ends at 0.08 s of unfrozen time: body back to white", dummy.body.modulate == Color.WHITE)
 	await wait_until(func(): return dummy.state != TrainingDummy.State.RECOVER, 60)
@@ -1669,8 +1676,8 @@ func _run_feel_v2_suite() -> void:
 	await step(10)
 	paused = false
 	check("F9 floor marks persist through a pause (scenery frozen with the tree: age %.3f unchanged)" % age0, is_equal_approx(marks.marks[0].age, age0) and marks.live_count() == Cfg.FLOOR_MARK_CAP)
-	ok = await wait_until(func(): return marks.live_count() == 0, 420)  # 6.0 s fade = 360 frames, plus margin
-	check("F9 floor marks fade out over Cfg.FLOOR_MARK_FADE (6 s): none live after (frame %d)" % pframes(), ok and marks.live_count() == 0)
+	ok = await wait_until(func(): return marks.live_count() == 0, 420)  # 2.0 s fade = 120 frames (D15, was 6.0 s), plus margin
+	check("F9 floor marks fade out over Cfg.FLOOR_MARK_FADE (2 s, D15): none live after (frame %d)" % pframes(), ok and marks.live_count() == 0)
 
 	# -- F10: the HUD posture bar eases, break flash ------------------------------------------
 	player.posture = 0.0
@@ -1951,6 +1958,128 @@ func _run_feel_v3_suite() -> void:
 	player.queue_free()
 	dummy.queue_free()
 	hud.queue_free()
+	arena.queue_free()
+	await step(2)
+
+# -- FEEL PASS V5 (D15) ---------------------------------------------------------------------
+# Input trust and visual truth. The hitstop checks inject REAL input events
+# through the engine's dispatch (Input.parse_input_event, the gamepad suite's
+# path) during a live freeze, because calling press_* directly bypasses the
+# polling the pass fixes. Like the gamepad suite, an injected press registers
+# as is_action_just_pressed on the FOLLOWING physics tick, so injections are
+# held across two steps before state is read. The input scenarios run against
+# the stub (it never acts on its own); the dummy is swapped in for the
+# deathblow and floor-mark scenarios, the feel v2 suite's pattern.
+func _run_feel_v5_suite() -> void:
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	var stub := StubEnemy.new()
+	enemy = stub
+	root.add_child(stub)
+	stub.plane = Vector2(8.0, 11.0)  # 3 tiles below: inside lock-on range, outside attack range
+	await step(10)
+
+	# -- D15: Cfg mirrors the pass v5 numbers --------------------------------------------------
+	check("D15 Cfg mirrors the feel v5 table: guard renewal buffer 0.06 s; floor marks cap 32, fade 2.0 s (was 6.0)", Cfg.GUARD_RENEWAL_BUFFER == 0.06 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 2.0)
+
+	# -- D15: a real attack press inside a deflect's hitstop is captured ------------------------
+	player.toggle_lock_on()
+	await step(2)
+	player.press_guard()
+	var outcome := player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	check("D15 setup: the strike deflects and the 0.09 s freeze is live (outcome %s, remaining %.3f)" % [outcome, Hitstop.remaining], outcome == "deflect" and Hitstop.active() and player.state == Player.State.GUARD)
+	_key(KEY_J, true)  # a real attack press, injected while the freeze is live
+	await step(2)  # it registers on the following physics tick, still inside the freeze
+	check("D15 a real attack press landing inside the hitstop is captured, not dropped (frozen %s, attack buffer %.3f)" % [Hitstop.active(), player.attack_buffer], Hitstop.active() and player.attack_buffer > 0.0)
+	_key(KEY_J, false)
+	var fired := await wait_until(func(): return player.state == Player.State.ATTACK, 90)
+	check("D15 ... and it fires through the guard the tick the guard ends (the buffered path)", fired)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+
+	# -- D15: real presses inside a hitstun freeze buffer too -----------------------------------
+	player.hp = player.max_hp
+	outcome = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, stub, false)
+	check("D15 setup: an open hit puts the player in hitstun with its 0.05 s freeze live (outcome %s)" % outcome, outcome == "hit" and player.state == Player.State.HITSTUN and Hitstop.active())
+	_key(KEY_J, true)
+	_key(KEY_K, true)
+	await step(2)  # both register on a frozen tick: polling runs during the freeze now
+	check("D15 attack and guard presses landing inside the hitstun freeze both buffer (attack %.3f, guard %.3f)" % [player.attack_buffer, player.guard_buffer], player.attack_buffer > 0.0 and player.guard_buffer > 0.0)
+	_key(KEY_J, false)
+	_key(KEY_K, false)
+	fired = await wait_until(func(): return player.state == Player.State.ATTACK, 60)
+	check("D15 ... and the buffered attack wins the tie the tick the stagger ends", fired)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+
+	# -- D15: the guard renewal buffer ------------------------------------------------------------
+	player.press_guard()
+	await step(11)  # guard_age ~0.18: mid-guard, 0.16 s left, outside the renewal window
+	player.press_guard()
+	check("D15 a guard press mid-guard is still ignored whole: no renewal buffered, the window not re-armed (age %.3f, buffer %.3f)" % [player.guard_age, player.guard_buffer], player.state == Player.State.GUARD and player.guard_buffer == 0.0 and player.guard_age > Cfg.DEFLECT_WINDOW)
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	await step(2)
+	check("D15 ... and the guard simply expires (no second guard follows)", player.state == Player.State.IDLE)
+	player.press_guard()
+	await step(18)  # guard_age ~0.30: inside the final 0.06 s (0.04 s left)
+	_key(KEY_K, true)  # a real guard press at the guard's tail
+	await step(2)
+	check("D15 a real guard press in the guard's final 0.06 s buffers a renewal (buffer %.3f) without re-arming the live window (age %.3f)" % [player.guard_buffer, player.guard_age], player.state == Player.State.GUARD and player.guard_buffer > 0.0 and player.guard_age > Cfg.DEFLECT_WINDOW)
+	_key(KEY_K, false)
+	var renewed := await wait_until(func(): return player.state == Player.State.GUARD and player.guard_age <= 2.0 / FPS, 30)
+	check("D15 the renewal fires the tick the guard expires: a fresh guard with its window open follows", renewed)
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 60)
+
+	# -- swap the stub for the real dummy (deathblow + floor marks) ------------------------------
+	stub.queue_free()
+	await step(2)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	dummy.spawn_plane = Vector2(8.0, 9.5)
+	root.add_child(dummy)
+	await step(5)
+
+	# -- D15: the deathblow speaks the player's color language, not the hitbox red ----------------
+	check("D15 the DeathblowArc renders in the white-hot slash tone, not red (color %s)" % player.deathblow_arc.color, player.deathblow_arc.color == Player.DEATHBLOW_ARC_COLOR and player.deathblow_arc.color.g >= 0.9 and player.deathblow_arc.color.b >= 0.9)
+	place_enemy(1.4)  # dead-center in the deathblow arc
+	dummy.apply_posture(1000.0)  # break: deathblow-ready
+	await wait_until(func(): return dummy.broken, 10)
+	player.press_attack()
+	var got_exec := await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 60)
+	var rendered := player.deathblow_arc.color * player.deathblow_arc.modulate
+	check("D15 the deathblow arc shows during the beat in the slash tone (rendered %s: red never dominates)" % rendered, got_exec and player.deathblow_arc.visible and not (rendered.r > rendered.g + 0.3 and rendered.r > rendered.b + 0.3))
+	var flash := root.get_node_or_null("DeathblowFlash")
+	var sector_found := false
+	var slash_line: Line2D = null
+	if flash != null:
+		for child in flash.get_children():
+			if child is Polygon2D:
+				sector_found = true
+			if child is Line2D:
+				slash_line = child
+	check("D15 the dummy's death flash carries no filled sector at all, only the wiping slash line (flash present %s, sector %s)" % [flash != null, sector_found], flash != null and not sector_found and slash_line != null and not (slash_line.default_color.r > slash_line.default_color.g + 0.3 and slash_line.default_color.r > slash_line.default_color.b + 0.3))
+	await wait_until(func(): return player.state == Player.State.IDLE, 120)
+	await wait_until(func(): return not dummy.dead, 400)  # the dummy respawns for the next scenario
+
+	# -- D15: the floor mark sits at the blade contact point ---------------------------------------
+	var marks := get_first_node_in_group("floor_marks") as FloorMarks
+	dummy.state = TrainingDummy.State.RECOVER  # an open state: the strike lands as a hit
+	var at := dummy.plane
+	var contact := at + Vector2.from_angle(dummy.angle_to(player)) * dummy.body_radius
+	var marks_before := marks.live_count()
+	var res := dummy.take_strike(12.0, 8.0, player, false)
+	var newest := Vector2.INF
+	if marks.live_count() > marks_before:
+		newest = marks.marks[marks.marks.size() - 1].plane
+	check("D15 an open hit leaves its floor mark at the blade contact point (%.2f, %.2f), the victim's edge toward the attacker, not its center (%.2f, %.2f)" % [newest.x, newest.y, at.x, at.y], res == "hit" and marks.live_count() == marks_before + 1 and newest.is_equal_approx(contact) and not newest.is_equal_approx(at))
+	check("D15 the floor mark draws as a floor score, not a UI bar (alpha %.2f, was 0.55)" % FloorMarks.COLOR.a, FloorMarks.COLOR.a <= 0.35 + 0.001)
+	await wait_until(func(): return not Hitstop.active(), 30)
+
+	# -- teardown -----------------------------------------------------------------------------------
+	player.queue_free()
+	dummy.queue_free()
 	arena.queue_free()
 	await step(2)
 
