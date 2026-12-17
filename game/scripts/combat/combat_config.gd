@@ -186,7 +186,9 @@ const DUMMY_RIPOSTE_STAB_RANGE := 1.25
 ## answer becomes honest.
 const PLAYER_RECOIL_TIME := 0.42
 
-const EXECUTE_HP_FRAC := 0.30
+## Feel pass v10 (D20): the HP-threshold deathblow is gone. EXECUTE_HP_FRAC is
+## deleted and readiness is the posture-break window only (see
+## TrainingDummy.is_deathblow_ready); an enemy dies by HP only at 0 HP.
 
 const HITSTOP_DEFLECT := 0.09
 const HITSTOP_HIT := 0.05
@@ -277,9 +279,12 @@ const POSTURE_TWEEN_TIME := 0.12
 ## Floor marks: one slash decal per open hit, at the blade contact point, at
 ## most this many live, each fading over this many seconds. Feel pass v5
 ## (D15): fade 6.0 -> 2.0 - at 6 s the bright decals stacked up around the
-## player and read as ghosting bars instead of floor scores.
+## player and read as ghosting bars instead of floor scores. Feel pass v10
+## (D20): fade 2.0 -> 0.5 - the decal is floor scenery at the contact point
+## and never tracks, so a half-second fade is all that keeps it from reading
+## as a hit effect floating off the victim.
 const FLOOR_MARK_CAP := 32
-const FLOOR_MARK_FADE := 2.0
+const FLOOR_MARK_FADE := 0.5
 ## Deflect chain: consecutive deflects (Mikiri counts) within this many seconds
 ## step the spark scale and the cue pitch up by CHAIN_STEP per step, capped at
 ## CHAIN_CAP steps. The counter resets once the gap passes.
@@ -356,9 +361,12 @@ const DUMMY_COMBOS: Array = [
 	# Moveset v1 (D10): combo C, the stab chain. Longest reach, narrowest arc;
 	# its telegraph is the sword pointing at the player through the draw-back
 	# hold (windup v3: 0.55 / 0.60 - the playtest called the fast stabs unfair).
+	# Feel pass v10 (D20): the fairness floor - no combo thrust windup below
+	# the taught lunge windup (LUNGE_WINDUP 0.62), so the stabs rise to
+	# 0.62 / 0.65 and the chain's second beat buys back its re-press time.
 	[
-		{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false},
-		{"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false},
+		{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false},
+		{"type": "stab", "windup": 0.65, "gap": 0.24, "heavy": false},
 		{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
 	],
 	# Feel pass v7 (D17): combo D, the delayed rhythm. Its second swing is

@@ -9,8 +9,15 @@ extends Node2D
 ## the last presentation holdout on the wall clock joins the D14 pattern
 ## (bars, shake, HUD ticks), so under --fixed-fps the LIFE is a frame count
 ## and the fade the suite reads is the fade the logic runs on.
+## Feel pass v10 (D20): the spark TRACKS. Spawn sites hand it the two
+## combatants (track_a / track_b) and every physics tick it re-seats itself
+## on their live screen-space midpoint, so the deflect shove and the
+## defender's knockback carry it with the contact instead of stranding it
+## at the frozen spawn point. With only track_a set it rides that one
+## combatant (the Mikiri stomp ring at the player's feet). LIFE 0.2 -> 0.5:
+## the longer life Vikas asked for is only honest once the spark moves.
 
-const LIFE := 0.2
+const LIFE := 0.5
 ## The ring and ticks draw in this color; WHITE is the deflect default.
 var tint := Color.WHITE
 const RING_INNER := 7.0
@@ -21,9 +28,19 @@ const TICK_GAP := 2.0
 const TICK_LEN := 8.0
 
 var age := 0.0
+## Feel pass v10 (D20): the combatants this spark rides (see the header).
+## Either may be freed mid-life (a deathblow corpse, a respawn); the tick
+## below validity-checks both and simply stops tracking what is gone.
+var track_a: Combatant = null
+var track_b: Combatant = null
 
 
 func _physics_process(delta: float) -> void:
+	if track_a != null and is_instance_valid(track_a):
+		var seat := track_a.global_position
+		if track_b != null and is_instance_valid(track_b):
+			seat = (seat + track_b.global_position) * 0.5
+		global_position = seat
 	age += delta
 	if age >= LIFE:
 		queue_free()

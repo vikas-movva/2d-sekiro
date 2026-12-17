@@ -996,6 +996,10 @@ func _spawn_deflect_spark(attacker: Combatant) -> void:
 	var spark := DeflectSpark.new()
 	spark.name = "DeflectSpark"
 	spark.scale = Vector2.ONE * deflect_chain_scale()
+	# Feel pass v10 (D20): the spark rides the live midpoint of the two
+	# fighters (DeflectSpark.track_a / track_b).
+	spark.track_a = self
+	spark.track_b = attacker
 	host.add_child(spark)
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 
@@ -1058,6 +1062,7 @@ func _spawn_stomp_flash() -> void:
 	var spark := DeflectSpark.new()
 	spark.name = "MikiriStomp"
 	spark.scale = Vector2.ONE * deflect_chain_scale()
+	spark.track_a = self  # feel pass v10 (D20): the ring rides the player's feet
 	host.add_child(spark)
 	spark.global_position = global_position
 
@@ -1072,6 +1077,8 @@ func _spawn_block_spark(attacker: Combatant) -> void:
 	spark.name = "BlockSpark"
 	spark.tint = Cfg.BLOCK_SPARK_TINT
 	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
+	spark.track_a = self  # feel pass v10 (D20): rides the live midpoint
+	spark.track_b = attacker
 	host.add_child(spark)
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 

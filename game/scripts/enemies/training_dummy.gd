@@ -1011,10 +1011,16 @@ func is_guarding() -> bool:
 			return false
 
 func is_deathblow_ready() -> bool:
-	return not dead and (state == State.STAGGERED or hp <= Cfg.EXECUTE_HP_FRAC * max_hp)
+	# Feel pass v10 (D20): the posture break is the ONLY readiness. The
+	# HP-threshold path (EXECUTE_HP_FRAC) is deleted, so no amount of HP
+	# damage alone ever makes a deathblow available; the dummy dies by HP
+	# only when a strike takes it to 0.
+	return not dead and state == State.STAGGERED
 
 func execute_deathblow() -> void:
-	if dead:
+	# Feel pass v10 (D20) hardening: the execution itself refuses outside
+	# the break window, not only its callers' readiness check.
+	if dead or state != State.STAGGERED:
 		return
 	dead = true
 	hp = 0.0
@@ -1027,9 +1033,9 @@ func execute_deathblow() -> void:
 	Sfx.play_from(get_tree(), "deflect", Cfg.DEATHBLOW_PING_PITCH)
 	_enter_dead(true)
 	# Feel pass v6 (D16): phase 2 completes on a posture break FOLLOWED BY a
-	# deathblow - this is the only deathblow path, and phase_break_seen is
-	# its gate, so an HP-threshold deathblow with no break before it (or a
-	# break that never gets its deathblow) leaves the phase where it is.
+	# deathblow - since D20 the break is the only deathblow path there is,
+	# and phase_break_seen is its gate, so a break that never gets its
+	# deathblow leaves the phase where it is.
 	if phase == 2 and phase_break_seen:
 		_advance_phase()
 
@@ -1158,6 +1164,10 @@ func _spawn_deflect_spark(attacker: Combatant) -> void:
 		return
 	var spark := DeflectSpark.new()
 	spark.name = "DeflectSpark"
+	# Feel pass v10 (D20): the spark rides the live midpoint of the two
+	# fighters (DeflectSpark.track_a / track_b).
+	spark.track_a = self
+	spark.track_b = attacker
 	host.add_child(spark)
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 
@@ -1172,6 +1182,8 @@ func _spawn_block_spark(attacker: Combatant) -> void:
 	spark.name = "BlockSpark"
 	spark.tint = Cfg.BLOCK_SPARK_TINT
 	spark.scale = Vector2.ONE * Cfg.BLOCK_SPARK_SCALE
+	spark.track_a = self  # feel pass v10 (D20): rides the live midpoint
+	spark.track_b = attacker
 	host.add_child(spark)
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 
@@ -1456,16 +1468,13 @@ func _update_marker() -> void:
 		# Feel pass v7 (D17): inside the deathblow window the marker is the
 		# countdown - its pulse quickens and its alpha drains with the
 		# window fraction, so the choice's deadline is on the marker itself.
-		# The HP-threshold readiness has no window and keeps the calm pulse.
-		if state == State.STAGGERED:
-			var frac := deathblow_window_frac()
-			var fast_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ * (2.0 - frac))
-			marker.scale = Vector2.ONE * lerpf(0.9, 1.2, fast_pulse)
-			marker.modulate = Color(1, 1, 1, lerpf(0.35, 1.0, frac))
-		else:
-			var pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ)
-			marker.scale = Vector2.ONE * lerpf(0.9, 1.2, pulse)
-			marker.modulate = Color(1, 1, 1, lerpf(0.65, 1.0, pulse))
+		# Feel pass v10 (D20): readiness is the window only (the HP path is
+		# gone), so the old calm-pulse branch for windowless readiness is
+		# deleted with it; the marker only ever shows inside the window.
+		var frac := deathblow_window_frac()
+		var fast_pulse := 0.5 + 0.5 * sin(pulse_time * TAU * MARKER_HZ * (2.0 - frac))
+		marker.scale = Vector2.ONE * lerpf(0.9, 1.2, fast_pulse)
+		marker.modulate = Color(1, 1, 1, lerpf(0.35, 1.0, frac))
 
 ## The wiping slash line at the dummy's position; holds through the
 ## deathblow beat (the player's DEATHBLOW_EXEC lock), then fades. Spawned on

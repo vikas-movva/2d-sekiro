@@ -141,6 +141,7 @@ func _run() -> void:
 	await _run_feel_v7_suite()
 	await _run_feel_v8_suite()
 	await _run_feel_v9_suite()
+	await _run_feel_v10_suite()
 	await _run_gamepad_suite()
 	await _run_pause_suite()
 	_finish()
@@ -517,7 +518,7 @@ func _run_player_suite() -> void:
 	deflect_state = -1
 	player.press_attack()
 	await wait_until(func(): return player.state == Player.State.IDLE, 150)
-	check("enemy deflect -> player +26 posture (10->36) + 1.1 s pause at strike time", is_equal_approx(deflect_posture, 36.0) and is_equal_approx(deflect_pause, Cfg.PLAYER_POSTURE_PAUSE))
+	check("enemy deflect -> player pays the deflect posture scaled by his own missing HP (D20): 10 -> %.2f + 1.1 s pause at strike time" % (10.0 + Cfg.DEFLECT_POSTURE * player.posture_scale()), is_equal_approx(deflect_posture, 10.0 + Cfg.DEFLECT_POSTURE * player.posture_scale()) and is_equal_approx(deflect_pause, Cfg.PLAYER_POSTURE_PAUSE))
 	check("a deflected attacker is not interrupted (still ATTACK at the deflect)", deflect_state == Player.State.ATTACK)
 	enemy.guard_mode = "none"
 
@@ -632,7 +633,7 @@ func _run_player_suite() -> void:
 	check("D14 a press during a live guard is IGNORED: no window re-arm (age %.3f before and after, state %s)" % [age_at_mash, Player.State.keys()[player.state]], player.state == Player.State.GUARD and player.guard_age == age_at_mash and player.guard_age > Cfg.DEFLECT_WINDOW)
 	player.posture = 0.0
 	var mash_outcome: String = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, enemy, false)
-	check("D14 a strike met by the re-pressed guard is a BLOCK, not a deflect - the blocker pays the block self posture (%d)" % int(Cfg.BLOCK_POSTURE), mash_outcome == "block" and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE))
+	check("D14 a strike met by the re-pressed guard is a BLOCK, not a deflect - the blocker pays the block self posture (%d, scaled by his missing HP per D20: %.1f)" % [int(Cfg.BLOCK_POSTURE), Cfg.BLOCK_POSTURE * player.posture_scale()], mash_outcome == "block" and is_equal_approx(player.posture, Cfg.BLOCK_POSTURE * player.posture_scale()))
 	var expired := await wait_until(func(): return player.state != Player.State.GUARD, 40)
 	var guard_frames := Engine.get_physics_frames() - f_press
 	check("D14 the re-pressed guard still expires on its own 0.34 s timer (%d frames incl. the block hitstop; a re-arm would add 10+)", expired and player.state == Player.State.IDLE and guard_frames <= int(ceil(Cfg.GUARD_TOTAL * FPS)) + 3)
@@ -961,11 +962,54 @@ func _run_dummy_suite() -> void:
 	check("respawned dummy has zero knock velocity (a shove never survives the respawn)", dummy.knock_velocity == Vector2.ZERO)
 	check("deathblow flash freed itself after the fade", root.get_node_or_null("DeathblowFlash") == null)
 
-	# -- P6: HP-threshold deathblow readiness ----------------------------------------------
+	# -- P6: deathblow readiness is posture-break only (D20, inverted) ----------------------
+	# Feel pass v10 (D20) deletes the HP-threshold path this block used to
+	# assert: low HP alone never readies a deathblow now, at any HP.
 	dummy.hp = 30.0
-	check("hp <= 30% max -> deathblow ready", dummy.is_deathblow_ready())
+	check("D20 hp at 25% with no break -> NOT deathblow ready (the deleted HP path said ready)", not dummy.is_deathblow_ready())
+	var sweep_clean := true
+	for hpv in range(120, 0, -1):
+		dummy.hp = float(hpv)
+		if dummy.is_deathblow_ready():
+			sweep_clean = false
 	dummy.hp = 120.0
+	check("D20 hp sweep 120 -> 1 at posture 0: readiness never turns on without a break", sweep_clean)
 	check("full hp, guarding -> not ready", not dummy.is_deathblow_ready())
+	# A real player attack at low HP is a normal hit, and the dummy dies by
+	# HP only at 0: open the dummy (RECOVER, timer restarted so it stays
+	# open), wound it to 20, and swing twice through the player's real path.
+	dummy.plane = Vector2(8.0, 12.0)
+	player.plane = dummy.plane + Vector2(-1.4, 0.0)
+	if player.lock_on_target != dummy:
+		player.toggle_lock_on()  # lock-on holds the facing (the headless cursor overrides a direct assignment every tick)
+	await step(30)
+	dummy.hp = 20.0
+	dummy.posture = 0.0
+	dummy.state = TrainingDummy.State.RECOVER
+	dummy.state_time = 0.0
+	dummy.recover_time = Cfg.DUMMY_RECOVER_TIME
+	await wait_until(func(): return player.state == Player.State.IDLE, 60)
+	player.press_attack()
+	var exec_seen := false
+	var hit_done := false
+	for i in 90:
+		await physics_frame
+		if player.state == Player.State.DEATHBLOW_EXEC:
+			exec_seen = true
+		if dummy.hp < 20.0:
+			hit_done = true
+			break
+	check("D20 a real attack at hp 20 resolves as a normal hit, never an execution (exec %s, hp %.1f, dead %s)" % [exec_seen, dummy.hp, dummy.dead], hit_done and not exec_seen and not dummy.dead and is_equal_approx(dummy.hp, 8.0))
+	await wait_until(func(): return player.state == Player.State.IDLE, 90)
+	dummy.state = TrainingDummy.State.RECOVER  # still open for the second swing
+	dummy.state_time = 0.0
+	dummy.recover_time = Cfg.DUMMY_RECOVER_TIME
+	player.press_attack()
+	var hp_died := await wait_until(func(): return dummy.dead, 90)
+	check("D20 the next hit kills by HP alone at 0, no deathblow involved (dead %s, hp %.1f)" % [hp_died, dummy.hp], hp_died and dummy.hp == 0.0)
+	await wait_until(func(): return not dummy.dead, 400)
+	await step(1)
+	check("D20 the HP-killed dummy respawns clean (hp 120, not ready)", dummy.hp == 120.0 and not dummy.is_deathblow_ready())
 
 	# -- P7: advance when the player is out of range; clamps to the arena ------------------
 	player.hp = player.max_hp  # the respawned dummy may have hit the idle player meanwhile
@@ -1064,6 +1108,9 @@ func _run_dummy_suite() -> void:
 		min_gap_dash = minf(min_gap_dash, player.distance_to(dummy))
 	check("P9 bodies: a dash into the dummy stops at body contact (min gap %.3f >= 0.67; carried %.2f tiles of the free 2.88)" % [min_gap_dash, dash_from.distance_to(player.plane)], min_gap_dash >= 0.68 - 0.01 and dash_from.distance_to(player.plane) < 2.0)
 	# dead bodies are skipped: a corpse never pushes the living
+	# Feel pass v10 (D20): execute_deathblow refuses outside the break
+	# window, so the fixture arms it with a real posture break first.
+	dummy.apply_posture(dummy.max_posture)
 	dummy.execute_deathblow()
 	await step(2)
 	player.plane = dummy.plane
@@ -1080,7 +1127,7 @@ func _run_dummy_suite() -> void:
 	dummy.state = TrainingDummy.State.IDLE_GUARD
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
-	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.55 (gap 0.20), stab 0.60 (gap 0.24), heavy slash 0.62; A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.55, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.60, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
+	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.62 (gap 0.20), stab 0.65 (gap 0.24), heavy slash 0.62 (D20 fairness floor: stabs at or above the taught lunge windup); A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.65, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
 	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.1 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12; cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.1 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
@@ -1295,16 +1342,19 @@ func _run_dummy_suite() -> void:
 	# respawn before the fade runs out.
 	dummy.plane = Vector2(8.0, 12.0)
 	dummy.state = TrainingDummy.State.IDLE_GUARD
-	dummy.hp = 30.0  # deathblow-ready (EXECUTE_HP_FRAC)
 	player.plane = dummy.plane + Vector2(-1.4, 0.0)
 	if player.lock_on_target != dummy:
 		player.toggle_lock_on()
 	await step(30)  # lock-on facing converges
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)  # the idle AI above may have hit the player; let the hitstun pass
-	dummy.facing_angle = 0.0  # set here: the idle facing tracker would otherwise turn it toward the player
-	dummy.state = TrainingDummy.State.STRIKE  # the swing misses (player behind the arc): nothing interrupts the deathblow
-	await wait_until(func(): return dummy.strike_flash.visible, 30)  # the resolve moment draws the wedge
-	var wedge_up := dummy.strike_flash.visible
+	# Feel pass v10 (D20): readiness is a real posture break only (the HP
+	# threshold this fixture used is deleted), so break the dummy for real,
+	# then raise the wedge by hand inside the window: the staggered dummy
+	# cannot swing, but the latent path under test only needs the fade live
+	# at the deathblow.
+	dummy.apply_posture(dummy.max_posture)
+	dummy._show_strike_flash()
+	var wedge_up := dummy.strike_flash.visible and dummy.is_deathblow_ready()
 	player.press_attack()
 	ok = await wait_until(func(): return player.state == Player.State.DEATHBLOW_EXEC, 90)
 	await step(1)
@@ -1316,9 +1366,10 @@ func _run_dummy_suite() -> void:
 	check("P11 nothing re-shows the wedge after the respawn (perilous telegraphs hidden too)", not dummy.strike_flash.visible and not dummy.sweep_telegraph.visible and not dummy.lunge_telegraph.visible)
 	await wait_until(func(): return player.state == Player.State.IDLE, 60)
 	# HP death (Combatant.take_strike's open branch) must enter DEAD like a
-	# deathblow corpse: hide, stop fighting, respawn. (Unreachable through the
-	# player's own swings, since every hit on a <= 30% dummy is intercepted as a
-	# deathblow; reachable through any other damage source.)
+	# deathblow corpse: hide, stop fighting, respawn. (Since D20 this IS
+	# reachable through the player's own swings - readiness is break-only,
+	# so a low-HP dummy that is not staggered simply takes the hit; P6
+	# proves that path. This block proves the corpse behavior itself.)
 	dummy.plane = Vector2(8.0, 12.0)
 	dummy.state = TrainingDummy.State.RECOVER  # open
 	dummy.hp = 10.0
@@ -1378,7 +1429,7 @@ func _run_feel_v2_suite() -> void:
 		return sfx_log.filter(func(e: Array) -> bool: return e[0].begins_with("whoosh"))
 
 	# -- F0: Cfg mirrors the doc table (D4), owners in place -------------------------------
-	check("F0 Cfg mirrors the feel v2 table: shake 3/0.12 light, 5/0.16 heavy, 4/0.14 deflect, 6/0.18 mikiri, 8/0.25 break, 10/0.40 deathblow; zoom 1.5 -> 1.62; hit flash 0.08; guard flash 0.10; trail fade 0.15; input buffer 0.18; posture tween 0.12; marks 32 / 2.0 s (fade retuned in D15); chain 1.2 s / +15% / cap 5", Cfg.SHAKE_LIGHT_PX == 3.0 and Cfg.SHAKE_LIGHT_TIME == 0.12 and Cfg.SHAKE_HEAVY_PX == 5.0 and Cfg.SHAKE_HEAVY_TIME == 0.16 and Cfg.SHAKE_DEFLECT_PX == 4.0 and Cfg.SHAKE_DEFLECT_TIME == 0.14 and Cfg.SHAKE_MIKIRI_PX == 6.0 and Cfg.SHAKE_MIKIRI_TIME == 0.18 and Cfg.SHAKE_BREAK_PX == 8.0 and Cfg.SHAKE_BREAK_TIME == 0.25 and Cfg.SHAKE_DEATHBLOW_PX == 10.0 and Cfg.SHAKE_DEATHBLOW_TIME == 0.40 and Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEATHBLOW == 1.62 and Cfg.HIT_FLASH_TIME == 0.08 and Cfg.GUARD_FLASH_TIME == 0.10 and Cfg.SWING_TRAIL_FADE == 0.15 and Cfg.INPUT_BUFFER == 0.18 and Cfg.POSTURE_TWEEN_TIME == 0.12 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 2.0 and Cfg.DEFLECT_CHAIN_WINDOW == 1.2 and Cfg.DEFLECT_CHAIN_STEP == 0.15 and Cfg.DEFLECT_CHAIN_CAP == 5)
+	check("F0 Cfg mirrors the feel v2 table: shake 3/0.12 light, 5/0.16 heavy, 4/0.14 deflect, 6/0.18 mikiri, 8/0.25 break, 10/0.40 deathblow; zoom 1.5 -> 1.62; hit flash 0.08; guard flash 0.10; trail fade 0.15; input buffer 0.18; posture tween 0.12; marks 32 / 0.5 s (fade retuned in D15, shortened in D20); chain 1.2 s / +15% / cap 5", Cfg.SHAKE_LIGHT_PX == 3.0 and Cfg.SHAKE_LIGHT_TIME == 0.12 and Cfg.SHAKE_HEAVY_PX == 5.0 and Cfg.SHAKE_HEAVY_TIME == 0.16 and Cfg.SHAKE_DEFLECT_PX == 4.0 and Cfg.SHAKE_DEFLECT_TIME == 0.14 and Cfg.SHAKE_MIKIRI_PX == 6.0 and Cfg.SHAKE_MIKIRI_TIME == 0.18 and Cfg.SHAKE_BREAK_PX == 8.0 and Cfg.SHAKE_BREAK_TIME == 0.25 and Cfg.SHAKE_DEATHBLOW_PX == 10.0 and Cfg.SHAKE_DEATHBLOW_TIME == 0.40 and Cfg.CAMERA_ZOOM == 1.5 and Cfg.CAMERA_ZOOM_DEATHBLOW == 1.62 and Cfg.HIT_FLASH_TIME == 0.08 and Cfg.GUARD_FLASH_TIME == 0.10 and Cfg.SWING_TRAIL_FADE == 0.15 and Cfg.INPUT_BUFFER == 0.18 and Cfg.POSTURE_TWEEN_TIME == 0.12 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 0.5 and Cfg.DEFLECT_CHAIN_WINDOW == 1.2 and Cfg.DEFLECT_CHAIN_STEP == 0.15 and Cfg.DEFLECT_CHAIN_CAP == 5)
 	check("F0 the shake node lives under the player's Camera2D, which carries Cfg's resting zoom (1.5)", shake != null and shake.get_parent() == player.cam and player.cam.zoom == Vector2.ONE * Cfg.CAMERA_ZOOM and not shake.is_shaking())
 	check("F0 the arena floor owns the floor marks node, empty at spawn", marks != null and marks.get_parent() == arena and marks.live_count() == 0)
 
@@ -1685,8 +1736,8 @@ func _run_feel_v2_suite() -> void:
 	await step(10)
 	paused = false
 	check("F9 floor marks persist through a pause (scenery frozen with the tree: age %.3f unchanged)" % age0, is_equal_approx(marks.marks[0].age, age0) and marks.live_count() == Cfg.FLOOR_MARK_CAP)
-	ok = await wait_until(func(): return marks.live_count() == 0, 420)  # 2.0 s fade = 120 frames (D15, was 6.0 s), plus margin
-	check("F9 floor marks fade out over Cfg.FLOOR_MARK_FADE (2 s, D15): none live after (frame %d)" % pframes(), ok and marks.live_count() == 0)
+	ok = await wait_until(func(): return marks.live_count() == 0, 420)  # 0.5 s fade = 30 frames (D20; D15 had 2.0 s), plus margin
+	check("F9 floor marks fade out over Cfg.FLOOR_MARK_FADE (0.5 s, D20): none live after (frame %d)" % pframes(), ok and marks.live_count() == 0)
 
 	# -- F10: the HUD posture bar eases, break flash ------------------------------------------
 	player.posture = 0.0
@@ -1755,7 +1806,7 @@ func _run_feel_v3_suite() -> void:
 	check("F9 Cfg mirrors the feel v3 table (D14 revisions: telegraph 0.4-0.9 phase-locked, no pulse Hz; mark y -60, scale 0.9 + 0.35; deflect zoom 1.56): windups A 0.55/0.48/0.62 B 0.58/0.68; hold 0.70; block hitstop 0.03 / shake 2 px / 0.10 s; kick 3 px, deathblow rot 1.5; dash buffer 0.18 / ease 0.06 / 3 ghosts @ 0.03 fade 0.15; dummy speed 5.0; face 9.0; HUD ghost 0.15 / 0.35; silhouette 2 / wipe 0.08 / flash 0.6 / ping 0.7; zoom rise 0.05 fall 0.12; block spark 0.6 warm; bar flash min 4 / 0.06, deflect 0.10", \
 		Cfg.DUMMY_COMBOS[0][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[0][1]["windup"] == 0.48 and Cfg.DUMMY_COMBOS[0][2]["windup"] == 0.62 \
 		and Cfg.DUMMY_COMBOS[1][0]["windup"] == 0.58 and Cfg.DUMMY_COMBOS[1][1]["windup"] == 0.68 \
-		and Cfg.DUMMY_COMBOS[2][0]["windup"] == 0.55 and Cfg.DUMMY_COMBOS[2][1]["windup"] == 0.60 and Cfg.DUMMY_COMBOS[2][2]["windup"] == 0.62 \
+		and Cfg.DUMMY_COMBOS[2][0]["windup"] == 0.62 and Cfg.DUMMY_COMBOS[2][1]["windup"] == 0.65 and Cfg.DUMMY_COMBOS[2][2]["windup"] == 0.62 \
 		and Cfg.WINDUP_HOLD_FRAC == 0.7 and Cfg.HITSTOP_BLOCK == 0.03 \
 		and Cfg.SHAKE_BLOCK_PX == 2.0 and Cfg.SHAKE_BLOCK_TIME == 0.10 \
 		and Cfg.SHAKE_KICK_PX == 3.0 and Cfg.SHAKE_DEATHBLOW_ROT == 1.5 \
@@ -1993,7 +2044,7 @@ func _run_feel_v5_suite() -> void:
 	await step(10)
 
 	# -- D15: Cfg mirrors the pass v5 numbers --------------------------------------------------
-	check("D15 Cfg mirrors the feel v5 table: guard renewal buffer 0.06 s; floor marks cap 32, fade 2.0 s (was 6.0)", Cfg.GUARD_RENEWAL_BUFFER == 0.06 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 2.0)
+	check("D15 Cfg mirrors the feel v5 table: guard renewal buffer 0.06 s; floor marks cap 32, fade 0.5 s (D20, was 2.0 in v5, 6.0 before)", Cfg.GUARD_RENEWAL_BUFFER == 0.06 and Cfg.FLOOR_MARK_CAP == 32 and Cfg.FLOOR_MARK_FADE == 0.5)
 
 	# -- D15: a real attack press inside a deflect's hitstop is captured ------------------------
 	player.toggle_lock_on()
@@ -2146,7 +2197,7 @@ func _run_feel_v6_suite() -> void:
 	await step(6)  # six physics frames, most of them inside the deflect's own hitstop
 	check("D16 the spark ages in physics frames, straight through the hitstop (age %.3f after 6 frames; alpha %.2f, fading on the same clock)" % [spark.age, spark.modulate.a], spark != null and is_instance_valid(spark) and absf(spark.age - 6.0 / FPS) < 1.5 / FPS and spark.modulate.a < 1.0 and spark.modulate.a > 0.0)
 	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 30)
-	check("D16 the spark frees at its 0.2 s LIFE on the physics clock (12 frames of age)", spark_freed)
+	check("D16 the spark frees at its LIFE on the physics clock (0.5 s, 30 frames of age; D20 lengthened it from 0.2 s)", spark_freed)
 	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
 
 	# -- swap the stub for the real dummy: the scripted phase walk ---------------------------------
@@ -3080,6 +3131,134 @@ func _run_feel_v9_suite() -> void:
 	arena.queue_free()
 	await step(3)
 	check("D19 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
+
+
+## Feel pass v10 (D20): deathblow readiness is posture-break only (the
+## P6/P9/P11 fixtures carry the inverted paths; this suite proves the new
+## systems directly), posture damage scales with the receiver's missing
+## HP on every charge, the contact spark tracks the live midpoint for its
+## 0.5 s life, the combo thrust fairness floor, and the deathblow marker's
+## re-pivoted pulse (QA defect: the pulse used to scale about the dummy's
+## ground-level origin, so the diamond travelled 16.8 world px).
+func _run_feel_v10_suite() -> void:
+	print("-- feel pass v10 suite --")
+	arena = ARENA_SCENE.instantiate()  # its _process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	enemy = dummy
+	events.clear()
+	sfx_log.clear()
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	TrainingDummy.retry_phase = 0
+	player.plane = Vector2(8, 8)
+	dummy.plane = Vector2(8, 9.4)
+	await step(3)
+
+	# -- the fairness floor: no combo thrust below the taught lunge windup --------
+	var floor_ok := true
+	for combo in Cfg.DUMMY_COMBOS:
+		for swing in combo:
+			if swing["type"] == "stab" and float(swing["windup"]) < Cfg.LUNGE_WINDUP:
+				floor_ok = false
+	check("D20 fairness floor: every combo thrust windup >= LUNGE_WINDUP (%.2f); combo C's stabs are 0.62 / 0.65" % Cfg.LUNGE_WINDUP, floor_ok and is_equal_approx(float(Cfg.DUMMY_COMBOS[2][0]["windup"]), 0.62) and is_equal_approx(float(Cfg.DUMMY_COMBOS[2][1]["windup"]), 0.65))
+
+	# -- execute_deathblow refuses outside the break window ------------------------
+	dummy.hp = 30.0
+	dummy.execute_deathblow()
+	check("D20 execute_deathblow itself refuses a non-staggered dummy (hp 30, alive, hp unchanged)", not dummy.dead and is_equal_approx(dummy.hp, 30.0))
+	dummy.hp = dummy.max_hp
+
+	# -- posture scaling: the receiver's missing HP drives every charge ------------
+	player.facing_angle = player.angle_to(dummy)
+	dummy.posture = 0.0
+	var res := dummy.take_strike(Cfg.PLAYER_ATTACK_DAMAGE[0], Cfg.PLAYER_ATTACK_GUARD_POSTURE[0], player, false)
+	check("D20 block at full HP costs the base 8 (scale 1.0)", res == "block" and is_equal_approx(dummy.posture, Cfg.PLAYER_ATTACK_GUARD_POSTURE[0]))
+	dummy.hp = 60.0  # half of 120: scale 1.5
+	dummy.posture = 0.0
+	res = dummy.take_strike(Cfg.PLAYER_ATTACK_DAMAGE[0], Cfg.PLAYER_ATTACK_GUARD_POSTURE[0], player, false)
+	check("D20 block at half HP costs 8 x 1.5 = 12 (got %.1f)" % dummy.posture, res == "block" and is_equal_approx(dummy.posture, 12.0))
+	dummy.posture = 0.0
+	player.press_guard()
+	res = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	check("D20 the deflect charge scales on the ATTACKER's missing HP: 26 x 1.5 = 39 (got %.1f)" % dummy.posture, res == "deflect" and is_equal_approx(dummy.posture, 39.0))
+	dummy.posture = 0.0
+	res = player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, dummy, true, "thrust")
+	check("D20 the Mikiri charge scales the same way: 40 x 1.5 = 60 (got %.1f)" % dummy.posture, res == "mikiri" and is_equal_approx(dummy.posture, 60.0))
+	# ... and symmetrically when the player is the wounded defender.
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	player.hp = 50.0  # half of 100: scale 1.5
+	player.posture = 0.0
+	player.press_guard()
+	await step(11)  # guard aged past the window: the strike blocks
+	player.facing_angle = player.angle_to(dummy)  # set synchronously: the headless cursor overrides facing every tick
+	res = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	check("D20 symmetry: the wounded player's block costs 14 x 1.5 = 21 (got %.1f)" % player.posture, res == "block" and is_equal_approx(player.posture, 21.0))
+	player.hp = player.max_hp
+	player.posture = 0.0
+	dummy.hp = dummy.max_hp
+	dummy.posture = 0.0
+
+	# -- the contact spark tracks the live midpoint for its 0.5 s life ---------------
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8, 9.4)
+	player.plane = Vector2(8, 8)
+	player.facing_angle = player.angle_to(dummy)
+	player.press_guard()
+	res = player.take_strike(Cfg.ENEMY_DAMAGE_LIGHT, 0.0, dummy, false)
+	var spark := root.get_node_or_null("DeflectSpark") as DeflectSpark
+	check("D20 deflect setup: spark spawned holding both combatants (res %s)" % res, res == "deflect" and spark != null and spark.track_a == player and spark.track_b == dummy)
+	var spawn_pos := spark.global_position
+	var max_dev := 0.0
+	for i in 18:
+		await physics_frame
+		if spark != null and is_instance_valid(spark):
+			var mid := (player.global_position + dummy.global_position) * 0.5
+			max_dev = maxf(max_dev, spark.global_position.distance_to(mid))
+	check("D20 the spark rides the live midpoint as the shove separates the fighters (max deviation %.2f px over 18 frames, travelled %.1f px from spawn, still alive at 0.3 s)" % [max_dev, spark.global_position.distance_to(spawn_pos) if spark != null and is_instance_valid(spark) else -1.0], spark != null and is_instance_valid(spark) and max_dev < 3.0 and spark.global_position.distance_to(spawn_pos) > 2.0)
+	var spark_freed := await wait_until(func(): return root.get_node_or_null("DeflectSpark") == null, 40)
+	check("D20 the spark frees at its 0.5 s LIFE (D16's physics clock, lengthened)", spark_freed)
+
+	# -- the deathblow marker pulses in place (QA re-pivot regression) ----------------
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 90)
+	dummy.posture = 0.0
+	player.plane = dummy.plane + Vector2(1.5, 0.0)
+	dummy.apply_posture(dummy.max_posture)  # a real break: STAGGERED, window open
+	await step(1)
+	var diamond := dummy.marker.get_node("Diamond") as Node2D
+	var first_pos := diamond.global_position
+	var all_visible := true
+	var scale_min := 99.0
+	var scale_max := 0.0
+	var marker_dev := 0.0
+	var ticks := 0
+	while dummy.state == TrainingDummy.State.STAGGERED and ticks < 240:
+		await physics_frame
+		if dummy.state != TrainingDummy.State.STAGGERED:
+			break  # the recovery tick hides the marker by design; do not sample it
+		ticks += 1
+		if not dummy.marker.visible:
+			all_visible = false
+		scale_min = minf(scale_min, dummy.marker.scale.x)
+		scale_max = maxf(scale_max, dummy.marker.scale.x)
+		marker_dev = maxf(marker_dev, diamond.global_position.distance_to(first_pos))
+	check("D20 marker regression: visible all %d window ticks, the pulse still swings (scale %.2f..%.2f), and the diamond stays in place (max travel %.2f px; the old ground-level pivot travelled 16.8)" % [ticks, scale_min, scale_max, marker_dev], ticks >= 150 and all_visible and scale_min < 0.95 and scale_max > 1.15 and marker_dev <= 1.0)
+
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D20 teardown: no combatant left in the tree", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty())
 
 
 func _run_gamepad_suite() -> void:

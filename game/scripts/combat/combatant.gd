@@ -81,7 +81,7 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 		outcome = "none"
 	match outcome:
 		"deflect":
-			attacker.apply_posture(Cfg.DEFLECT_POSTURE_HEAVY if is_heavy else Cfg.DEFLECT_POSTURE)
+			attacker.apply_posture((Cfg.DEFLECT_POSTURE_HEAVY if is_heavy else Cfg.DEFLECT_POSTURE) * attacker.posture_scale())
 			# The shove is the one thing that moves a guarding enemy, even mid-swing.
 			attacker.apply_knockback(Cfg.DEFLECT_SHOVE, plane)
 			Hitstop.trigger(Cfg.HITSTOP_DEFLECT)
@@ -98,7 +98,7 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 		"mikiri":
 			# The stomp: no damage or posture here, the attacker pays instead and
 			# commits to its extended recover (_on_mikiri).
-			attacker.apply_posture(Cfg.MIKIRI_POSTURE)
+			attacker.apply_posture(Cfg.MIKIRI_POSTURE * attacker.posture_scale())
 			attacker.apply_knockback(Cfg.MIKIRI_SHOVE, plane)
 			attacker._on_mikiri()
 			Hitstop.trigger(Cfg.HITSTOP_MIKIRI)
@@ -106,7 +106,7 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			strike_resolved.emit("mikiri", attacker, self)
 			return "mikiri"
 		"block":
-			apply_posture(posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE))
+			apply_posture((posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE)) * posture_scale())
 			apply_knockback(Cfg.BLOCK_PUSH, attacker.plane)
 			# Feel pass v3 (D13): a block is an impact now - 2-frame hitstop, its
 			# own 2 px shake tier kicked along the contact direction. The spark
@@ -192,6 +192,19 @@ func _on_posture_broken_sfx() -> void:
 ## (apply_posture emits posture_broken only on the transition into broken).
 func _on_posture_broken_shake() -> void:
 	CameraShake.shake(get_tree(), "break")
+
+
+## Feel pass v10 (D20): posture damage scales with the RECEIVER's missing
+## health - scale = 1.0 + missing HP fraction (1.0x at full HP, 1.5x at half,
+## 2.0x at zero). One receiver-side rule for every strike charge (the block
+## cost here, the deflect and Mikiri charges on the attacker above), so it is
+## symmetric by construction: a wounded combatant's guard is less steady,
+## whichever side of the strike they stand on. The Cfg prices are the
+## full-HP bases.
+func posture_scale() -> float:
+	if max_hp <= 0.0:
+		return 1.0
+	return 1.0 + (1.0 - clampf(hp, 0.0, max_hp) / max_hp)
 
 
 func apply_posture(amount: float) -> void:
