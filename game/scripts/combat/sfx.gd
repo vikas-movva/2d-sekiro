@@ -1,8 +1,11 @@
 class_name Sfx
 extends Node
-## Procedural combat sound (feel pass v1). Every cue is synthesized once at
-## _ready into a 16-bit mono AudioStreamWAV (22050 Hz): no assets, no project
-## settings. Combatants reach it through the "sfx" group via Sfx.play_from().
+## Combat sound. Two sources, one interface (feel pass v1; hybrid since D27):
+## cues without a CEO-approved sample are synthesized once at _ready into
+## 16-bit mono AudioStreamWAVs (22050 Hz), while the approved ElevenLabs
+## takes (SAMPLED below) load from assets/audio/samples/ and play from file.
+## All samples are free-plan generations: personal playtest use only (D27).
+## Combatants reach it through the "sfx" group via Sfx.play_from().
 ## The arena floor owns the instance, so it exists wherever a fight does.
 ## Feel pass v2 (D12): four attacker-side whooshes (one per swing weight) join
 ## the defender-side impact cues, and play() takes a pitch scale so the deflect
@@ -13,6 +16,26 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
+## Sampled cues (D27): cue name -> variant pool in play order, dealt
+## round-robin by play(). The file names are the Game Assets board's: the
+## CEO remapped two takes across cues (stagger plays the perilous-warning
+## take, block plays posture-break take B, and the batch 2 block take is the
+## hit pool's primary), so the pool, not the file name, says what a cue is.
+const SAMPLE_DIR := "res://assets/audio/samples/"
+const SAMPLED := {
+	"deflect": ["deflect_a.wav", "deflect_b.wav", "deflect_c.wav"],
+	"deathblow": ["deathblow.wav"],
+	"stagger": ["perilous_warn.wav"],
+	"block": ["stagger_b.wav"],
+	"hit": ["block.wav", "hit.wav"],
+	"whoosh_light": ["whoosh_light.wav"],
+	"whoosh_heavy": ["whoosh_heavy.wav"],
+}
+## Voices per sampled cue: deep enough that a rapid deflect chain never has
+## to steal a voice that is still ringing; the hero cue gets the deepest
+## pool. Synthesized cues keep PLAYERS_PER_CUE.
+const SAMPLED_PLAYERS := 4
+const DEFLECT_PLAYERS := 6
 const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death", "delayed_hold", "pressure_sting", "whoosh_quickened", "flask_raise", "flask_done"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
@@ -36,18 +59,28 @@ const WHOOSHES := {
 
 ## cue name -> Array[AudioStreamPlayer]; voices are stolen oldest-first.
 var _voices := {}
+## cue name -> Array[AudioStream] variant pool (sampled cues only).
+var _variants := {}
+## cue name -> index of the variant the next play deals (sampled cues only).
+var _next_variant := {}
+## cue name -> variant index of the most recent play (sampled cues only,
+## -1 until the cue first plays); the suite reads it to prove pools cycle.
+var _last_variant := {}
 
 
 func _ready() -> void:
 	add_to_group("sfx")
-	_voices["deflect"] = _make_voices("Deflect", _build_deflect())
-	_voices["hit"] = _make_voices("Hit", _build_hit())
-	_voices["block"] = _make_voices("Block", _build_block())
-	_voices["stagger"] = _make_voices("Stagger", _build_stagger())
-	_voices["deathblow"] = _make_voices("Deathblow", _build_deathblow())
+	_voices["deflect"] = _make_sampled_voices("deflect", DEFLECT_PLAYERS)
+	_voices["hit"] = _make_sampled_voices("hit", SAMPLED_PLAYERS)
+	_voices["block"] = _make_sampled_voices("block", SAMPLED_PLAYERS)
+	_voices["stagger"] = _make_sampled_voices("stagger", SAMPLED_PLAYERS)
+	_voices["deathblow"] = _make_sampled_voices("deathblow", SAMPLED_PLAYERS)
 	_voices["mikiri"] = _make_voices("Mikiri", _build_mikiri())
 	for cue: String in WHOOSHES:
-		_voices[cue] = _make_voices(cue.capitalize(), _build_whoosh(WHOOSHES[cue]))
+		if SAMPLED.has(cue):
+			_voices[cue] = _make_sampled_voices(cue, SAMPLED_PLAYERS)
+		else:
+			_voices[cue] = _make_voices(cue.capitalize(), _build_whoosh(WHOOSHES[cue]))
 	_voices["perilous_warn"] = _make_voices("PerilousWarn", _build_perilous_warn())
 	# Feel pass v4 (D14): the player's death beat.
 	_voices["player_death"] = _make_voices("PlayerDeath", _build_player_death())
@@ -59,8 +92,9 @@ func _ready() -> void:
 	_voices["flask_done"] = _make_voices("FlaskDone", _build_flask_done())
 
 
-## Plays a cue at `pitch` (1.0 = as synthesized); a no-op for an unknown cue
-## (never an error).
+## Plays a cue at `pitch` (1.0 = as built or recorded); a no-op for an
+## unknown cue (never an error). A sampled cue deals its next variant
+## round-robin onto the chosen voice before it fires.
 func play(cue: String, pitch: float = 1.0) -> void:
 	if not _voices.has(cue):
 		return
@@ -75,6 +109,11 @@ func play(cue: String, pitch: float = 1.0) -> void:
 		for voice in voices:
 			if voice.get_playback_position() > chosen.get_playback_position():
 				chosen = voice  # every voice busy: steal the one furthest along
+	if _variants.has(cue):
+		var idx: int = _next_variant[cue]
+		chosen.stream = _variants[cue][idx]
+		_last_variant[cue] = idx
+		_next_variant[cue] = (idx + 1) % _variants[cue].size()
 	chosen.pitch_scale = pitch
 	chosen.play()
 	played.emit(cue, pitch)
@@ -91,6 +130,18 @@ static func play_from(tree: SceneTree, cue: String, pitch: float = 1.0) -> void:
 
 func has_cue(cue: String) -> bool:
 	return _voices.has(cue)
+
+
+## The loaded variant pool for a sampled cue, in play order (empty for a
+## synthesized cue).
+func variants(cue: String) -> Array:
+	return _variants.get(cue, [])
+
+
+## Variant index dealt to the most recent play of a sampled cue (-1 if the
+## cue is synthesized or has not played yet).
+func last_variant(cue: String) -> int:
+	return int(_last_variant.get(cue, -1))
 
 ## Stops every voice. The regression suite calls this before quitting: headless
 ## audio mixes on wall-clock, so a clip that is still "playing" at quit() is
@@ -109,6 +160,26 @@ func _make_voices(label: String, stream: AudioStreamWAV) -> Array:
 		var voice := AudioStreamPlayer.new()
 		voice.name = "%s%d" % [label, i]
 		voice.stream = stream
+		add_child(voice)
+		voices.append(voice)
+	return voices
+
+
+## Voices for a sampled cue (D27): loads the cue's variant pool and makes
+## `count` players; play() deals each voice its variant as it fires, so the
+## voices start out holding the pool's first take.
+func _make_sampled_voices(cue: String, count: int) -> Array:
+	var streams: Array = []
+	for file: String in SAMPLED[cue]:
+		streams.append(load(SAMPLE_DIR + file))
+	_variants[cue] = streams
+	_next_variant[cue] = 0
+	_last_variant[cue] = -1
+	var voices: Array = []
+	for i in count:
+		var voice := AudioStreamPlayer.new()
+		voice.name = "%s%d" % [cue.capitalize(), i]
+		voice.stream = streams[0]
 		add_child(voice)
 		voices.append(voice)
 	return voices
@@ -172,102 +243,6 @@ func _build_whoosh(spec: Dictionary) -> AudioStreamWAV:
 		hp_in = lp2
 		var envelope := sin(PI * pow(u, shape))
 		bytes.encode_s16(i * 2, _pcm16(hp_out * envelope * volume * _tail(t, duration)))
-	return _wav(bytes)
-
-
-## Metallic ping: two detuned sines (1150 / 1730 Hz) plus a sliver of their
-## inharmonic partial and a noise click for the attack; fast exponential decay.
-func _build_deflect() -> AudioStreamWAV:
-	const DURATION := 0.18
-	const VOLUME := 0.5
-	var bytes := PackedByteArray()
-	var n := _sample_count(DURATION)
-	bytes.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 0x5E1C1
-	for i in n:
-		var t := float(i) / RATE
-		var ring := sin(TAU * 1150.0 * t) * 0.55 + sin(TAU * 1157.0 * t) * 0.25 + sin(TAU * 1730.0 * t) * 0.35
-		var partial := sin(TAU * 3174.0 * t) * 0.15 * exp(-t / 0.03)
-		var click := rng.randf_range(-1.0, 1.0) * 0.3 * exp(-t / 0.004)
-		var v := (ring * exp(-t / 0.045) + partial + click) * VOLUME
-		bytes.encode_s16(i * 2, _pcm16(v * _tail(t, DURATION)))
-	return _wav(bytes)
-
-
-## Low thud: a sine dropping 180 -> 120 Hz under a fast decay, tiny noise click.
-func _build_hit() -> AudioStreamWAV:
-	const DURATION := 0.12
-	const VOLUME := 0.45
-	var bytes := PackedByteArray()
-	var n := _sample_count(DURATION)
-	bytes.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 0x5E1C2
-	var phase := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var u := t / DURATION
-		phase += TAU * lerpf(180.0, 120.0, u) / RATE
-		var body := sin(phase) * exp(-t / 0.035)
-		var click := rng.randf_range(-1.0, 1.0) * 0.25 * exp(-t / 0.003)
-		bytes.encode_s16(i * 2, _pcm16((body + click) * VOLUME * _tail(t, DURATION)))
-	return _wav(bytes)
-
-
-## Dull knock: 220 Hz with its octave below, very short.
-func _build_block() -> AudioStreamWAV:
-	const DURATION := 0.08
-	const VOLUME := 0.35
-	var bytes := PackedByteArray()
-	var n := _sample_count(DURATION)
-	bytes.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 0x5E1C3
-	for i in n:
-		var t := float(i) / RATE
-		var knock := sin(TAU * 220.0 * t) + sin(TAU * 110.0 * t) * 0.5
-		var click := rng.randf_range(-1.0, 1.0) * 0.2 * exp(-t / 0.003)
-		bytes.encode_s16(i * 2, _pcm16((knock * exp(-t / 0.025) + click) * VOLUME * _tail(t, DURATION)))
-	return _wav(bytes)
-
-
-## Stagger: a tone sliding 380 -> 180 Hz over the clip with a soft second harmonic.
-func _build_stagger() -> AudioStreamWAV:
-	const DURATION := 0.3
-	const VOLUME := 0.4
-	var bytes := PackedByteArray()
-	var n := _sample_count(DURATION)
-	bytes.resize(n * 2)
-	var phase := 0.0
-	for i in n:
-		var t := float(i) / RATE
-		var u := t / DURATION
-		phase += TAU * lerpf(380.0, 180.0, u) / RATE
-		var tone := sin(phase) + sin(2.0 * phase) * 0.2
-		bytes.encode_s16(i * 2, _pcm16(tone * exp(-t / 0.12) * VOLUME * _tail(t, DURATION)))
-	return _wav(bytes)
-
-
-## Deathblow: a 75 -> 48 Hz boom under soft low-passed noise.
-func _build_deathblow() -> AudioStreamWAV:
-	const DURATION := 0.5
-	const VOLUME := 0.55
-	var bytes := PackedByteArray()
-	var n := _sample_count(DURATION)
-	bytes.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 0x5E1C4
-	var phase := 0.0
-	var lp := 0.0
-	var a := 1.0 - exp(-TAU * 300.0 / RATE)
-	for i in n:
-		var t := float(i) / RATE
-		var u := t / DURATION
-		phase += TAU * lerpf(75.0, 48.0, u) / RATE
-		lp += a * (rng.randf_range(-1.0, 1.0) - lp)
-		var v := sin(phase) * exp(-t / 0.14) + lp * exp(-t / 0.06) * 0.3
-		bytes.encode_s16(i * 2, _pcm16(v * VOLUME * _tail(t, DURATION)))
 	return _wav(bytes)
 
 

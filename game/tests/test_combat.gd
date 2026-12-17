@@ -2131,6 +2131,39 @@ func _run_feel_v3_suite() -> void:
 	check("D14 Sfx carries the player_death cue (built like the others: plays, logs the cue)", Sfx.CUES.has("player_death") and sfx_log.size() == 1 and sfx_log[0][0] == "player_death" and absf(sfx_log[0][1] - 1.0) < 1e-6)
 	sfx_log.clear()
 
+	# -- D27: sampled cues (the CEO-approved ElevenLabs takes) ----------------
+	check("D27 the sampled pools are the CEO's map, loaded in play order: deflect a/b/c; deathblow; stagger = the reassigned perilous-warning take; block = posture-break take B; hit = the batch 2 block take (primary) then the batch 2 hit take; both whooshes sampled", \
+		sfx.variants("deflect").size() == 3 and sfx.variants("deflect")[0].resource_path.ends_with("deflect_a.wav") and sfx.variants("deflect")[1].resource_path.ends_with("deflect_b.wav") and sfx.variants("deflect")[2].resource_path.ends_with("deflect_c.wav") \
+		and sfx.variants("deathblow").size() == 1 and sfx.variants("deathblow")[0].resource_path.ends_with("deathblow.wav") \
+		and sfx.variants("stagger").size() == 1 and sfx.variants("stagger")[0].resource_path.ends_with("perilous_warn.wav") \
+		and sfx.variants("block").size() == 1 and sfx.variants("block")[0].resource_path.ends_with("stagger_b.wav") \
+		and sfx.variants("hit").size() == 2 and sfx.variants("hit")[0].resource_path.ends_with("block.wav") and sfx.variants("hit")[1].resource_path.ends_with("hit.wav") \
+		and sfx.variants("whoosh_light").size() == 1 and sfx.variants("whoosh_light")[0].resource_path.ends_with("whoosh_light.wav") \
+		and sfx.variants("whoosh_heavy").size() == 1 and sfx.variants("whoosh_heavy")[0].resource_path.ends_with("whoosh_heavy.wav"))
+	check("D27 the slots with no approved sample stay synthesized: mikiri and perilous_warn report empty pools but keep their cues", sfx.variants("mikiri").is_empty() and sfx.variants("perilous_warn").is_empty() and sfx.has_cue("mikiri") and sfx.has_cue("perilous_warn"))
+	sfx.play("deflect", 1.0)
+	var rr_d0: int = sfx.last_variant("deflect")
+	sfx.play("deflect", 1.0)
+	var rr_d1: int = sfx.last_variant("deflect")
+	sfx.play("deflect", 1.0)
+	var rr_d2: int = sfx.last_variant("deflect")
+	sfx.play("deflect", 1.0)
+	check("D27 the deflect pool deals round-robin (four plays dealt %d %d %d %d)" % [rr_d0, rr_d1, rr_d2, sfx.last_variant("deflect")], rr_d1 == (rr_d0 + 1) % 3 and rr_d2 == (rr_d1 + 1) % 3 and sfx.last_variant("deflect") == rr_d0)
+	sfx.play("hit")
+	var rr_h0: int = sfx.last_variant("hit")
+	sfx.play("hit")
+	var rr_h1: int = sfx.last_variant("hit")
+	sfx.play("hit")
+	check("D27 the hit pool alternates its two takes (three plays dealt %d %d %d)" % [rr_h0, rr_h1, sfx.last_variant("hit")], rr_h0 != rr_h1 and sfx.last_variant("hit") == rr_h0)
+	sfx_log.clear()
+	sfx.play("deflect", 1.15)
+	var rr_pitched := false
+	for v in sfx.get_children():
+		if v is AudioStreamPlayer and absf(v.pitch_scale - 1.15) < 0.001:
+			rr_pitched = true
+	check("D27 the chain pitch step lands on the playing voice and in the played log (log %s)" % str(sfx_log), rr_pitched and sfx_log.size() == 1 and sfx_log[0][0] == "deflect" and absf(sfx_log[0][1] - 1.15) < 1e-6)
+	sfx_log.clear()
+
 	# -- F9: the player's blade anticipation hold --------------------------------------------
 	dummy.plane = player.plane + Vector2(4.0, 0.0)  # out of the 1.6-tile strike range
 	var a70 := 0.0
