@@ -13,6 +13,16 @@ extends MultiPipEnemy
 ## floor and the korvai; phase 3 is desperation with his guard off
 ## entirely. The framework's DEAD is terminal: no respawn, no
 ## summons, no enrage, in any phase.
+##
+## D55: the tempo and targeting redesign (docs/decisions.md D55).
+## The rests and recovers are re-beat-counted, dead time between
+## phrases is capped by the dwell budget below, appointments hold
+## DECIDE only inside their timeout, the charge runs its line to
+## the wall under a capped steering bend, his dash terminates on
+## proximity or its travel cap (never at its aim point), his floor
+## casts live in his own records on his own cycle gap, and the
+## korvai steps to the student and guards its phase 2 count-in.
+## No price moved.
 
 enum FightState { DECIDE, ADVANCE, WINDUP, STRIKE, RECOVER, DASH_GATHER, DASH_TRAVEL, RIPOSTE_STEP, CHARGE_CAST, CHARGE_TRAVEL, KORVAI }
 
@@ -139,11 +149,18 @@ var _punish_clear_time := 0.0
 ## guarding state: counting in every guarding state is structural.
 var counted_blocks: Array[float] = []
 
-## The dash-attack (D33): the cooldown (from dash start, the dummy's
-## idiom), the locked destination, and the one-roll-per-advance-
-## entry arming (the dummy's approach idiom).
+## The dash-attack (D33, his overrides D55): the cooldown (from
+## dash start, the dummy's idiom) at his own length, the aim point
+## (the snapshot destination, re-aimed once at the travel's
+## midpoint; it never terminates the travel), the travel's line and
+## spent distance, and the roll's arming - per advance entry as
+## shipped, and again whenever the cooldown expires (D55).
 var dash_cooldown := 0.0
 var dash_dest := Vector2.ZERO
+var dash_dir := Vector2.ZERO
+var dash_traveled := 0.0
+var dash_basis := 0.0                  # the initial travel distance the midpoint is read off
+var dash_reaimed := false
 var dash_roll_armed := true
 
 ## The riposte's range form: the step's spent budget.
@@ -157,8 +174,9 @@ var charge_kind := ""
 var charge_cast_time := 0.0
 var charge_anchor := Vector2.ZERO
 var charge_dir := Vector2.ZERO
-var charge_travel_dist := 0.0
+var charge_travel_dist := 0.0          # the travel's cap (D55: MAHISH_CHARGE_MAX_TRAVEL, set at travel start)
 var charge_traveled := 0.0
+var charge_steer_left := 0.0           # the steering window still open (D55)
 var charge_resolved := false
 var charge_gate_left := 0.0
 var high_uses := 0
@@ -181,6 +199,24 @@ var chain_gap_pending := false         # phase 3: the live RECOVER is the patter
 var opening_charge_pending := false    # phase 2 opens with the high charge (armed at the rise's end)
 var opening_pillar_pending := false    # phase 3 opens with the pillar (armed at the rise's end)
 var intro_step := -1                   # phase 2's queue: -1 none, 0 dip, 1 bloom, 2 ring, 3 done
+
+## The dead-time budget (D55): DECIDE dwell, accumulated on every
+## tick in DECIDE except while a floor cast holds the state, and
+## zeroed only by a counted phrase start (_note_phrase_started).
+## No state change resets it, so a riposte chain - which enters
+## and leaves DECIDE without ever starting a phrase - cannot
+## restart it: at the phase's budget the rest yields and his book
+## fires. See _deadtime_budget().
+var decide_dwell := 0.0
+## Appointment holds (D55): each appointment carries its own hold
+## clock, accumulated only in DECIDE while the appointment is the
+## blocker; at MAHISH_APPOINTMENT_TIMEOUT the appointment defers
+## (its deferred flag stands) until the player has been seen
+## beyond MAHISH_APPOINTMENT_REARM_RANGE.
+var opening_charge_deferred := false
+var opening_hold_time := 0.0
+var intro_deferred := false
+var intro_hold_time := 0.0
 var phrases_at_intro_done := 0
 var bloom_teaching_used := false
 var ring_teaching_used := false
@@ -297,6 +333,7 @@ func _ready() -> void:
 	add_child(kit)
 	kit.setup(self, [Cfg.MAHISH_BLOOM_ID, Cfg.MAHISH_BLOOM_TEACHING_ID, Cfg.MAHISH_RING_ID, Cfg.MAHISH_RING_TEACHING_ID, Cfg.MAHISH_PILLAR_ID])
 	kit.auto_cycle = false  # his casts are decision-point driven (D51)
+	kit.gap_seconds = Cfg.MAHISH_KIT_GAP  # his own cycle gap (D55); every other caster keeps the global 8.0
 	tala = TalaScheduler.new()
 	tala.name = "TalaScheduler"
 	add_child(tala)
@@ -399,7 +436,7 @@ func _tick_fighting(delta: float) -> void:
 		and player_node.guard_age > Cfg.DEFLECT_WINDOW \
 		and Input.is_action_pressed("deflect")
 	if in_block_phase and block_punish_aggression > 0.0 \
-			and distance_to(player_node) <= Cfg.DUMMY_AGGRO_RANGE:
+			and distance_to(player_node) <= Cfg.MAHISH_AGGRO_RANGE:
 		punish_clock += delta
 		_punish_clear_time = 0.0
 		if punish_clock >= Cfg.BLOCK_PUNISH_DELAY / block_punish_aggression:
@@ -416,11 +453,24 @@ func _tick_fighting(delta: float) -> void:
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
 	peril_cooldown = maxf(0.0, peril_cooldown - delta)
 	charge_gate_left = maxf(0.0, charge_gate_left - delta)
+	var dash_cd_was := dash_cooldown
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)
+	if dash_cd_was > 0.0 and dash_cooldown <= 0.0:
+		dash_roll_armed = true  # the roll re-arms as the cooldown expires (D55)
+	# The dead-time clocks (D55): DECIDE dwell (not while a floor
+	# cast holds the state - the cast is an action in progress) and
+	# the appointments' hold clocks, all inside DECIDE only.
+	if fight_state == FightState.DECIDE:
+		if not (kit.is_casting() and not _pillar_live()):
+			decide_dwell += delta
+		if opening_charge_pending and not opening_charge_deferred:
+			opening_hold_time += delta
+		if intro_step >= 0 and intro_step <= 2 and not intro_deferred:
+			intro_hold_time += delta
 	match fight_state:
 		FightState.DECIDE:
 			_face_player(delta)
-			_tick_decide()
+			_tick_decide(delta)
 		FightState.ADVANCE:
 			_face_player(delta)
 			_tick_advance(delta)
@@ -441,7 +491,7 @@ func _tick_fighting(delta: float) -> void:
 					_enter_fight(FightState.DECIDE)
 		FightState.DASH_GATHER:
 			_face_player(delta)
-			if fight_time >= Cfg.DASH_ATTACK_GATHER:
+			if fight_time >= Cfg.MAHISH_DASH_GATHER:
 				_enter_fight(FightState.DASH_TRAVEL)
 		FightState.DASH_TRAVEL:
 			_tick_dash_travel(delta)
@@ -495,16 +545,19 @@ func _on_enter_fight_state(next: FightState) -> void:
 			pass
 
 
-## The one recover after any phrase: the shipped 1.1, quickened to
-## the computed 0.825 in desperation. No move's recover is repriced
-## at a boundary beyond this phase term.
+## The one recover after any phrase: exactly 2 beats, and exactly
+## 1 beat in desperation (stated directly as its own constant,
+## D55). No move's recover is repriced at a boundary beyond this
+## phase term.
 func _family_recover() -> float:
 	return Cfg.MAHISH_RECOVER_PHASE3 if current_phase() >= 3 else Cfg.MAHISH_RECOVER
 
 
 ## The inter-phrase rest in seconds, counted in beats on his tala:
-## the phase's beat count, plus one full extra cycle before each of
+## the phase's beat count, plus the teaching beats before each of
 ## the fight's first two phrases; the punish tempo while punishing.
+## The rest is waited out only inside the dead-time budget (see
+## _tick_decide): the budget, not the rest, is the hard cap.
 func _rest_seconds() -> float:
 	if punishing:
 		return Cfg.BLOCK_PUNISH_GAP
@@ -527,19 +580,38 @@ func _note_phrase_started() -> void:
 	phrases_started += 1
 	phase_phrases += 1
 	chain_armed = false
+	decide_dwell = 0.0  # the one reset the dwell clock has (D55)
 
 
 # -- the decision point ---------------------------------------------------------
 
-## Priority order (D51): phase 3's pillar appointment (which never
-## holds the book), the cast hold, phase 2's opening charge, the
-## rest, phase 2's introduction queue, a due korvai, phase 1's
-## charge lesson, a due floor cast, the sweep roll, the dash roll,
-## then the weighted draw over the phrases legal at the separation.
-func _tick_decide() -> void:
+## The dead-time budget for the live phase (D55).
+func _deadtime_budget() -> float:
+	return Cfg.MAHISH_DEADTIME_BUDGET_PHASE3 if current_phase() >= 3 else Cfg.MAHISH_DEADTIME_BUDGET
+
+
+## Priority order (D51, D55): phase 3's pillar appointment (which
+## never holds the book), the cast hold, phase 2's opening charge
+## (inside its appointment timeout), the rest (inside the dead-time
+## budget; he advances through it when the player is out of reach),
+## phase 2's introduction queue (inside its timeout), a due korvai,
+## phase 1's charge lesson (bounded: deflected once or thrown three
+## times), a due floor cast, the sweep roll, the pressure-forced
+## dash, the dash roll, then the weighted draw over the phrases
+## legal at the separation.
+func _tick_decide(delta: float) -> void:
 	var player := _player()
 	if player == null:
 		return
+	var dist := distance_to(player)
+	# Appointment re-arms (D55): a deferred appointment re-offers
+	# only once the player has been seen beyond the re-arm range.
+	if opening_charge_deferred and dist > Cfg.MAHISH_APPOINTMENT_REARM_RANGE:
+		opening_charge_deferred = false
+		opening_hold_time = 0.0
+	if intro_deferred and dist > Cfg.MAHISH_APPOINTMENT_REARM_RANGE:
+		intro_deferred = false
+		intro_hold_time = 0.0
 	if opening_pillar_pending:
 		if _start_pillar_cast(player):
 			opening_pillar_pending = false
@@ -547,30 +619,40 @@ func _tick_decide() -> void:
 			return
 	if kit.is_casting() and not _pillar_live():
 		return  # a floor cast is the phrase; he holds, facing, guarding
-	if opening_charge_pending:
-		var dist0 := distance_to(player)
-		if charge_gate_left <= 0.0 and _in_charge_band(dist0):
+	if opening_charge_pending and not opening_charge_deferred:
+		if charge_gate_left <= 0.0 and _in_charge_band(dist):
 			if start_charge("high"):
 				opening_charge_pending = false
+				opening_hold_time = 0.0
 				intro_step = 0  # the dip is the phase's second phrase
 			return
-		if dist0 > Cfg.MAHISH_CHARGE_MAX_RANGE:
+		if dist > Cfg.MAHISH_CHARGE_MAX_RANGE:
 			_enter_fight(FightState.ADVANCE)
-		return  # too close, or the gate closed: the opening waits
-	if fight_time < _rest_seconds():
+			return
+		if opening_hold_time < Cfg.MAHISH_APPOINTMENT_TIMEOUT:
+			return  # the appointment holds, inside its timeout
+		# The timeout is spent: the appointment defers to the book.
+		opening_charge_deferred = true
+		opening_hold_time = 0.0
+	if fight_time < _rest_seconds() and decide_dwell < _deadtime_budget():
+		# He closes while he waits (D55): the rest is time spent
+		# walking at the player, not posing - unless he is already
+		# in reach, where the rest is a held beat.
+		if dist > Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK:
+			_advance_toward(player, dist, delta)
 		return
-	var dist := distance_to(player)
-	if dist > Cfg.DUMMY_AGGRO_RANGE:
+	if dist > Cfg.MAHISH_AGGRO_RANGE:
 		return
-	if intro_step >= 0 and intro_step <= 2:
-		_tick_intro(player, dist)
-		return
+	if intro_step >= 0 and intro_step <= 2 and not intro_deferred:
+		if _tick_intro(player, dist):
+			return
+		# The queue deferred this tick: fall through to the book.
 	if _korvai_due() and start_korvai():
 		return
-	if current_phase() == 1 and not charge_deflected \
+	if current_phase() == 1 and not charge_deflected and high_uses < 3 \
 			and charge_gate_left <= 0.0 and _in_charge_band(dist):
 		if start_charge("high"):
-			return  # the lesson: the charge recurs until it is deflected once
+			return  # the lesson: the charge recurs until deflected once or thrown three times (D55)
 	if current_phase() == 2:
 		var due_id := _due_cast_id(player, dist)
 		if due_id != "" and _start_floor_cast(due_id, player):
@@ -579,6 +661,8 @@ func _tick_decide() -> void:
 			and randf() < Cfg.MAHISH_SWEEP_PICK_CHANCE:
 		if start_sweep():
 			return
+	if pressure and _try_dash_attack_forced(player, dist):
+		return  # pressure comes to get them (D55)
 	if dash_roll_armed:
 		dash_roll_armed = false
 		if _try_dash_attack(player, dist):
@@ -588,23 +672,42 @@ func _tick_decide() -> void:
 
 ## Phase 2's introduction queue: one new thing per phrase, in the
 ## design's order, each first use at teaching length, and nothing
-## else interleaved while the queue stands.
-func _tick_intro(player: Combatant, dist: float) -> void:
+## else interleaved while the queue stands. Returns true when the
+## queue consumed this decision (it fired, or it is holding inside
+## its appointment timeout, D55); on timeout it defers - the flag
+## stands, the hold clock resets - and returns false, so DECIDE
+## falls through to the ordinary book for this decision. The queue
+## re-arms at DECIDE once the player has been seen beyond the
+## re-arm range.
+func _tick_intro(player: Combatant, dist: float) -> bool:
 	match intro_step:
 		0:  # the horn-dip, one phrase after the opening high charge
 			if charge_gate_left <= 0.0 and peril_cooldown <= 0.0 and _in_charge_band(dist):
 				if start_charge("dip"):
 					intro_step = 1
+					intro_hold_time = 0.0
+					return true
 			elif dist > Cfg.MAHISH_CHARGE_MAX_RANGE:
 				_enter_fight(FightState.ADVANCE)
-			# in band with the gate closed: he holds for the gate
+				return true
+			# in band with the gate closed, or too close: he holds
+			# for the gate, inside the appointment timeout
 		1:  # the bloom, alone
 			if _start_floor_cast(Cfg.MAHISH_BLOOM_TEACHING_ID, player):
 				intro_step = 2
+				intro_hold_time = 0.0
+				return true
 		2:  # the ring, alone
 			if _start_floor_cast(Cfg.MAHISH_RING_TEACHING_ID, player):
 				intro_step = 3
 				phrases_at_intro_done = phase_phrases
+				intro_hold_time = 0.0
+				return true
+	if intro_hold_time < Cfg.MAHISH_APPOINTMENT_TIMEOUT:
+		return true  # the queue holds, inside its timeout
+	intro_deferred = true
+	intro_hold_time = 0.0
+	return false
 
 
 ## The weighted draw over the phrases legal at this separation,
@@ -619,6 +722,13 @@ func _draw_phrase(player: Combatant, dist: float) -> void:
 	var w_charge := 0.0
 	if charge_gate_left <= 0.0 and _in_charge_band(dist) and not _pillar_blocks_charge(player):
 		w_charge = float(weights["charge"])
+		if pressure:
+			# Pressure prefers the charge (D55): its weight reads
+			# as the table's maximum entry.
+			var table_max := 0.0
+			for key in weights.keys():
+				table_max = maxf(table_max, float(weights[key]))
+			w_charge = maxf(w_charge, table_max)
 	var total := w_horn + w_sword + w_delayed + w_charge
 	if total <= 0.0:
 		_enter_fight(FightState.ADVANCE)
@@ -675,6 +785,16 @@ func _start_chain_pass() -> bool:
 	return true
 
 
+## The approach step, shared by ADVANCE and by DECIDE's rest
+## (D55): toward the player at his move speed - 6.5 tiles/s in and
+## out of pressure, in every phase; the burst does not exist for
+## him (pressure_mode "neither").
+func _advance_toward(player: Combatant, dist: float, delta: float) -> void:
+	if dist > 0.001:
+		plane += (player.plane - plane) / dist * Cfg.MAHISH_MOVE_SPEED * delta
+		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+
+
 func _tick_advance(delta: float) -> void:
 	var player := _player()
 	if player == null:
@@ -683,14 +803,10 @@ func _tick_advance(delta: float) -> void:
 	var dist := distance_to(player)
 	# The approach stops when anything is on the table or the player
 	# leaves aggro; the decision itself runs at DECIDE.
-	if _anything_legal(player, dist) or dist > Cfg.DUMMY_AGGRO_RANGE:
+	if _anything_legal(player, dist) or dist > Cfg.MAHISH_AGGRO_RANGE:
 		_enter_fight(FightState.DECIDE)
 		return
-	if dist > 0.001:
-		# 5.0 tiles/s in and out of pressure, in every phase: the
-		# burst does not exist for him (pressure_mode "neither").
-		plane += (player.plane - plane) / dist * Cfg.MAHISH_MOVE_SPEED * delta
-		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	_advance_toward(player, dist, delta)
 
 
 func _anything_legal(player: Combatant, dist: float) -> bool:
@@ -822,10 +938,14 @@ func start_sweep() -> bool:
 	return true
 
 
-## The dash-attack (D33), his closure in phases 1 and 2: a gather,
-## then travel on the line locked at dash start toward the player's
-## position at dash start, stopping at the usual approach stop;
-## the follow-up is horn swing 1's silhouette at the D33 windup.
+## The dash-attack (D33 form, his overrides D55), his closure in
+## phases 1 and 2: a longer gather, then travel at 16.0 tiles/s on
+## the line locked at dash start. The travel terminates on
+## proximity to the player or on his travel cap only; the snapshot
+## destination is an aim point, re-aimed once at the travel's
+## midpoint, and never ends the travel. The follow-up is horn
+## swing 1's silhouette at his shortened windup, behind the
+## steering lunge (see _tick_windup_drift).
 func start_dash_attack() -> bool:
 	if dead or pip_state != PipState.FIGHTING:
 		return false
@@ -834,17 +954,21 @@ func start_dash_attack() -> bool:
 	var player := _player()
 	if player == null:
 		return false
-	dash_cooldown = Cfg.DASH_ATTACK_COOLDOWN / dash_attack_aggression  # from dash start (the dummy's idiom)
+	dash_cooldown = Cfg.MAHISH_DASH_COOLDOWN / dash_attack_aggression  # from dash start (the dummy's idiom)
 	var dist := distance_to(player)
 	var dir := (player.plane - plane) / dist if dist > 0.001 else Vector2.from_angle(facing_angle)
+	dash_dir = dir
 	dash_dest = (plane + dir * maxf(0.0, dist - (Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK))).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	dash_basis = maxf(0.0, dist - (Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK))
+	dash_traveled = 0.0
+	dash_reaimed = false
 	_note_phrase_started()
 	_enter_fight(FightState.DASH_GATHER)
 	return true
 
 
-## The decision-point dash roll (phases 1 and 2): the shipped band,
-## cooldown and roll at his aggression.
+## The decision-point dash roll (phases 1 and 2): the shipped band
+## and roll at his aggression, his own cooldown.
 func _try_dash_attack(player: Combatant, dist: float) -> bool:
 	if current_phase() >= 3 or dash_attack_aggression <= 0.0 or dash_cooldown > 0.0:
 		return false
@@ -855,22 +979,49 @@ func _try_dash_attack(player: Combatant, dist: float) -> bool:
 	return start_dash_attack()
 
 
-func _tick_dash_travel(_delta: float) -> void:
-	var to_dest := dash_dest - plane
-	var step_len := Cfg.DASH_ATTACK_SPEED * _delta
-	if to_dest.length() <= step_len:
-		plane = dash_dest
+## The pressure-forced dash (D55): while pressure stands the roll
+## is treated as a success - the same band, cooldown and phase
+## terms, no roll.
+func _try_dash_attack_forced(player: Combatant, dist: float) -> bool:
+	if current_phase() >= 3 or dash_attack_aggression <= 0.0 or dash_cooldown > 0.0:
+		return false
+	if dist < Cfg.DASH_ATTACK_MIN_RANGE or dist > Cfg.DASH_ATTACK_MAX_RANGE:
+		return false
+	return start_dash_attack()
+
+
+## The travel (D55): one midpoint re-aim of the aim point, which
+## re-sets the direction and nothing else; the travel ends on
+## proximity (the gap at or under MAHISH_DASH_PROXIMITY), on the
+## travel cap, or against the arena wall - never on arrival at the
+## aim point, initial or re-aimed.
+func _tick_dash_travel(delta: float) -> void:
+	var player := _player()
+	if not dash_reaimed and dash_basis > 0.0 and dash_traveled >= dash_basis * 0.5:
+		dash_reaimed = true
+		if player != null:
+			var dist := distance_to(player)
+			if dist > 0.001:
+				dash_dir = (player.plane - plane) / dist
+				dash_dest = (plane + dash_dir * maxf(0.0, dist - (Cfg.ENEMY_STRIKE_RANGE + APPROACH_SLACK))).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	var step_len := Cfg.MAHISH_DASH_SPEED * delta
+	var before := plane
+	plane = (plane + dash_dir * step_len).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	dash_traveled += plane.distance_to(before)
+	var arrived := plane.distance_to(before) < step_len * 0.5  # the wall ends it, as the charge's rule
+	if player != null and distance_to(player) <= Cfg.MAHISH_DASH_PROXIMITY:
+		arrived = true
+	if dash_traveled >= Cfg.MAHISH_DASH_MAX_TRAVEL:
+		arrived = true
+	if arrived:
 		# The follow-up: one light slash, horn swing 1's silhouette
-		# at the shortened D33 windup, a normal strike in every
+		# at his shortened windup, a normal strike in every
 		# respect, never perilous, and it never chains.
-		combo = [{"type": "slash", "windup": Cfg.DASH_ATTACK_WINDUP, "gap": 0.0, "heavy": false}]
+		combo = [{"type": "slash", "windup": Cfg.MAHISH_DASH_WINDUP, "gap": 0.0, "heavy": false}]
 		swing_index = 0
 		phrase_family = "dash"
 		attack_kind = "slash"
 		_enter_fight(FightState.WINDUP)
-	else:
-		plane += to_dest.normalized() * step_len
-		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 
 
 ## The riposte (the arm's answer): the horn head sweep, a slash at
@@ -879,6 +1030,8 @@ func _tick_dash_travel(_delta: float) -> void:
 ## reach band it fires in place; from there to RIPOSTE_RANGE the
 ## step form runs first; beyond it the arm fires with no riposte.
 func _start_riposte() -> void:
+	if fight_state == FightState.KORVAI:
+		return  # the riposte never fires into the scheduler's phrase (D55)
 	var target := _player()
 	if target == null:
 		return
@@ -1029,6 +1182,17 @@ func _tick_windup_drift(delta: float) -> void:
 	var player := _player()
 	if player == null:
 		return
+	if phrase_family == "dash":
+		# The dash follow-up's steering lunge (D55): the windup
+		# closes on the player's current position at lunge speed,
+		# stopping at body contact. His other windups drift at the
+		# standard rate below; this is the follow-up's alone.
+		var dist := distance_to(player)
+		var step_len := minf(Cfg.MAHISH_DASH_LUNGE_SPEED * delta, maxf(0.0, dist - (body_radius + player.body_radius)))
+		if step_len > 0.0 and dist > 0.001:
+			plane += (player.plane - plane) / dist * step_len
+			plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		return
 	var to_player := player.plane - plane
 	if to_player.length() <= Cfg.WINDUP_DRIFT_MIN_DIST:
 		return
@@ -1152,21 +1316,32 @@ func start_charge(kind: String) -> bool:
 
 
 ## Cast end: the direction locks, the rectangle anchors where he
-## stands, and the travel distance is the player's position at
-## this moment (plus the reach the rectangle carries).
+## stands, and the travel runs the locked line to the arena bound,
+## capped at MAHISH_CHARGE_MAX_TRAVEL (D55) - the player's position
+## no longer sets its length. The steering window opens here.
 func _begin_charge_travel() -> void:
 	charge_anchor = plane
 	charge_dir = Vector2.from_angle(facing_angle)
-	var player := _player()
-	charge_travel_dist = 0.0
-	if player != null:
-		charge_travel_dist = maxf(0.0, (player.plane - charge_anchor).dot(charge_dir)) + Cfg.KIT_CHARGE_REACH
+	charge_travel_dist = Cfg.MAHISH_CHARGE_MAX_TRAVEL
 	charge_traveled = 0.0
+	charge_steer_left = Cfg.MAHISH_CHARGE_STEER_TIME
 	charge_resolved = false
 	_enter_fight(FightState.CHARGE_TRAVEL)
 
 
 func _tick_charge_travel(delta: float) -> void:
+	# The steering (D55): for the travel's first steer-time seconds
+	# the locked direction bends toward the player's current
+	# bearing at the steer rate - a commitment curve, capped at
+	# about 0.28 rad in total, over before the travel's second half.
+	if charge_steer_left > 0.0:
+		var steer_target := _player()
+		if steer_target != null:
+			var want := angle_to(steer_target)
+			var bend := clampf(angle_difference(charge_dir.angle(), want),
+				-Cfg.MAHISH_CHARGE_STEER_RATE * delta, Cfg.MAHISH_CHARGE_STEER_RATE * delta)
+			charge_dir = charge_dir.rotated(bend)
+		charge_steer_left = maxf(0.0, charge_steer_left - delta)
 	var step_len := Cfg.MAHISH_CHARGE_SPEED * delta
 	charge_traveled += step_len
 	var before := plane
@@ -1261,12 +1436,20 @@ func start_korvai() -> bool:
 	return true
 
 
-func _tick_korvai(_delta: float) -> void:
+func _tick_korvai(delta: float) -> void:
 	# The abandonment trigger (PROPOSAL): fled past the flee range
 	# after at least one contact, the phrase suspends on the
 	# scheduler's terms - the decay hold and the samam resumption
 	# are the scheduler's own (D50).
-	if tala.is_korvai_suspended() or tala.korvai_contacts_fired() < 1:
+	if tala.is_korvai_suspended():
+		# During a suspension he advances (D55): the examiner walks
+		# back to the student who left the room, so the resumption
+		# starts in contact range instead of across the ford.
+		var fled := _player()
+		if fled != null:
+			_advance_toward(fled, distance_to(fled), delta)
+		return
+	if tala.korvai_contacts_fired() < 1:
 		return
 	var player := _player()
 	if player != null and distance_to(player) > Cfg.MAHISH_KORVAI_FLEE_RANGE:
@@ -1276,13 +1459,23 @@ func _tick_korvai(_delta: float) -> void:
 ## One beat's contact, resolved at once as his own move: the sword
 ## family's heavy slash at his tracked facing, the variation as
 ## his sweep or as a thrust at the heavy price (the swap changes
-## the answer, not the price).
+## the answer, not the price). Before the contact resolves he
+## steps (D55): a player beyond contact range is stepped to, by
+## enough to land at the step standoff, capped at the step
+## maximum - the trigger is the contact range itself, so no
+## parked band escapes the examination.
 func _on_korvai_contact(_index: int, contact: Dictionary) -> void:
 	if dead or pip_state != PipState.FIGHTING or fight_state != FightState.KORVAI:
 		return
 	var player := _player()
 	if player == null or player.dead:
 		return
+	var dist0 := distance_to(player)
+	if dist0 > Cfg.ENEMY_STRIKE_RANGE:
+		var step_len := minf(Cfg.MAHISH_KORVAI_STEP_MAX, dist0 - Cfg.MAHISH_KORVAI_STEP_STANDOFF)
+		if step_len > 0.0:
+			plane += (player.plane - plane) / dist0 * step_len
+			plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 	var kind := String(contact.get("kind", "slash"))
 	match kind:
 		"sweep":
@@ -1324,8 +1517,12 @@ func _on_korvai_ended(_reason: String) -> void:
 ## His guard covers the states he can fight from (the shipped
 ## grammar): DECIDE (which includes holding through a floor cast),
 ## ADVANCE, WINDUP, STRIKE, and the dash's gather and travel (the
-## dummy's dash rule). RECOVER, the charge states, the riposte
-## step and the KORVAI are open. Phase 3 guards nothing, ever.
+## dummy's dash rule). RECOVER, the charge states and the riposte
+## step are open. The KORVAI state is open except for one window
+## (D55): in phase 2 its count-in is guarded - the stance he holds
+## through the announcement is a guard - while in phase 3 the
+## count-in stays open with the rest of the phase. Phase 3 guards
+## nothing, ever.
 func is_guarding() -> bool:
 	if pip_state != PipState.FIGHTING:
 		return false
@@ -1335,6 +1532,8 @@ func is_guarding() -> bool:
 		FightState.DECIDE, FightState.ADVANCE, FightState.WINDUP, FightState.STRIKE, \
 				FightState.DASH_GATHER, FightState.DASH_TRAVEL:
 			return true
+		FightState.KORVAI:
+			return current_phase() == 2 and tala != null and tala.korvai_in_count_in()
 		_:
 			return false
 
@@ -1359,7 +1558,10 @@ func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String
 func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant) -> void:
 	if not dead and attacker != null and attacker.is_in_group("player"):
 		if kind == "block":
-			counted_blocks.append(0.0)
+			# No arm accrual during the korvai (D55): the arm
+			# resuming mid-examination would be a system collision.
+			if fight_state != FightState.KORVAI:
+				counted_blocks.append(0.0)
 		elif kind == "deflect":
 			# This defender's only "deflect" is his own arm firing.
 			_spawn_deflect_spark(attacker)
@@ -1418,6 +1620,10 @@ func _begin_transition() -> void:
 	opening_charge_pending = false  # re-armed by transition_ended for phase 2
 	opening_pillar_pending = false  # re-armed by transition_ended for phase 3
 	intro_step = -1
+	opening_charge_deferred = false  # the appointments start undeferred in a new phase (D55)
+	opening_hold_time = 0.0
+	intro_deferred = false
+	intro_hold_time = 0.0
 	_enter_fight(FightState.DECIDE)
 
 
@@ -1598,19 +1804,18 @@ func _update_head() -> void:
 
 ## The charge telegraph (the D42 rule at boss width): the ghost is
 ## the rectangle the travel will test - from his position along his
-## facing for the player's distance plus the reach - and the fill
-## grows along it with cast progress. The dip draws in the
-## perilous family. Both hide when the travel begins: the body is
-## the tell from there.
+## facing for the wall run (the travel cap or the arena bound,
+## D55) plus the reach - and the fill grows along it with cast
+## progress. The dip draws in the perilous family. Both hide when
+## the travel begins: the body is the tell from there.
 func _update_charge_telegraph() -> void:
 	if fight_state != FightState.CHARGE_CAST or dead:
 		charge_fill.visible = false
 		charge_ghost.visible = false
 		return
-	var player := _player()
-	var len_tiles := Cfg.KIT_CHARGE_REACH
-	if player != null:
-		len_tiles = maxf(0.0, (player.plane - plane).dot(Vector2.from_angle(facing_angle))) + Cfg.KIT_CHARGE_REACH
+	var dir0 := Vector2.from_angle(facing_angle)
+	var far := (plane + dir0 * Cfg.MAHISH_CHARGE_MAX_TRAVEL).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+	var len_tiles := plane.distance_to(far) + Cfg.KIT_CHARGE_REACH
 	var progress := clampf(fight_time / charge_cast_time, 0.0, 1.0) if charge_cast_time > 0.0 else 1.0
 	charge_ghost.polygon = _charge_rect_points(len_tiles)
 	charge_fill.polygon = _charge_rect_points(len_tiles * progress)

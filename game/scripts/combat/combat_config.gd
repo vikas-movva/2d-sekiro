@@ -714,13 +714,30 @@ const MAHISH_POSTURE_DECAY := 4.0     # pause is DUMMY_POSTURE_PAUSE (1.4)
 ## His tala: seven beats against the player's eight, realigning
 ## every 56 beats (D50's arithmetic).
 const MAHISH_CYCLE_BEATS := 7
-const MAHISH_MOVE_SPEED := 5.0        # in and out of pressure, all phases
-## Rests counted in beats (x TALA_BEAT): 2 beats between phrases,
-## 1 in desperation, and one full extra cycle (7 beats) before each
-## of the fight's first two phrases.
-const MAHISH_REST_BEATS := 2
+const MAHISH_MOVE_SPEED := 6.5        # in and out of pressure, all phases (D55: was 5.0)
+## Rests counted in beats (x TALA_BEAT): 1 beat between phrases,
+## 1 in desperation, and 2 extra beats before each of the fight's
+## first two phrases (D55: was 2 beats and a full extra 7-beat cycle).
+const MAHISH_REST_BEATS := 1
 const MAHISH_REST_BEATS_PHASE3 := 1
-const MAHISH_TEACHING_REST_BEATS := 7
+const MAHISH_TEACHING_REST_BEATS := 2
+## The dead-time budget (D55): at most this much DECIDE dwell,
+## accumulated across interruptions and zeroed only by a counted
+## phrase start, may pass between phrases once the player is in
+## aggro range. A riposte chain therefore cannot hold his book
+## shut past the budget, however often it interrupts the rest.
+const MAHISH_DEADTIME_BUDGET := 1.5          # 3 beats, phases 1 and 2
+const MAHISH_DEADTIME_BUDGET_PHASE3 := 1.0   # 2 beats
+## Appointments (D55): the phase 2 opening charge and the
+## introduction's steps may hold DECIDE for at most this long while
+## their condition is unmet; on timeout the appointment defers to
+## the ordinary book and re-arms only once the player has been seen
+## beyond the re-arm range. His aggro is arena-wide (the field's
+## diagonal is 19.8), read by DECIDE and the block-punish clock
+## instead of DUMMY_AGGRO_RANGE.
+const MAHISH_APPOINTMENT_TIMEOUT := 1.0      # 2 beats
+const MAHISH_APPOINTMENT_REARM_RANGE := 4.5
+const MAHISH_AGGRO_RANGE := 20.0
 ## The families, as rows on the shipped swing grammar (gaps ride the
 ## source combos' rows). Horn: combo A's silhouette with the sheet's
 ## cells (0.55 / 0.55 and the heavy hoof stamp at +0.05, PROPOSAL);
@@ -751,13 +768,15 @@ const MAHISH_WEIGHTS: Array[Dictionary] = [
 	{"horn": 25, "sword": 30, "delayed": 15, "charge": 30},
 	{"horn": 30, "sword": 30, "delayed": 25, "charge": 15},
 ]
-## One recover after any phrase (the shipped recover), and its
-## desperation form: 1.1 x 0.75 = 0.825, computed, as the sheet
-## states it. The phase 3 pattern gap is the same scaling on the
-## shipped gap: 0.8 x 0.75 = 0.6.
-const MAHISH_RECOVER := 1.1
+## One recover after any phrase: exactly 2 beats (D55: was 1.1).
+## The desperation recover is stated directly at 1 beat (D55: was
+## the computed 1.1 x 0.75 = 0.825), so no future change to the base
+## recover or the scale can move phase 3 off its dead-time budget.
+## The phase 3 pattern gap keeps the scale's other use: the shipped
+## gap 0.8 x 0.75 = 0.6, untouched.
+const MAHISH_RECOVER := 1.0
 const MAHISH_DESPERATION_SCALE := 0.75
-const MAHISH_RECOVER_PHASE3 := MAHISH_RECOVER * MAHISH_DESPERATION_SCALE
+const MAHISH_RECOVER_PHASE3 := 0.5
 const MAHISH_PATTERN_GAP_PHASE3 := DUMMY_PATTERN_GAP * MAHISH_DESPERATION_SCALE
 ## The sweep: the settled form with one parameter changed (radius,
 ## PROPOSAL, the boss design's number); windup, active, damage and
@@ -784,29 +803,62 @@ const MAHISH_RIPOSTE_STEP_MAX := 3.0  # PROPOSAL
 const MAHISH_CHARGE_WIDTH := 2.2
 const MAHISH_CHARGE_MIN_RANGE := 3.5  # PROPOSAL
 const MAHISH_CHARGE_MAX_RANGE := 9.0  # PROPOSAL
-const MAHISH_CHARGE_CAST := 1.2
-const MAHISH_CHARGE_CAST_TEACHING := 1.6
-const MAHISH_CHARGE_SPEED := 11.0     # PROPOSAL
+const MAHISH_CHARGE_CAST := 0.85          # D55 (was 1.2)
+const MAHISH_CHARGE_CAST_TEACHING := 1.15 # D55 (was 1.6)
+const MAHISH_CHARGE_SPEED := 14.0         # D55 (was 11.0, PROPOSAL)
 const MAHISH_DIP_DAMAGE := 30.0       # PROPOSAL (the boss design's number)
-const MAHISH_CHARGE_GATE := 5.0       # PROPOSAL
+const MAHISH_CHARGE_GATE := 4.0           # D55 (was 5.0, PROPOSAL)
 const MAHISH_CHARGE_STOPPED_RECOVER := 1.1
+## The travel's terminus (D55): no longer the player's cast-end
+## position. The charge runs the locked line to the arena bound,
+## capped at this many tiles, steering toward the player's current
+## bearing at the steer rate for the travel's first steer-time
+## seconds only (a commitment curve, capped at about 0.28 rad).
+const MAHISH_CHARGE_MAX_TRAVEL := 10.5
+const MAHISH_CHARGE_STEER_RATE := 0.8     # rad/s
+const MAHISH_CHARGE_STEER_TIME := 0.35    # s of travel
 ## The head-height tell as authored gather data (Requirement 11):
 ## the head's offset from his shoulder line, set by
 ## MAHISH_CHARGE_HEAD_SET_TIME into the cast and held to cast end.
 ## The two positions straddle the line, so the read is a sign test.
 const MAHISH_CHARGE_HEAD_HIGH := 0.40    # PROPOSAL, tiles above the line
 const MAHISH_CHARGE_HEAD_DIP := -0.10    # PROPOSAL, tiles below the line
-const MAHISH_CHARGE_HEAD_SET_TIME := 0.3
+const MAHISH_CHARGE_HEAD_SET_TIME := 0.20  # D55 (was 0.3)
+## The dash-attack, Mahish's own overrides (D55): the shared
+## DASH_ATTACK_* constants and the shared destination termination
+## stay the dummy's and Saran's, bit-identical. His gather coils
+## longer, his travel runs at the player's dash speed and ends on
+## proximity to the player or on his travel cap only (the aim
+## point, re-aimed once at the travel's midpoint, never ends it),
+## and his follow-up winds up shorter behind a steering lunge.
+const MAHISH_DASH_GATHER := 0.25
+const MAHISH_DASH_SPEED := 16.0
+const MAHISH_DASH_WINDUP := 0.30
+const MAHISH_DASH_COOLDOWN := 3.0
+const MAHISH_DASH_PROXIMITY := 1.2        # tiles: the travel ends at this gap
+const MAHISH_DASH_MAX_TRAVEL := 10.5      # tiles: the travel never runs further
+const MAHISH_DASH_LUNGE_SPEED := 14.0     # the follow-up windup's steering drift
 ## The korvai abandonment trigger (PROPOSAL): past this range, after
 ## at least one contact, he abandons the phrase to the scheduler's
 ## suspension terms.
 const MAHISH_KORVAI_FLEE_RANGE := 3.4   # PROPOSAL
-## His kit records (game/data/move_kit.json): the shipped bloom and
-## ring themselves, per-owner teaching variants that differ only in
-## cast_time, and his pillar (the generic ford_pillar at radius 1.5,
-## PROPOSAL; the generic record's 1.2 is untouched).
-const MAHISH_BLOOM_ID := "ember_bloom"
+## The korvai step (D55): at each contact beat, before the contact
+## resolves, a player beyond contact range is stepped to: he moves
+## toward their current position by enough to land at the standoff,
+## capped at the step maximum. The trigger is the contact range
+## itself, so no parked band escapes it.
+const MAHISH_KORVAI_STEP_MAX := 1.8
+const MAHISH_KORVAI_STEP_STANDOFF := 1.5
+## His kit records (game/data/move_kit.json): his own bloom and
+## ring records and their teaching variants (D55: the generic
+## ember_bloom / kolam_ring foundation records are no longer his;
+## they stay bit-identical for the kit lab), and his pillar (the
+## generic ford_pillar at radius 1.5, PROPOSAL; the generic
+## record's 1.2 is untouched). His caster's cycle gap is his own
+## (D55): 3.0 s against the global KIT_CYCLE_GAP 8.0.
+const MAHISH_BLOOM_ID := "ember_bloom_mahish"
 const MAHISH_BLOOM_TEACHING_ID := "ember_bloom_mahish_teaching"
-const MAHISH_RING_ID := "kolam_ring"
+const MAHISH_RING_ID := "kolam_ring_mahish"
 const MAHISH_RING_TEACHING_ID := "kolam_ring_mahish_teaching"
 const MAHISH_PILLAR_ID := "ford_pillar_mahish"
+const MAHISH_KIT_GAP := 3.0

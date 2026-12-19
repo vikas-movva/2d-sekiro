@@ -184,6 +184,17 @@ func korvai_active() -> bool:
 	return _korvai_active or _korvai_pending
 
 
+## In the count-in (D55): scheduled and not yet through the
+## count-in beats - pending, or active with no contact beat played
+## and the timeline still inside the count-in span. A reader only;
+## the timeline, suspension and resumption are untouched.
+func korvai_in_count_in() -> bool:
+	if _korvai_pending:
+		return true
+	return _korvai_active and _korvai_contacts_fired == 0 \
+		and _korvai_pos <= Cfg.KORVAI_COUNT_IN_BEATS
+
+
 func is_korvai_suspended() -> bool:
 	return _korvai_suspended
 

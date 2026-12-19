@@ -186,6 +186,7 @@ func _run() -> void:
 	await _run_d52_suite()
 	await _run_d53_suite()
 	await _run_d54_suite()
+	await _run_d55_suite()
 	_finish()
 
 
@@ -8185,7 +8186,7 @@ func _run_d44_suite() -> void:
 	check("D44 records: Pillar of the Ford loads as the design's record (pillar 1.2, fixed point, presence, drain 5.0, a miss restores 25 posture, no HP payload)",
 		pillar != null and pillar.shape == "pillar" and pillar.radius == 1.2 and pillar.anchor == "fixed_point"
 		and pillar.resolve_mode == "presence" and pillar.cast_time == 5.0 and pillar.hp_damage == 0.0 and pillar.posture_restore == 25.0)
-	check("D44 records: the kit carries the design's eight moves plus per-owner variants (INV-58, amended by D48: 11 records with Taksh's ring forms, amended by D51: 14 with Mahish's forms)", MoveKit.records().size() == 14)
+	check("D44 records: the kit carries the design's eight moves plus per-owner variants (INV-58, amended by D48: 11 records with Taksh's ring forms, amended by D51: 14 with Mahish's forms, amended by D55: 16 with Mahish's own floor records)", MoveKit.records().size() == 16)
 	check("D44 records: the new records' stored prices match the Cfg tier prices (INV-58)",
 		buffalo.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY and buffalo.posture_on_deflect == Cfg.DEFLECT_POSTURE_HEAVY
 		and slam.posture_on_caught == Cfg.BLOCK_POSTURE and slam.posture_on_deflect == Cfg.DEFLECT_POSTURE
@@ -9092,8 +9093,8 @@ func _run_d48_suite() -> void:
 	var ring1 := MoveKit.get_spec(Cfg.TAKSH_RING_ID)
 	var ring2 := MoveKit.get_spec(Cfg.TAKSH_RING_TIGHTENED_ID)
 	var ring3 := MoveKit.get_spec(Cfg.TAKSH_RING_TEACHING_ID)
-	check("D48 records: the kit carries eleven records - the eight moves plus Taksh's three ring variants (INV-107, amended by D51: fourteen with Mahish's forms)",
-		MoveKit.records().size() == 14 and ring1 != null and ring2 != null and ring3 != null)
+	check("D48 records: the kit carries eleven records - the eight moves plus Taksh's three ring variants (INV-107, amended by D51: fourteen with Mahish's forms, amended by D55: sixteen with Mahish's own floor records)",
+		MoveKit.records().size() == 16 and ring1 != null and ring2 != null and ring3 != null)
 	check("D48 records: teaching 1.8/3.2 cast 2.0, tightened 1.5/3.6 cast 1.8, tightened teaching 1.5/3.6 cast 2.0, cooldown 12.0 (INV-107)",
 		ring1.shape == "donut" and ring1.inner_radius == 1.8 and ring1.outer_radius == 3.2 and ring1.cast_time == 2.0 and ring1.cooldown == 12.0 and ring1.max_range == 3.2
 		and ring2.inner_radius == 1.5 and ring2.outer_radius == 3.6 and ring2.cast_time == 1.8 and ring2.cooldown == 12.0 and ring2.max_range == 3.6
@@ -9990,12 +9991,12 @@ func _run_d51_suite() -> void:
 	print("-- Mahish, the Buffalo King (D51) suite --")
 
 	# -- A: the numbers are Cfg data --------------------------------------------
-	check("D51 Cfg: Mahish 300 HP one reservoir / 100 posture per pip, decay 4.0 after the shipped pause, tala 7, advance 5.0 in and out of pressure (INV-122)",
+	check("D51 Cfg: Mahish 300 HP one reservoir / 100 posture per pip, decay 4.0 after the shipped pause, tala 7, advance 6.5 in and out of pressure (INV-122, amended by D55)",
 		Cfg.MAHISH_MAX_HP == 300.0 and Cfg.MAHISH_MAX_POSTURE == 100.0
 		and Cfg.MAHISH_POSTURE_DECAY == 4.0 and Cfg.MAHISH_CYCLE_BEATS == 7
-		and Cfg.MAHISH_MOVE_SPEED == 5.0)
-	check("D51 Cfg: rests in beats - 2 between phrases, 1 in desperation, 7 teaching before each of the first two phrases (INV-122)",
-		Cfg.MAHISH_REST_BEATS == 2 and Cfg.MAHISH_REST_BEATS_PHASE3 == 1 and Cfg.MAHISH_TEACHING_REST_BEATS == 7)
+		and Cfg.MAHISH_MOVE_SPEED == 6.5)
+	check("D51 Cfg: rests in beats - 1 between phrases, 1 in desperation, 2 teaching before each of the first two phrases (INV-122, amended by D55)",
+		Cfg.MAHISH_REST_BEATS == 1 and Cfg.MAHISH_REST_BEATS_PHASE3 == 1 and Cfg.MAHISH_TEACHING_REST_BEATS == 2)
 	var horn_ok := Cfg.MAHISH_HORN_FAMILY.size() == 3
 	if horn_ok:
 		var h0: Dictionary = Cfg.MAHISH_HORN_FAMILY[0]
@@ -10045,23 +10046,23 @@ func _run_d51_suite() -> void:
 			and int(p3["horn"]) == 30 and int(p3["sword"]) == 30 and int(p3["delayed"]) == 25 and int(p3["charge"]) == 15
 	check("D51 Cfg: weights per phase - P1 35/35/15/15, P2 25/30/15/30, P3 30/30/25/15 (the pair at the table's remainder, PROPOSAL) (INV-123)",
 		weights_ok)
-	check("D51 Cfg: one recover 1.1, desperation x0.75 computed - recover 0.825, pattern gap 0.6 (INV-123/132)",
-		Cfg.MAHISH_RECOVER == 1.1 and absf(Cfg.MAHISH_RECOVER_PHASE3 - 0.825) < 0.0001
+	check("D51 Cfg: one recover 1.0, desperation 0.5 read direct, pattern gap 0.6 (INV-123/132, amended by D55)",
+		Cfg.MAHISH_RECOVER == 1.0 and Cfg.MAHISH_RECOVER_PHASE3 == 0.5
 		and absf(Cfg.MAHISH_PATTERN_GAP_PHASE3 - 0.6) < 0.0001)
 	check("D51 Cfg: the sweep at radius 1.8 picked 20% inside 1.2; the arm 3 blocks in 2.5 s; the riposte step 3.0 inside 4.9 (INV-124/125)",
 		Cfg.MAHISH_SWEEP_RADIUS == 1.8 and Cfg.MAHISH_SWEEP_PICK_RANGE == 1.2 and Cfg.MAHISH_SWEEP_PICK_CHANCE == 0.20
 		and Cfg.MAHISH_ARM_WINDOW == 2.5 and Cfg.MAHISH_ARM_BLOCKS == 3
 		and Cfg.MAHISH_RIPOSTE_STEP_MAX == 3.0 and Cfg.MAHISH_RIPOSTE_RANGE == 4.9)
-	check("D51 Cfg: the charge pair - rectangle 2.2, band 3.5-9.0, cast 1.2 / teaching 1.6, speed 11.0, dip 30, gate 5.0, stopped recover 1.1 (INV-126)",
+	check("D51 Cfg: the charge pair - rectangle 2.2, band 3.5-9.0, cast 0.85 / teaching 1.15, speed 14.0, dip 30, gate 4.0, stopped recover 1.1 (INV-126, amended by D55)",
 		Cfg.MAHISH_CHARGE_WIDTH == 2.2 and Cfg.MAHISH_CHARGE_MIN_RANGE == 3.5 and Cfg.MAHISH_CHARGE_MAX_RANGE == 9.0
-		and Cfg.MAHISH_CHARGE_CAST == 1.2 and Cfg.MAHISH_CHARGE_CAST_TEACHING == 1.6
-		and Cfg.MAHISH_CHARGE_SPEED == 11.0 and Cfg.MAHISH_DIP_DAMAGE == 30.0
-		and Cfg.MAHISH_CHARGE_GATE == 5.0 and Cfg.MAHISH_CHARGE_STOPPED_RECOVER == 1.1)
-	check("D51 Cfg: the head tell as data - set by 0.3 s, high +0.40 tiles, dip -0.10 (INV-127)",
-		Cfg.MAHISH_CHARGE_HEAD_SET_TIME == 0.3 and Cfg.MAHISH_CHARGE_HEAD_HIGH == 0.40 and Cfg.MAHISH_CHARGE_HEAD_DIP == -0.10)
-	check("D51 Cfg: his record ids and the korvai flee range 3.4 (INV-129/130)",
-		Cfg.MAHISH_BLOOM_ID == "ember_bloom" and Cfg.MAHISH_BLOOM_TEACHING_ID == "ember_bloom_mahish_teaching"
-		and Cfg.MAHISH_RING_ID == "kolam_ring" and Cfg.MAHISH_RING_TEACHING_ID == "kolam_ring_mahish_teaching"
+		and Cfg.MAHISH_CHARGE_CAST == 0.85 and Cfg.MAHISH_CHARGE_CAST_TEACHING == 1.15
+		and Cfg.MAHISH_CHARGE_SPEED == 14.0 and Cfg.MAHISH_DIP_DAMAGE == 30.0
+		and Cfg.MAHISH_CHARGE_GATE == 4.0 and Cfg.MAHISH_CHARGE_STOPPED_RECOVER == 1.1)
+	check("D51 Cfg: the head tell as data - set by 0.2 s, high +0.40 tiles, dip -0.10 (INV-127, amended by D55)",
+		Cfg.MAHISH_CHARGE_HEAD_SET_TIME == 0.2 and Cfg.MAHISH_CHARGE_HEAD_HIGH == 0.40 and Cfg.MAHISH_CHARGE_HEAD_DIP == -0.10)
+	check("D51 Cfg: his record ids and the korvai flee range 3.4 (INV-129/130, amended by D55)",
+		Cfg.MAHISH_BLOOM_ID == "ember_bloom_mahish" and Cfg.MAHISH_BLOOM_TEACHING_ID == "ember_bloom_mahish_teaching"
+		and Cfg.MAHISH_RING_ID == "kolam_ring_mahish" and Cfg.MAHISH_RING_TEACHING_ID == "kolam_ring_mahish_teaching"
 		and Cfg.MAHISH_PILLAR_ID == "ford_pillar_mahish" and Cfg.MAHISH_KORVAI_FLEE_RANGE == 3.4)
 
 	# -- B: the records -----------------------------------------------------------
@@ -10071,24 +10072,33 @@ func _run_d51_suite() -> void:
 	var ring_t := MoveKit.get_spec(Cfg.MAHISH_RING_TEACHING_ID)
 	var pillar_m := MoveKit.get_spec(Cfg.MAHISH_PILLAR_ID)
 	var pillar_g := MoveKit.get_spec("ford_pillar")
-	check("D51 records: the kit carries fourteen records - the shipped eleven plus Mahish's three (INV-129/134)",
-		MoveKit.records().size() == 14 and bloom != null and bloom_t != null and ring != null and ring_t != null and pillar_m != null)
-	check("D51 records: the shipped bloom and ring are untouched - circle 3.0 cast 1.4, donut 1.5/4.0 cast 1.6, payload 28 HP / 20 posture (the sheet's supersession clause: the shipped records govern) (INV-129)",
-		bloom.shape == "circle" and bloom.radius == 3.0 and bloom.cast_time == 1.4 and bloom.hp_damage == 28.0 and bloom.posture_on_caught == 20.0
-		and ring.shape == "donut" and ring.inner_radius == 1.5 and ring.outer_radius == 4.0 and ring.cast_time == 1.6
+	check("D51 records: the kit carries sixteen records - the shipped eleven plus Mahish's five (INV-129/134, amended by D55)",
+		MoveKit.records().size() == 16 and bloom != null and bloom_t != null and ring != null and ring_t != null and pillar_m != null)
+	check("D51 records: Mahish's own bloom and ring - circle 3.0 cast 0.95 band 3.0, donut 1.5/4.0 cast 1.10 band 5.5, payload 28 HP / 20 posture, cooldowns 6.0 (INV-129, amended by D55)",
+		bloom.shape == "circle" and bloom.radius == 3.0 and bloom.cast_time == 0.95 and bloom.cooldown == 6.0 and bloom.max_range == 3.0
+		and bloom.hp_damage == 28.0 and bloom.posture_on_caught == 20.0
+		and ring.shape == "donut" and ring.inner_radius == 1.5 and ring.outer_radius == 4.0 and ring.cast_time == 1.10
+		and ring.cooldown == 6.0 and ring.max_range == 5.5
 		and ring.hp_damage == 28.0 and ring.posture_on_caught == 20.0)
-	var teach_ok := true
+	var bloom_g := MoveKit.get_spec("ember_bloom")
+	var ring_g := MoveKit.get_spec("kolam_ring")
+	check("D51 records: the generic bloom and ring are untouched - cast 1.4 / 1.6, cooldown 9.0, ring band 4.0, payload 28 / 20 (INV-129, amended by D55)",
+		bloom_g.cast_time == 1.4 and bloom_g.cooldown == 9.0 and bloom_g.hp_damage == 28.0 and bloom_g.posture_on_caught == 20.0
+		and ring_g.cast_time == 1.6 and ring_g.cooldown == 9.0 and ring_g.max_range == 4.0
+		and ring_g.hp_damage == 28.0 and ring_g.posture_on_caught == 20.0)
+	var teach_ok := bloom_t.cast_time == 1.30 and ring_t.cast_time == 1.40 \
+		and bloom_t.max_range == bloom.max_range and ring_t.max_range == 4.0
 	for pair in [[bloom, bloom_t], [ring, ring_t]]:
 		var base: MoveSpec = pair[0]
 		var teach: MoveSpec = pair[1]
-		teach_ok = teach_ok and teach.cast_time == 2.0 and teach.shape == base.shape and teach.anchor == base.anchor \
+		teach_ok = teach_ok and teach.cast_time != base.cast_time and teach.shape == base.shape and teach.anchor == base.anchor \
 			and teach.motion == base.motion and teach.resolve_mode == base.resolve_mode \
 			and teach.parry_class == base.parry_class and teach.tier == base.tier \
 			and teach.hp_damage == base.hp_damage and teach.posture_on_caught == base.posture_on_caught \
 			and teach.posture_on_deflect == base.posture_on_deflect and teach.knockback_tiles == base.knockback_tiles \
-			and teach.cooldown == base.cooldown and teach.min_range == base.min_range and teach.max_range == base.max_range \
+			and teach.cooldown == base.cooldown and teach.min_range == base.min_range \
 			and teach.radius == base.radius and teach.inner_radius == base.inner_radius and teach.outer_radius == base.outer_radius
-	check("D51 records: the teaching variants differ from the shipped records only in cast_time 2.0 (INV-129)", teach_ok)
+	check("D51 records: the teaching variants differ from Mahish's records only in cast_time 1.30 / 1.40 - and the ring teaching keeps the shipped 4.0 band (INV-129, amended by D55)", teach_ok)
 	check("D51 records: Mahish's pillar is the generic at radius 1.5 (PROPOSAL) - presence, drain 5.0, restore 25; the generic's 1.2 is untouched (INV-134)",
 		pillar_m.shape == "pillar" and pillar_m.radius == 1.5 and pillar_m.anchor == "fixed_point"
 		and pillar_m.resolve_mode == "presence" and pillar_m.cast_time == 5.0 and pillar_m.posture_restore == 25.0
@@ -10132,9 +10142,9 @@ func _run_d51_suite() -> void:
 	boss.start_horn()
 	var m := await _d51_measure_phrase(boss, pc, 1.5)
 	var w: Array = m["windups"]
-	check("D51 horn: three swings at 0.55 / 0.55 / 0.60, prices 18 / 18 / 28, recover 1.1 (windups %s, HP %.0f, recover %.2f, INV-123)" % [w, pc.hp, float(m["recover"])],
+	check("D51 horn: three swings at 0.55 / 0.55 / 0.60, prices 18 / 18 / 28, recover 1.0 (windups %s, HP %.0f, recover %.2f, INV-123, amended by D55)" % [w, pc.hp, float(m["recover"])],
 		w.size() == 3 and absf(float(w[0]) - 0.55) <= 0.05 and absf(float(w[1]) - 0.55) <= 0.05 and absf(float(w[2]) - 0.60) <= 0.05
-		and pc.hp == pc.max_hp - 64.0 and absf(float(m["recover"]) - 1.1) <= 0.06)
+		and pc.hp == pc.max_hp - 64.0 and absf(float(m["recover"]) - 1.0) <= 0.06)
 	await _d51_teardown(fx)
 
 	fx = _d51_fixture(Vector2(9.5, 8))
@@ -10144,9 +10154,9 @@ func _run_d51_suite() -> void:
 	boss.start_sword()
 	m = await _d51_measure_phrase(boss, pc, 1.5)
 	w = m["windups"]
-	check("D51 sword: two swings at 0.55 / 0.60, prices 18 / 28, recover 1.1 (windups %s, HP %.0f, INV-123)" % [w, pc.hp],
+	check("D51 sword: two swings at 0.55 / 0.60, prices 18 / 28, recover 1.0 (windups %s, HP %.0f, INV-123, amended by D55)" % [w, pc.hp],
 		w.size() == 2 and absf(float(w[0]) - 0.55) <= 0.05 and absf(float(w[1]) - 0.60) <= 0.05
-		and pc.hp == pc.max_hp - 46.0 and absf(float(m["recover"]) - 1.1) <= 0.06)
+		and pc.hp == pc.max_hp - 46.0 and absf(float(m["recover"]) - 1.0) <= 0.06)
 	await _d51_teardown(fx)
 
 	fx = _d51_fixture(Vector2(9.5, 8))
@@ -10168,8 +10178,8 @@ func _run_d51_suite() -> void:
 	await step(1)
 	var spans := await _d51_spans(boss, pc, 1.5, 2400, 3, true)
 	var ds: Array = spans["decides"]
-	check("D51 rests: the first two phrases wait (2 + 7) beats = 4.5 s, the third rests 2 beats = 1.0 s (rests %s, INV-122)" % [ds],
-		ds.size() >= 3 and absf(float(ds[0]) - 4.5) <= 0.15 and absf(float(ds[1]) - 4.5) <= 0.15 and absf(float(ds[2]) - 1.0) <= 0.12)
+	check("D51 rests: the first two phrases wait (1 + 2) beats = 1.5 s, the third rests 1 beat = 0.5 s (rests %s, INV-122, amended by D55)" % [ds],
+		ds.size() >= 3 and absf(float(ds[0]) - 1.5) <= 0.15 and absf(float(ds[1]) - 1.5) <= 0.15 and absf(float(ds[2]) - 0.5) <= 0.12)
 	await _d51_teardown(fx)
 
 	# -- E: the sweep at his radius ------------------------------------------------------
@@ -10292,8 +10302,8 @@ func _run_d51_suite() -> void:
 	var close_rate := 0.0
 	if adv_count > 1:
 		close_rate = (first_dist - last_dist) / (float(adv_count - 1) / FPS)
-	check("D51 pressure: he closes at his advance 5.0, never the 9.0 burst - NEITHER as behavior (rate %.2f tiles/s over %d advance frames, INV-122)" % [close_rate, adv_count],
-		close_rate >= 4.0 and close_rate <= 6.5)
+	check("D51 pressure: he closes at his advance 6.5, never the 9.0 burst - NEITHER as behavior (rate %.2f tiles/s over %d advance frames, INV-122, amended by D55)" % [close_rate, adv_count],
+		close_rate >= 5.5 and close_rate <= 7.5)
 	await _d51_teardown(fx)
 
 	# -- H: the charge pair -------------------------------------------------------------------
@@ -10326,12 +10336,12 @@ func _run_d51_suite() -> void:
 			ride += 1
 			if use == 0 and gate_after_first < 0.0 and boss.fight_state == Mahish.FightState.RECOVER:
 				gate_after_first = boss.charge_gate_left
-	check("D51 charge: the first three casts run teaching, teaching, standard - 1.6 / 1.6 / 1.2 (spans %s, INV-126/128)" % [cast_spans],
-		cast_spans.size() == 3 and absf(float(cast_spans[0]) - 1.6) <= 0.06 and absf(float(cast_spans[1]) - 1.6) <= 0.06 and absf(float(cast_spans[2]) - 1.2) <= 0.06)
-	check("D51 charge: the head tell reads 0.0 before 0.3 s and +0.40 once set, held to cast end (early %.2f, late %.2f, INV-127)" % [head_early, head_late],
+	check("D51 charge: the first three casts run teaching, teaching, standard - 1.15 / 1.15 / 0.85 (spans %s, INV-126/128, amended by D55)" % [cast_spans],
+		cast_spans.size() == 3 and absf(float(cast_spans[0]) - 1.15) <= 0.06 and absf(float(cast_spans[1]) - 1.15) <= 0.06 and absf(float(cast_spans[2]) - 0.85) <= 0.06)
+	check("D51 charge: the head tell reads 0.0 before 0.2 s and +0.40 once set, held to cast end (early %.2f, late %.2f, INV-127, amended by D55)" % [head_early, head_late],
 		head_early == 0.0 and head_late == Cfg.MAHISH_CHARGE_HEAD_HIGH)
-	check("D51 charge: the shared gate starts at the resolution - 5.0 on the clock as the recover opens (gate %.2f, INV-126)" % gate_after_first,
-		gate_after_first > 4.5)
+	check("D51 charge: the shared gate starts at the resolution - 4.0 on the clock as the recover opens (gate %.2f, INV-126, amended by D55)" % gate_after_first,
+		gate_after_first > 3.5)
 	await _d51_teardown(fx)
 
 	fx = _d51_fixture(Vector2(14, 8))
@@ -10393,9 +10403,9 @@ func _run_d51_suite() -> void:
 	await step(2)
 	boss.start_charge("high")
 	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.CHARGE_TRAVEL, 200)
-	pc.plane = Vector2(11, 9.15)  # abeam outside the half-width (1.15 > 1.1)
+	pc.plane = Vector2(11, 10.2)  # abeam 2.2 out: the capped steer bend (0.8 rad/s for 0.35 s) cannot pull the rectangle's edge across
 	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 300)
-	check("D51 charge (geometry): 1.15 tiles abeam is outside the rectangle - the travel completes untouched (HP %.0f, INV-126)" % pc.hp,
+	check("D51 charge (geometry): 2.2 tiles abeam is outside even the steered rectangle - the travel completes untouched (HP %.0f, INV-126/149, amended by D55)" % pc.hp,
 		pc.hp == pc.max_hp)
 	await _d51_teardown(fx)
 
@@ -10524,7 +10534,12 @@ func _run_d51_suite() -> void:
 		boss.posture == 34.0)
 	await _d51_teardown(fx)
 
-	# J3a: the high stance's variation is his sweep, told by its radius.
+	# J3a: the high stance's variation is his sweep, told by its price.
+	# D55 re-base: the korvai step closes him to the 1.5 standoff on
+	# every contact beat, so at 1.75 tiles all eighteen contacts now
+	# land; the variation still reads by its own price (22 against
+	# the slashes' 28). HP and posture are topped up per frame (the
+	# J4 pattern) and the per-frame HP loss is collected instead.
 	fx = _d51_fixture(Vector2(9.5, 8))
 	pc = fx["player"]
 	boss = fx["boss"]
@@ -10536,10 +10551,29 @@ func _run_d51_suite() -> void:
 	boss.tala.korvai_contact.connect(func(_idx: int, _contact: Dictionary) -> void: contact_count[0] = int(contact_count[0]) + 1)
 	pc.plane = boss.plane + Vector2(1.75, 0)
 	pc.hp = pc.max_hp
+	var j3_boss_x := boss.plane.x
 	boss.start_korvai()
-	var j3_done := await wait_until(func() -> bool: return (taps["korvai_ended"] as Array).size() > 0, 1700)
-	check("D51 korvai (high): at 1.75 tiles the slashes pass and only the variation lands - his sweep at radius 1.8 for 22 (HP %.0f, contacts %d, ended %s, INV-130)" % [pc.hp, int(contact_count[0]), taps["korvai_ended"]],
-		j3_done and pc.hp == pc.max_hp - 22.0 and int(contact_count[0]) == 18 and (taps["korvai_ended"] as Array).has("completed"))
+	var j3_deltas: Array = []
+	var j3_frames := 0
+	while (taps["korvai_ended"] as Array).is_empty() and j3_frames < 1700:
+		pc.plane = boss.plane + Vector2(1.75, 0)
+		var lost := pc.max_hp - pc.hp
+		if lost > 0.0:
+			j3_deltas.append(lost)
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		await step(1)
+		j3_frames += 1
+	var n28 := 0
+	var n22 := 0
+	for d in j3_deltas:
+		if absf(float(d) - 28.0) < 0.01:
+			n28 += 1
+		elif absf(float(d) - 22.0) < 0.01:
+			n22 += 1
+	check("D51 korvai (high): the step closes him to the standoff and every contact lands - seventeen slashes at 28 and the variation sweep at 22 (28s %d, 22s %d, contacts %d, ended %s, boss x %.2f to %.2f, INV-130/151, amended by D55)" % [n28, n22, int(contact_count[0]), taps["korvai_ended"], j3_boss_x, boss.plane.x],
+		(taps["korvai_ended"] as Array).has("completed") and int(contact_count[0]) == 18 and n28 == 17 and n22 == 1
+		and boss.plane.x > j3_boss_x + 1.0)
 	await _d51_teardown(fx)
 
 	# J4: fleeing the phrase suspends it; returning resumes it at the samam.
@@ -10598,7 +10632,7 @@ func _run_d51_suite() -> void:
 	boss.apply_posture(boss.max_posture)
 	var k1 := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.STAGGERED, 120)
 	check("D51 transition: a break mid-charge cancels it - no travel resolves, the kind clears, the interrupted charge starts its gate (kind '%s', state %s, gate %.2f, INV-131)" % [boss.charge_kind, boss.fight_state, boss.charge_gate_left],
-		k1 and boss.charge_kind == "" and boss.fight_state == Mahish.FightState.DECIDE and boss.charge_gate_left > 4.5)
+		k1 and boss.charge_kind == "" and boss.fight_state == Mahish.FightState.DECIDE and boss.charge_gate_left > 3.5)
 	await _d51_teardown(fx)
 
 	fx = _d51_fixture(Vector2(14, 8))
@@ -10611,12 +10645,20 @@ func _run_d51_suite() -> void:
 	pressed = false
 	stop_guard = 0
 	while boss.fight_state != Mahish.FightState.RECOVER and stop_guard < 400:
+		pc.facing_angle = PI  # D55 scaffolding: the unlocked facing drifts to the idle aim over the longer cast; the guard's bearing must hold (the check's subject is untouched)
 		await step(1)
 		stop_guard += 1
 		if boss.fight_state == Mahish.FightState.CHARGE_TRAVEL and not pressed and boss.distance_to(pc) <= 2.0:
 			Input.action_press("deflect")
 			pressed = true
 	Input.action_release("deflect")
+	# D55 scaffolding note: the deflect's shove slide must settle
+	# before the deathblow pin, or the slide carries him out of the
+	# player's strike range during the swing's windup and the blow
+	# whiffs (the faster charge travel changed the frame alignment
+	# this fixture silently relied on). The check's subject - the
+	# transition clock freeze - is untouched.
+	await step(30)
 	await _d51_deathblow(boss, pc)
 	await wait_until(func() -> bool: return int(taps["began"]) >= 1, 300)
 	var gate1 := boss.charge_gate_left
@@ -10628,7 +10670,7 @@ func _run_d51_suite() -> void:
 	var gate2 := boss.charge_gate_left
 	var beats2 := boss.tala.beat_count
 	check("D51 transition: the gate clock and the beat clock hold across the fall and the rise - nothing resolves in the span (gate %.3f to %.3f, beats %d to %d, INV-131)" % [gate1, gate2, beats1, beats2],
-		absf(gate1 - gate2) <= 0.05 and beats1 == beats2 and gate1 > 4.0)
+		absf(gate1 - gate2) <= 0.05 and beats1 == beats2 and gate1 > 3.4)
 	await _d51_teardown(fx)
 
 	fx = _d51_fixture(Vector2(9.5, 8))
@@ -10755,8 +10797,8 @@ func _run_d51_suite() -> void:
 	var crs: Array = spans["recovers"]
 	var cds: Array = spans["decides"]
 	var cws: Array = spans["windups"]
-	check("D51 phase 3: a family phrase runs two passes - gap 0.6 between them, recover 0.825 after, rest one beat 0.5 (windups %d, recovers %s, rests %s, INV-132)" % [cws.size(), crs, cds],
-		cws.size() >= 5 and crs.size() >= 2 and absf(float(crs[0]) - 0.6) <= 0.05 and absf(float(crs[1]) - 0.825) <= 0.06
+	check("D51 phase 3: a family phrase runs two passes - gap 0.6 between them, recover 0.5 after, rest one beat 0.5 (windups %d, recovers %s, rests %s, INV-132, amended by D55)" % [cws.size(), crs, cds],
+		cws.size() >= 5 and crs.size() >= 2 and absf(float(crs[0]) - 0.6) <= 0.05 and absf(float(crs[1]) - 0.5) <= 0.06
 		and cds.size() >= 1 and absf(float(cds[0]) - 0.5) <= 0.1)
 	await _d51_teardown(fx)
 
@@ -11321,3 +11363,312 @@ func _run_d54_suite() -> void:
 	for stub in [a, b, c, d, e]:
 		stub.queue_free()
 	await step(2)
+
+
+# -- D55: the Mahish redesign -------------------------------------------------
+# The gate-passed redesign (decisions D55): whole-beat rests, the
+# hard dead-time budget with the dwell clock, appointment timeouts,
+# the charge and dash reworks, his own floor records, the per-caster
+# kit gap, and the korvai step and count-in guard. Fixtures follow
+# the D51 pattern.
+
+func _run_d55_suite() -> void:
+	print("-- Mahish redesign (D55) suite --")
+
+	# -- the numbers are Cfg data -------------------------------------------------
+	check("D55 Cfg: the cadence terms - dead-time budgets 1.5 / 1.0, appointment timeout 1.0, re-arm range 4.5, aggro 20.0, kit gap 3.0 (INV-147/148/153)",
+		Cfg.MAHISH_DEADTIME_BUDGET == 1.5 and Cfg.MAHISH_DEADTIME_BUDGET_PHASE3 == 1.0
+		and Cfg.MAHISH_APPOINTMENT_TIMEOUT == 1.0 and Cfg.MAHISH_APPOINTMENT_REARM_RANGE == 4.5
+		and Cfg.MAHISH_AGGRO_RANGE == 20.0 and Cfg.MAHISH_KIT_GAP == 3.0)
+	check("D55 Cfg: the charge rework - travel cap 10.5, steering 0.8 rad/s held for 0.35 s (INV-149)",
+		Cfg.MAHISH_CHARGE_MAX_TRAVEL == 10.5 and Cfg.MAHISH_CHARGE_STEER_RATE == 0.8 and Cfg.MAHISH_CHARGE_STEER_TIME == 0.35)
+	check("D55 Cfg: the dash overrides - gather 0.25, speed 16.0, follow-up windup 0.30, cooldown 3.0, proximity 1.2, cap 10.5, lunge 14.0 (INV-150)",
+		Cfg.MAHISH_DASH_GATHER == 0.25 and Cfg.MAHISH_DASH_SPEED == 16.0 and Cfg.MAHISH_DASH_WINDUP == 0.30
+		and Cfg.MAHISH_DASH_COOLDOWN == 3.0 and Cfg.MAHISH_DASH_PROXIMITY == 1.2
+		and Cfg.MAHISH_DASH_MAX_TRAVEL == 10.5 and Cfg.MAHISH_DASH_LUNGE_SPEED == 14.0)
+	check("D55 Cfg: the korvai step - maximum 1.8 onto a 1.5 standoff (INV-151)",
+		Cfg.MAHISH_KORVAI_STEP_MAX == 1.8 and Cfg.MAHISH_KORVAI_STEP_STANDOFF == 1.5)
+
+	# -- the per-caster kit gap ------------------------------------------------------
+	var fx := _d51_fixture(Vector2(9.5, 8))
+	var pc := fx["player"] as Player
+	var boss := fx["boss"] as Mahish
+	await step(2)
+	check("D55 kit gap: Mahish's caster carries his own 3.0 s gap; a fresh caster carries the shipped default (INV-153)",
+		boss.kit.gap_seconds == Cfg.MAHISH_KIT_GAP and KitCaster.new().gap_seconds == Cfg.KIT_CYCLE_GAP)
+	await _d51_teardown(fx)
+
+	# -- the lockout is impossible: the dwell clock outlasts a riposte chain -----------
+	# QA-11's case: a player who never stops attacking. The shipped
+	# rest reads fight_time, which restarts at every state entry,
+	# so a riposte interrupting DECIDE restarts the teaching rest
+	# and no counted phrase ever starts. The dwell clock is zeroed
+	# only by a counted phrase and never by a state change, so the
+	# accumulated dwell crosses the budget across visits however
+	# often the arm interrupts, and his book fires.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var max_dwell := 0.0
+	var feed := 0
+	for i in 2400:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		boss.hp = boss.max_hp
+		boss.posture = 0.0
+		feed += 1
+		if feed >= 20 and boss.fight_state == Mahish.FightState.DECIDE and boss.pip_state == MultiPipEnemy.PipState.FIGHTING:
+			boss.take_strike(12.0, 8.0, pc, false)
+			feed = 0
+		await step(1)
+		max_dwell = maxf(max_dwell, boss.decide_dwell)
+	check("D55 lockout: against a nonstop attacker his book still fires - phrases start and the DECIDE dwell never passes the budget (phrases %d, max dwell %.3f, INV-147)" % [boss.phrases_started, max_dwell],
+		boss.phrases_started >= 2 and max_dwell <= Cfg.MAHISH_DEADTIME_BUDGET + 0.05)
+	await _d51_teardown(fx)
+
+	# -- the appointments time out -----------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	var phrases0 := boss.phrases_started
+	var saw_charge_defer := false
+	var appt_frames := 0
+	while boss.phrases_started <= phrases0 and appt_frames < 300:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		pc.hp = pc.max_hp
+		await step(1)
+		appt_frames += 1
+		saw_charge_defer = saw_charge_defer or boss.opening_charge_deferred
+	check("D55 appointments: parked inside the charge band, the opening charge times out and defers, and a phrase starts inside 5 s (frames %d, charge deferred %s, INV-148)" % [appt_frames, saw_charge_defer],
+		boss.phrases_started > phrases0 and saw_charge_defer)
+	await _d51_teardown(fx)
+
+	# The intro dip's own wait: the opening charge has fired (the
+	# player stood in the band for it), then the player closes
+	# inside the band and the dip's gate is still shut - the dip
+	# holds inside its timeout, defers, and the book moves on.
+	fx = _d51_fixture(Vector2(13, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	phrases0 = boss.phrases_started
+	var saw_intro_defer := false
+	appt_frames = 0
+	while appt_frames < 600:
+		if boss.intro_step < 0 and not boss.opening_charge_deferred:
+			pc.plane = Vector2(13, 8)  # in the band: the opening charge must fire first
+		else:
+			pc.plane = boss.plane + Vector2(1.5, 0)
+		pc.hp = pc.max_hp
+		await step(1)
+		appt_frames += 1
+		saw_intro_defer = saw_intro_defer or boss.intro_deferred
+	check("D55 appointments: with the opening charge fired and the player then parked inside the band, the intro dip times out and defers and the book moves on (frames %d, intro deferred %s, phrases %d to %d, INV-148)" % [appt_frames, saw_intro_defer, phrases0, boss.phrases_started],
+		saw_intro_defer and boss.phrases_started >= phrases0 + 2)
+	await _d51_teardown(fx)
+
+	# -- the charge: the retreat is run down, the run ends at the cap -------------------
+	fx = _d51_fixture(Vector2(13, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_charge("high")
+	var ride := 0
+	while boss.fight_state != Mahish.FightState.RECOVER and ride < 400:
+		pc.plane.x = minf(15.0, pc.plane.x + 8.0 / FPS)
+		await step(1)
+		ride += 1
+	check("D55 charge: a player retreating at full speed is still run down at the wall and priced 28 (HP %.0f, boss x %.2f, INV-149)" % [pc.hp, boss.plane.x],
+		boss.fight_state == Mahish.FightState.RECOVER and pc.hp == pc.max_hp - 28.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.plane = Vector2(2, 8)
+	boss.start_charge("high")
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.CHARGE_TRAVEL, 200)
+	pc.plane = Vector2(2, 2)  # abeam and behind the locked line: the run is unobstructed
+	var cap_ok := await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 400)
+	check("D55 charge: an unobstructed run ends at the 10.5 travel cap, not at the wall and not at a snapshot (traveled %.2f, boss x %.2f, INV-149)" % [boss.charge_traveled, boss.plane.x],
+		cap_ok and boss.charge_traveled >= 10.2 and boss.charge_traveled <= 10.8 and boss.plane.x >= 12.2 and boss.plane.x <= 12.8)
+	await _d51_teardown(fx)
+
+	# -- the dash: proximity ends one travel, the cap the other --------------------------
+	fx = _d51_fixture(Vector2(11.4, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_dash_attack()
+	var dash_travel_at_windup := -1.0
+	var dash_frames := 0
+	while pc.hp == pc.max_hp and dash_frames < 240:
+		pc.plane.x = minf(15.0, pc.plane.x + 8.0 / FPS)
+		await step(1)
+		dash_frames += 1
+		if dash_travel_at_windup < 0.0 and boss.fight_state == Mahish.FightState.WINDUP:
+			dash_travel_at_windup = boss.dash_traveled
+	check("D55 dash: a player fleeing directly away at full speed is caught - proximity ends the travel and the steering lunge lands the follow-up for 18 (HP %.0f, traveled %.2f, INV-150)" % [pc.hp, dash_travel_at_windup],
+		pc.hp == pc.max_hp - 18.0 and dash_travel_at_windup > 0.0 and dash_travel_at_windup < 10.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(10.66, 10.66))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.plane = Vector2(5, 5)
+	pc.plane = Vector2(10.66, 10.66)
+	boss.start_dash_attack()
+	dash_travel_at_windup = -1.0
+	var gap_at_windup := -1.0
+	dash_frames = 0
+	while pc.hp == pc.max_hp and dash_frames < 300:
+		pc.plane = (pc.plane + Vector2(0.7071, 0.7071) * (8.0 / FPS)).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
+		await step(1)
+		dash_frames += 1
+		if dash_travel_at_windup < 0.0 and boss.fight_state == Mahish.FightState.WINDUP:
+			dash_travel_at_windup = boss.dash_traveled
+			gap_at_windup = boss.distance_to(pc)
+	check("D55 dash: on the diagonal the travel cap ends the run with the gap still open, and the lunge still lands the follow-up (traveled %.2f, gap %.2f, HP %.0f, INV-150)" % [dash_travel_at_windup, gap_at_windup, pc.hp],
+		dash_travel_at_windup >= 10.2 and dash_travel_at_windup <= 10.8 and gap_at_windup > Cfg.MAHISH_DASH_PROXIMITY
+		and pc.hp == pc.max_hp - 18.0)
+	await _d51_teardown(fx)
+
+	# -- the korvai step ------------------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(2.5, 0)
+	pc.hp = pc.max_hp
+	boss.start_korvai()
+	var step_frames := 0
+	while pc.hp == pc.max_hp and step_frames < 240:
+		await step(1)
+		step_frames += 1
+	check("D55 korvai step: parked at 2.5 the first contact beat steps him 1.0 onto the standoff and the slash lands for 28 (frames %d, boss x %.2f, HP %.0f, INV-151)" % [step_frames, boss.plane.x, pc.hp],
+		pc.hp == pc.max_hp - 28.0 and boss.plane.x >= 8.9 and boss.plane.x <= 9.1)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(5.0, 0)
+	pc.hp = pc.max_hp
+	boss.start_korvai()
+	step_frames = 0
+	while pc.hp == pc.max_hp and step_frames < 700:
+		await step(1)
+		step_frames += 1
+	check("D55 korvai step: parked at 5.0 the step closes over two contact beats and the examination reaches him (frames %d, boss x %.2f, HP %.0f, INV-151)" % [step_frames, boss.plane.x, pc.hp],
+		pc.hp == pc.max_hp - 28.0 and boss.plane.x >= 11.3)
+	await _d51_teardown(fx)
+
+	# -- the count-in guard ------------------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	boss.start_korvai()
+	await step(10)
+	var guarding_in_count_in := boss.is_guarding()
+	boss.counted_blocks.clear()
+	var count_in_kind := boss.take_strike(12.0, 8.0, pc, false)
+	check("D55 korvai guard: phase 2's count-in is guarded - the strike blocks, no arm accrues, the phrase is undisturbed (guarding %s, kind %s, counted %d, state %s, INV-152)" % [guarding_in_count_in, count_in_kind, boss.counted_blocks.size(), boss.fight_state],
+		guarding_in_count_in and count_in_kind == "block" and boss.counted_blocks.is_empty()
+		and boss.fight_state == Mahish.FightState.KORVAI)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 3, 600)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	boss.start_korvai()
+	await step(10)
+	check("D55 korvai guard: phase 3's count-in stays open with the rest of the phase (INV-152)",
+		not boss.is_guarding())
+	await _d51_teardown(fx)
+
+	# -- the suspension advance ---------------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.hp = pc.max_hp
+	boss.start_korvai()
+	await wait_until(func() -> bool: return boss.tala.korvai_contacts_fired() >= 1, 600)
+	pc.plane = boss.plane + Vector2(6, 0)
+	var susp := await wait_until(func() -> bool: return boss.tala.is_korvai_suspended(), 240)
+	var dist_before := boss.distance_to(pc)
+	await step(60)
+	var dist_after := boss.distance_to(pc)
+	check("D55 korvai: during a suspension he advances on the player who left - the gap closes inside the hold (suspended %s, %.2f to %.2f, INV-151)" % [susp, dist_before, dist_after],
+		susp and dist_after <= dist_before - 1.0)
+	await _d51_teardown(fx)
+
+	# -- the lesson ends at three throws ---------------------------------------------------------
+	# At melee range with the gate OPEN: an un-capped lesson branch
+	# would cast on the first decision (it precedes the floor casts
+	# and the draw). Forty decisions must produce no cast.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.high_uses = 3
+	boss.charge_deflected = false
+	boss.charge_gate_left = 0.0
+	boss.dash_cooldown = 99.0
+	boss.phrases_started = 2
+	boss.fight_time = 99.0
+	var lesson_casts := 0
+	for i in 40:
+		boss.fight_state = Mahish.FightState.DECIDE
+		boss.combo = []
+		boss.fight_time = 99.0
+		boss._tick_decide(1.0 / FPS)
+		if boss.fight_state == Mahish.FightState.CHARGE_CAST:
+			lesson_casts += 1
+	check("D55 lesson: after three throws with no deflect the lesson branch is dead - no cast in 40 decisions at melee range with the gate open (casts %d, INV-147)" % [lesson_casts],
+		lesson_casts == 0)
+	boss.high_uses = 0
+	boss.charge_gate_left = 0.0
+	boss.fight_state = Mahish.FightState.DECIDE
+	boss.fight_time = 99.0
+	pc.plane = boss.plane + Vector2(6, 0)  # into the charge band
+	boss._tick_decide(1.0 / FPS)
+	check("D55 lesson: with throws left and the gate open the same decision point casts the lesson charge at once (state %s, INV-128)" % boss.fight_state,
+		boss.fight_state == Mahish.FightState.CHARGE_CAST)
+	await _d51_teardown(fx)
+
+	# -- pressure and the draw's charge term (INV-154) carries no
+	# behavioral pin: the charge is only legal inside its band
+	# (3.5 to 9.0) and the families only inside melee legality
+	# (1.95), so the two never compete in one draw and the raised
+	# weight cannot change an outcome - the draw renormalizes over
+	# the legal set, which at charge range holds the charge alone.
+	# The term stands in _draw_phrase as the review specifies; the
+	# finding is recorded in the D55 decisions entry.

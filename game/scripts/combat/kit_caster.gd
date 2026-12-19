@@ -77,6 +77,12 @@ var telegraph: GroundTelegraph = null
 ## Encounters and the suite may hold the scheduler still and drive
 ## casts through start_cast() alone.
 var auto_cycle := true
+## The scheduler gap this caster observes after a cast resolves
+## (D55): a per-caster field defaulting to the global
+## Cfg.KIT_CYCLE_GAP, so every owner behaves bit-identically unless
+## its setup opts in (Mahish's does, at 3.0). _finish_cast is the
+## only writer of the gap clock and reads this field.
+var gap_seconds := Cfg.KIT_CYCLE_GAP
 
 var _cooldowns: Dictionary = {}  # move id -> seconds left
 var _cycle_pos := -1             # kit index of the last started cast
@@ -394,7 +400,7 @@ func _tick_charge(delta: float) -> void:
 
 
 func _finish_cast() -> void:
-	_gap_left = Cfg.KIT_CYCLE_GAP
+	_gap_left = gap_seconds
 	active_spec = null
 	_target = null
 	_charging = false
