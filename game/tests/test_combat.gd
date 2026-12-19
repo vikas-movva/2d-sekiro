@@ -28,6 +28,7 @@ const HUD_SCENE := preload("res://scenes/ui/combat_hud.tscn")
 const ARENA_SCENE := preload("res://scenes/levels/arena.tscn")
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const KIT_LAB_SCENE := preload("res://scenes/enemies/kit_lab.tscn")
+const PIP_LAB_SCENE := preload("res://scenes/enemies/pip_lab.tscn")
 const FPS := 60.0
 ## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
 ## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
@@ -161,6 +162,7 @@ func _run() -> void:
 	await _run_d41_suite()
 	await _run_d42_suite()
 	await _run_d44_suite()
+	await _run_d46_suite()
 	_finish()
 
 
@@ -8012,3 +8014,235 @@ func _run_d44_suite() -> void:
 	await step(30)
 	check("D44 charge: the dead caster travels no further and nothing resolves (plane %s, HP %s)" % [lab.plane, pc.hp], lab.plane == grave and pc.hp == pc.max_hp)
 	await _d38_teardown(fx)
+
+
+# -- D46: the multi-pip framework ------------------------------------------------
+# Pips as data, the transition beat (fall 2 beats, rise 4 beats on the
+# 0.5 s beat), the HP floor as one named constant, the kolam pattern
+# hook, the phase signature state, the silence state, and the HUD pip
+# row - all proven on the pip-lab rig (the D38 kit-lab pattern). The
+# dummy and the shipped scene carry none of it.
+
+func _d46_fixture(pips: int, with_hud: bool) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(9.5, 8)  # 1.5 tiles from the rig: inside attack and deathblow range
+	box.add_child(pc)
+	var lab := PIP_LAB_SCENE.instantiate() as PipLabOwner
+	lab.spawn_plane = Vector2(8, 8)
+	lab.pips = pips
+	box.add_child(lab)
+	var hudc: CombatHud = null
+	if with_hud:
+		hudc = HUD_SCENE.instantiate() as CombatHud
+		box.add_child(hudc)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "lab": lab, "hud": hudc, "mon": mon}
+
+
+func _d46_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+func _d46_taps(lab: PipLabOwner) -> Dictionary:
+	var taps := {"consumed": [], "began": 0, "ended": 0, "kolam": [], "died": 0}
+	lab.pip_consumed.connect(func(left: int) -> void: (taps["consumed"] as Array).append(left))
+	lab.transition_began.connect(func(_phase: int) -> void: taps["began"] = int(taps["began"]) + 1)
+	lab.transition_ended.connect(func(_phase: int) -> void: taps["ended"] = int(taps["ended"]) + 1)
+	lab.kolam_pattern_changed.connect(func(state: int) -> void: (taps["kolam"] as Array).append(state))
+	lab.died.connect(func() -> void: taps["died"] = int(taps["died"]) + 1)
+	return taps
+
+
+func _run_d46_suite() -> void:
+	print("-- multi-pip framework (D46) suite --")
+
+	# -- A: config, data, and a real deathblow end to end -------------------------
+	check("D46 config: the transition runs on the 0.5 s beat (PROPOSAL) - fall 2 beats, rise 4 beats, kolam dim 0.35",
+		Cfg.TRANSITION_BEAT == 0.5 and Cfg.TRANSITION_FALL_TIME == 1.0 and Cfg.TRANSITION_RISE_TIME == 2.0
+		and Cfg.KOLAM_DIM_ALPHA == 0.35)
+	check("D46 config: the HP floor ships as one named constant, set to the floor (INV-84)",
+		Cfg.MULTIPIP_HP_FLOOR_AT_ONE == true)
+	var fx := _d46_fixture(3, true)
+	var pc: Player = fx["player"]
+	var lab: PipLabOwner = fx["lab"]
+	var hudc: CombatHud = fx["hud"]
+	var taps := _d46_taps(lab)
+	await step(3)
+	check("D46 data: pips are data - count, per-pip posture, one HP reservoir (count %d, left %d, phase %d, posture %s, hp %s, INV-79)" % [lab.pip_count, lab.pips_left, lab.current_phase(), lab.max_posture, lab.max_hp],
+		lab.pip_count == 3 and lab.pips_left == 3 and lab.current_phase() == 1
+		and lab.max_posture == Cfg.DUMMY_MAX_POSTURE and lab.max_hp == Cfg.DUMMY_MAX_HP)
+	check("D46 HUD: the row is built with one mark per starting pip, all full",
+		hudc.boss_pips.size() == 3 and hudc.boss_pips[0].visible
+		and hudc.boss_pips[0].color == CombatHud.BOSS_PIP_COLOR
+		and hudc.boss_pips[2].color == CombatHud.BOSS_PIP_COLOR
+		and not hudc.boss_pip_edges[0].visible)
+	pc.toggle_lock_on()
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	check("D46 break: a filled posture bar breaks the rig into the deathblow window",
+		lab.broken and lab.pip_state == MultiPipEnemy.PipState.STAGGERED and lab.is_deathblow_ready())
+	pc.posture = 50.0  # the transition reset has something to erase
+	pc.press_attack()
+	var fell := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FALL, 120)
+	check("D46 strike: a real attack inside the window executes and the fall begins", fell)
+	check("D46 consume: exactly one pip on the resolve tick - no death, no died, hp untouched (left %d, died %d, hp %s, INV-80)" % [lab.pips_left, int(taps["died"]), lab.hp],
+		lab.pips_left == 2 and not lab.dead and int(taps["died"]) == 0 and lab.hp == lab.max_hp
+		and (taps["consumed"] as Array) == [2])
+	check("D46 HUD: the rightmost full mark hollowed on the resolve tick itself (INV-80)",
+		hudc.boss_pips[2].color == CombatHud.BOSS_PIP_EMPTY_COLOR
+		and hudc.boss_pips[1].color == CombatHud.BOSS_PIP_COLOR)
+	check("D46 reset: the player's posture is 0 from the fall's first tick (posture %s, INV-83)" % pc.posture,
+		pc.posture == 0.0)
+	check("D46 silence: the silence state is on, began fired exactly once, ended not yet (INV-87)",
+		lab.silence_active and int(taps["began"]) == 1 and int(taps["ended"]) == 0)
+	var hp_before := lab.hp
+	var kind_fall := lab.take_strike(18.0, 0.0, pc, false)
+	check("D46 untargetable: a strike inside the fall resolves miss and changes nothing (kind %s, INV-81)" % kind_fall,
+		kind_fall == "miss" and lab.hp == hp_before and not lab.is_deathblow_ready() and not lab.is_targetable())
+	var resumed := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FIGHTING, 400)
+	check("D46 resume: the rise ends into phase 2 - posture 0, unbroken, targetable, silence off, kolam one state deeper (phase %d, posture %s, pattern %d, INV-82/83)" % [lab.current_phase(), lab.posture, lab.kolam_pattern_state],
+		resumed and lab.current_phase() == 2 and lab.posture == 0.0 and not lab.broken
+		and lab.is_targetable() and not lab.silence_active and lab.kolam_pattern_state == 1
+		and lab.pips_left + lab.kolam_pattern_state == lab.pip_count
+		and int(taps["ended"]) == 1 and (taps["kolam"] as Array) == [1])
+	check("D46 the monitor records no violation across the transition (found: %s)" % [str((fx["mon"] as InvariantMonitor).violations)],
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+
+	# The second consumption: kolam state 2, the signature at phase 3,
+	# and the HUD's last-pip red edge.
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	lab.execute_deathblow()
+	resumed = await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FIGHTING, 400)
+	check("D46 second transition: kolam state 2 and the signature worn at phase 3 (pattern %d, signature %d, INV-82/86)" % [lab.kolam_pattern_state, lab.signature_phase],
+		resumed and lab.kolam_pattern_state == 2 and lab.signature_phase == 3
+		and (taps["kolam"] as Array) == [1, 2] and lab.body.color == PipLabOwner.PHASE_TINTS[2])
+	check("D46 HUD: one pip left - the last remaining mark carries the red edge",
+		lab.pips_left == 1 and hudc.boss_pips[0].color == CombatHud.BOSS_PIP_COLOR
+		and hudc.boss_pips[1].color == CombatHud.BOSS_PIP_EMPTY_COLOR
+		and hudc.boss_pip_edges[0].visible)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	lab.execute_deathblow()
+	check("D46 final pip: the deathblow is the shipped kill - dead, died once, no third transition (INV-80)",
+		lab.dead and lab.hp == 0.0 and int(taps["died"]) == 1
+		and lab.pip_state == MultiPipEnemy.PipState.DEAD and int(taps["began"]) == 2)
+	await step(2)
+	check("D46 HUD: the row leaves with the fight's end", not hudc.boss_pips[0].visible)
+	await _d46_teardown(fx)
+
+	# -- B: the transition's tick-exact timing (direct execution, no hitstop) -----
+	fx = _d46_fixture(2, false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	taps = _d46_taps(lab)
+	await step(3)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	lab.execute_deathblow()
+	check("D46 direct: the executor runs the transition from the stagger (state %s, left %d)" % [lab.pip_state, lab.pips_left],
+		lab.pip_state == MultiPipEnemy.PipState.FALL and lab.pips_left == 1)
+	var fall_ticks := 0
+	var ink_mid_fade := -1.0
+	var pattern_mid_fall := -1
+	while lab.pip_state == MultiPipEnemy.PipState.FALL and fall_ticks < 300:
+		fall_ticks += 1
+		if fall_ticks == 45:
+			ink_mid_fade = lab.kolam_ink_alpha()
+			pattern_mid_fall = lab.kolam_pattern_state
+		await physics_frame
+	# The span is counted in physics steps observed around the ticks;
+	# the bracket is the float summation of the fixed 1/60 delta (the
+	# D42 bracket idiom), not a timing tolerance.
+	check("D46 timing: the fall spans its 2 beats (%d ticks, INV-81)" % fall_ticks, fall_ticks >= 60 and fall_ticks <= 61)
+	check("D46 kolam: through the fall the pattern is still the base state, its ink mid-fade in the second beat (state %d, ink %.3f, INV-82)" % [pattern_mid_fall, ink_mid_fade],
+		pattern_mid_fall == 0 and ink_mid_fade > 0.55 and ink_mid_fade < 0.85)
+	check("D46 rise entry: the pattern swapped at the boundary, the ink at its dim floor, the signature already worn (state %d, ink %.3f, signature %d, INV-82/86)" % [lab.kolam_pattern_state, lab.kolam_ink_alpha(), lab.signature_phase],
+		lab.kolam_pattern_state == 1 and (taps["kolam"] as Array) == [1]
+		and is_equal_approx(lab.kolam_ink_alpha(), Cfg.KOLAM_DIM_ALPHA) and lab.signature_phase == 2)
+	var rise_ticks := 0
+	var posture_mid_rise := -1.0
+	var kind_rise := ""
+	while lab.pip_state == MultiPipEnemy.PipState.RISE and rise_ticks < 400:
+		rise_ticks += 1
+		if rise_ticks == 30:
+			kind_rise = lab.take_strike(18.0, 0.0, pc, false)
+		if rise_ticks == 60:
+			posture_mid_rise = lab.posture
+		await physics_frame
+	check("D46 timing: the rise spans its 4 beats (%d ticks, INV-81)" % rise_ticks, rise_ticks >= 120 and rise_ticks <= 121)
+	check("D46 untargetable: a strike inside the rise resolves miss (kind %s, INV-81)" % kind_rise,
+		kind_rise == "miss" and lab.hp == lab.max_hp)
+	check("D46 refill: mid-rise the posture is half spent - the bar is the timer (posture %.1f, INV-83)" % posture_mid_rise,
+		posture_mid_rise > 35.0 and posture_mid_rise < 65.0)
+	check("D46 rise end: posture exactly 0, broken cleared, silence ended once (posture %s, ended %d, INV-83/87)" % [lab.posture, int(taps["ended"])],
+		lab.pip_state == MultiPipEnemy.PipState.FIGHTING and lab.posture == 0.0 and not lab.broken
+		and not lab.silence_active and int(taps["ended"]) == 1)
+	await _d46_teardown(fx)
+
+	# -- C: a declined window consumes nothing -------------------------------------
+	fx = _d46_fixture(2, false)
+	lab = fx["lab"]
+	taps = _d46_taps(lab)
+	await step(3)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	var recovered := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FIGHTING, 300)
+	check("D46 declined: the window lapses and the rig recovers at half posture (posture %.1f, INV-85)" % lab.posture,
+		recovered and lab.posture <= 50.0 and lab.posture > 47.0 and not lab.broken)
+	check("D46 declined: no pip consumed and no transition signal fired (left %d, INV-85)" % lab.pips_left,
+		lab.pips_left == 2 and (taps["consumed"] as Array).is_empty() and int(taps["began"]) == 0
+		and int(taps["ended"]) == 0 and (taps["kolam"] as Array).is_empty())
+	await _d46_teardown(fx)
+
+	# -- D: the HP floor ------------------------------------------------------------
+	fx = _d46_fixture(2, false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	var kind_floor := lab.take_strike(500.0, 0.0, pc, true)
+	check("D46 floor: overkill strike damage floors at 1 HP while pips remain (kind %s, hp %s, INV-84)" % [kind_floor, lab.hp],
+		kind_floor == "hit" and lab.hp == 1.0 and not lab.dead)
+	var kind_kit_floor := lab.take_kit_hit(50.0, 0.0, pc, false)
+	check("D46 floor: the kit path floors the same way (kind %s, hp %s, INV-84)" % [kind_kit_floor, lab.hp],
+		kind_kit_floor == "hit" and lab.hp == 1.0 and not lab.dead)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	lab.execute_deathblow()
+	resumed = await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FIGHTING, 400)
+	var kind_last := lab.take_strike(500.0, 0.0, pc, true)
+	check("D46 floor: on the final pip the floor is gone - 0 HP kills on the standing terms (kind %s, hp %s, INV-84)" % [kind_last, lab.hp],
+		resumed and kind_last == "hit" and lab.hp == 0.0 and lab.dead)
+	await _d46_teardown(fx)
+
+	# -- E: a one-pip rig is an ordinary enemy ---------------------------------------
+	fx = _d46_fixture(1, true)
+	lab = fx["lab"]
+	hudc = fx["hud"]
+	taps = _d46_taps(lab)
+	await step(3)
+	check("D46 one-pip: no HUD row is ever built for a one-pip enemy (INV-79)",
+		hudc.boss_pips.is_empty() and hudc.boss_enemy == null)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	lab.execute_deathblow()
+	check("D46 one-pip: the deathblow kills on the shipped terms, no transition machinery (INV-79)",
+		lab.dead and lab.hp == 0.0 and int(taps["died"]) == 1 and int(taps["began"]) == 0
+		and lab.pip_state == MultiPipEnemy.PipState.DEAD)
+	await _d46_teardown(fx)
+
+	# -- F: the shipped scene carries no multi-pip enemy ------------------------------
+	var main := MAIN_SCENE.instantiate()
+	root.add_child(main)
+	await step(2)
+	var pip_found := false
+	var stack: Array[Node] = [main]
+	while not stack.is_empty():
+		var node := stack.pop_back() as Node
+		if node is MultiPipEnemy:
+			pip_found = true
+		for child in node.get_children():
+			stack.append(child)
+	check("D46 isolation: the shipped scene has no multi-pip enemy - the dummy's teaching fight is untouched", not pip_found)
+	main.queue_free()
+	await step(3)

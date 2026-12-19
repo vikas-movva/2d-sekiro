@@ -125,6 +125,26 @@ const DEATHBLOW_RANGE := 2.5
 ## still choose, short enough that hesitating costs the payoff.
 const DEATHBLOW_WINDOW := 3.0
 const DEATHBLOW_RECOVER_POSTURE_FRAC := 0.5
+## D46: the multi-pip framework. MULTIPIP_HP_FLOOR_AT_ONE is the boss
+## HP floor ruling as ONE named constant read by every multi-pip enemy
+## and nothing else (the tuning sheets' requirement): while it holds,
+## a multi-pip enemy's HP floors at 1 before its last pip, so chipping
+## can never skip a phase. It ships set to the floor (the boss design's
+## recommendation); the ruling itself is still the CEO's, and its other
+## form (0 HP consumes a pip) is unbuilt - see the D46 entry.
+const MULTIPIP_HP_FLOOR_AT_ONE := true
+## The transition beat: a pip deathblow runs a fall and a rise counted
+## in beats of TRANSITION_BEAT (0.5 s, PROPOSAL; the tala scheduler
+## owns the beat when it lands, until then it is transition-local).
+## The fall is 2 beats, the rise 4 beats (2.0 s, the boss design's
+## rise value, carried by the pip presentation design).
+const TRANSITION_BEAT := 0.5
+const TRANSITION_FALL_TIME := TRANSITION_BEAT * 2.0
+const TRANSITION_RISE_TIME := TRANSITION_BEAT * 4.0
+## The kolam redraw's dim floor (PROPOSAL): the pattern's ink fades
+## toward the floor's base tone across the fall's second beat and
+## settles back to full across the rise's first two beats.
+const KOLAM_DIM_ALPHA := 0.35
 ## D37: the Prana charge. A successful deflect pays the player 1 charge
 ## on the sword's vow tag, capped at PRANA_MAX (PROPOSAL, the CEO tunes at
 ## playtest); a block pays nothing. There is deliberately NO spend yet:

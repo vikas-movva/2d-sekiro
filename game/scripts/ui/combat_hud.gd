@@ -101,6 +101,21 @@ var streak_label: Label
 var prana_pips: Array[ColorRect] = []
 const PRANA_PIP_COLOR := Color(0.93, 0.88, 0.74)
 const PRANA_PIP_EMPTY_COLOR := Color(0.30, 0.28, 0.25)
+## D46: the boss pip row (the pip presentation design, section 6):
+## one kolam-dot mark per pip the bound multi-pip enemy started
+## with, built on bind (the count is the enemy's data), full while
+## the pip remains and hollow from the resolve tick that consumes
+## it, the last remaining mark carrying the perilous red edge. The
+## row stands at top center: the shipped enemy posture readout is
+## the floating bar on the enemy itself, so this is the readout's
+## HUD seat until a boss pass builds the cluster it sits under.
+## One-pip enemies never build a row.
+var boss_pips: Array[ColorRect] = []
+var boss_pip_edges: Array[ColorRect] = []
+var boss_enemy: MultiPipEnemy = null
+const BOSS_PIP_COLOR := Color(0.92, 0.85, 0.62)
+const BOSS_PIP_EMPTY_COLOR := Color(0.30, 0.28, 0.25, 0.55)
+const BOSS_PIP_LAST_COLOR := Color(0.85, 0.16, 0.10)
 ## Feel pass v8 (D18): the run labels' tones - the flask is the sustain
 ## resource (a soft green), the streak is the run's score (the guidance gold).
 const FLASK_LABEL_COLOR := Color(0.55, 0.95, 0.55)
@@ -224,6 +239,10 @@ func _bind_all() -> void:
 		bound_enemy_ids.append(enemy.get_instance_id())
 		enemy.posture_broken.connect(_on_enemy_posture_broken)
 		enemy.died.connect(_on_enemy_died)
+		var mpe := node as MultiPipEnemy
+		if mpe != null and mpe.pip_count > 1 \
+				and (boss_enemy == null or not is_instance_valid(boss_enemy)):
+			_bind_boss_pips(mpe)
 	# Feel pass v6 (D16): the teaching prompt reads the first live training
 	# dummy (the stub enemies of the test suites are not TrainingDummies and
 	# never bind). Rebinds when a bound dummy has been freed and a new one
@@ -236,6 +255,80 @@ func _bind_all() -> void:
 				teach_dummy = td
 				td.phase_changed.connect(_on_teach_phase_changed)
 				break
+
+# -- boss pips (D46) ------------------------------------------------------------
+
+## Builds the row for a multi-pip enemy: one mark per starting pip,
+## centered at top center, each mark a dot rect over a slightly
+## larger edge rect (the edge shows only around the last remaining
+## pip). A rebind after a freed boss starts from an empty row.
+func _bind_boss_pips(mpe: MultiPipEnemy) -> void:
+	boss_enemy = mpe
+	for edge in boss_pip_edges:
+		edge.queue_free()
+	for pip in boss_pips:
+		pip.queue_free()
+	boss_pip_edges.clear()
+	boss_pips.clear()
+	var total := float(mpe.pip_count) * 15.0 - 5.0
+	for i in mpe.pip_count:
+		var edge := ColorRect.new()
+		edge.name = "BossPipEdge%d" % i
+		edge.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		edge.offset_left = -total * 0.5 + float(i) * 15.0 - 2.0
+		edge.offset_right = edge.offset_left + 14.0
+		edge.offset_top = 46.0
+		edge.offset_bottom = 60.0
+		edge.color = BOSS_PIP_LAST_COLOR
+		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		edge.visible = false
+		add_child(edge)
+		boss_pip_edges.append(edge)
+		var pip := ColorRect.new()
+		pip.name = "BossPip%d" % i
+		pip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		pip.offset_left = -total * 0.5 + float(i) * 15.0
+		pip.offset_right = pip.offset_left + 10.0
+		pip.offset_top = 48.0
+		pip.offset_bottom = 58.0
+		pip.color = BOSS_PIP_COLOR
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pip.visible = true
+		add_child(pip)
+		boss_pips.append(pip)
+	mpe.pip_consumed.connect(_on_boss_pip_consumed)
+	mpe.died.connect(_on_boss_died)
+	_refresh_boss_pips()
+
+
+## The consumption lands on the resolve tick itself (pip_consumed is
+## synchronous), so the row never lags the mechanics it reports.
+func _on_boss_pip_consumed(_pips_left: int) -> void:
+	_refresh_boss_pips()
+
+
+## The row leaves with the fight's end, like the rest of the enemy
+## readout (the pip presentation design, section 6.3).
+func _on_boss_died() -> void:
+	for edge in boss_pip_edges:
+		edge.visible = false
+	for pip in boss_pips:
+		pip.visible = false
+
+
+## Full marks for the pips remaining, hollow for the consumed (the
+## rightmost full mark hollows first); the last remaining mark takes
+## its red edge while exactly one pip remains.
+func _refresh_boss_pips() -> void:
+	if boss_enemy == null or not is_instance_valid(boss_enemy):
+		return
+	for i in boss_pips.size():
+		var full := i < boss_enemy.pips_left
+		boss_pips[i].color = BOSS_PIP_COLOR if full else BOSS_PIP_EMPTY_COLOR
+		boss_pips[i].visible = not boss_enemy.dead
+		boss_pip_edges[i].visible = not boss_enemy.dead \
+			and boss_enemy.pips_left == 1 and i == boss_enemy.pips_left - 1
+
 
 # -- bars ---------------------------------------------------------------------
 
