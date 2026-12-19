@@ -487,15 +487,19 @@ const SWEEP_RADIUS := 1.45
 const SWEEP_DAMAGE := 22.0
 
 ## Perilous lunge: a committed thrust along the facing locked at windup end.
-## The hit test runs at dash end (within LUNGE_HIT_RANGE tiles and
-## LUNGE_HIT_ARC_RAD of the lunge direction); guard does nothing at all
-## (D25); the dash into it (the Mikiri) does.
+## The hit test is a rectangle across the charge path (D42): anchored at
+## the lunge start, LUNGE_HIT_LENGTH long (the dash plus LUNGE_HIT_RANGE
+## of reach past its end) and LUNGE_HIT_HALF_WIDTH to either side, tested
+## at dash end; guard does nothing at all (D25); the dash into it (the
+## Mikiri) does - and the dash-in watch keeps LUNGE_HIT_RANGE as its
+## blade-arrival proximity to the dummy's live position.
 ## Feel pass v3 (D13): windup 0.62 (was 0.50) so the draw-back reads.
 const LUNGE_WINDUP := 0.62
 const LUNGE_DASH_DIST := 2.2
 const LUNGE_DASH_TIME := 0.22
 const LUNGE_HIT_RANGE := 0.9
-const LUNGE_HIT_ARC_RAD := deg_to_rad(30.0)
+const LUNGE_HIT_HALF_WIDTH := 0.6
+const LUNGE_HIT_LENGTH := LUNGE_DASH_DIST + LUNGE_HIT_RANGE
 const LUNGE_DAMAGE := 30.0
 
 ## Mikiri counter (D25): a lunge thrust that resolves while the player is
