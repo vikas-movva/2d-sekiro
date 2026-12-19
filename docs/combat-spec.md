@@ -70,7 +70,7 @@ After each physics frame's movement, living combatants with a body radius (playe
 
 ## 3. The player state machine
 
-The player has ten states: IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD, RECOIL, DRINK. Movement speed is 8 tiles per second in IDLE and 40 percent of that (3.2) in GUARD. In every other state the player does not move voluntarily. Facing updates in IDLE, GUARD, and ATTACK only.
+The player has ten states: IDLE, ATTACK, GUARD, DASH, HITSTUN, STAGGERED, DEATHBLOW_EXEC, DEAD, RECOIL, DRINK. Movement speed is 8 tiles per second in IDLE and in DRINK (D41), and 40 percent of that (3.2) in GUARD. In every other state the player does not move voluntarily. Facing updates in IDLE, GUARD, and ATTACK only.
 
 ### 3.1 IDLE
 
@@ -133,7 +133,7 @@ Duration 0.45 s (27 ticks), entered from ATTACK at the resolve point when the st
 
 ### 3.9 DRINK (healing flask)
 
-The flask holds at most 3 charges. DRINK lasts 0.9 s (54 ticks), standing still. From a held guard (D29, per the guard-overhaul spec's recommendation; the CEO's own call on this interaction is still open): a heal press in the guard's block phase cancels the guard into the drink at once, and a heal press inside the deflect window buffers and fires the tick the window ends. The charge is spent at drink start, not at completion. Healing delivers 40 HP evenly across the drink (44.4 HP per second), clamped at maximum HP. The flask_raise cue fires once at start. If the drink completes uninterrupted, the flask_done cue fires once and the state ends. A hit interrupts the drink into HITSTUN or DEAD and keeps only the healing already delivered. Charges refill only on the player's death and on a fresh start, never on an enemy kill.
+The flask holds at most 3 charges. DRINK lasts 0.9 s (54 ticks), and the player moves at full speed through the whole drink (D41); facing does not update in DRINK. From a held guard (D29, approved by the CEO in D41): a heal press in the guard's block phase cancels the guard into the drink at once, and a heal press inside the deflect window buffers and fires the tick the window ends. The charge is spent at drink start, not at completion, and a heal press at full HP spends it the same way. Healing delivers 40 HP evenly across the drink (44.4 HP per second), clamped at maximum HP. The flask_raise cue fires once at start. If the drink completes uninterrupted, the flask_done cue fires once and the state ends. An attack, guard or dash press during the drink cuts it short on that press: the drink ends and the press resolves exactly as a press from IDLE (the attack starts, the guard raises with a fresh window, the dash starts if its cooldown allows; a dash pressed during its cooldown ends the drink and is refused). A cut-short drink keeps only the healing already delivered, does not fire flask_done, and does not refund the charge. Movement alone never interrupts the drink. A hit interrupts the drink into HITSTUN or DEAD and keeps only the healing already delivered. Charges refill only on the player's death and on a fresh start, never on an enemy kill.
 
 ### 3.10 Input buffers and their priority
 
@@ -285,7 +285,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 803 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 813 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 
@@ -359,6 +359,10 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-67. The duck: a deflect or block play cuts every whoosh voice by Sfx.WHOOSH_DUCK_DB at the moment of the play; the cut holds and restores on the physics clock across Sfx.WHOOSH_DUCK_SECONDS, the restore inside the final Sfx.WHOOSH_DUCK_RESTORE seconds; a whoosh started mid-duck starts at the ducked gain; the contact cue itself is never ducked; and no cue other than deflect and block ducks. Coverage: scenario checked (D40: direct plays at the Sfx funnel, voice gains at the cut and after expiry, a mid-duck start, no duck on a hit or a Mikiri, and real take_strike deflect and block resolutions).
 - INV-68. The level order: every cue in Sfx.CUES carries a CUE_GAIN_DB entry and no gain is positive; all six whoosh gains are at most -3 dB; and the sampled family's resulting levels (each shipped sample file's measured RMS plus its cue's gain) order deathblow above stagger above every deflect variant above every hit variant above block above whoosh_heavy above whoosh_light. Coverage: scenario checked (D40: the table's coverage and signs, the whoosh trims, and the RMS order computed from the sample files in the suite).
 
+### The mobile flask (D41)
+
+- INV-69. The mobile drink: in DRINK the player moves at full move speed under the movement input for the whole drink, and movement alone never ends it; an attack, guard or dash press ends the drink on that press and resolves exactly as the same press from IDLE; the healing a cut-short drink keeps is exactly the per-tick delivery up to the cut (never above INV-27's 40, never clawed back), the spent charge is not refunded, and flask_done does not fire; a hit interrupts a moving drink as it does a standing one; a heal press at full HP spends a charge and enters DRINK. Coverage: scenario checked (D41: the five approved points, including the drink begun from a held guard then moving, under an InvariantMonitor with no violations).
+
 
 ### The dummy deflect
 
@@ -371,7 +375,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 ### Flask, streak, and run state
 
 - INV-26. Flask charges stay within 0 and 3, are spent exactly at drink start, and refill only on player death or fresh start. A dummy kill never refills. Coverage: scenario checked (v8 flask checks).
-- INV-27. A drink heals at most 40 HP in total and never above maximum HP. An interrupted drink keeps only what was delivered. flask_raise fires exactly once per drink start; flask_done fires if and only if a drink completes uninterrupted. Coverage: scenario checked, including cue counts (v9).
+- INV-27. A drink heals at most 40 HP in total and never above maximum HP. An interrupted drink keeps only what was delivered. flask_raise fires exactly once per drink start; flask_done fires if and only if a drink completes uninterrupted. Coverage: scenario checked, including cue counts (v9; a cut-short drink counts as interrupted, D41).
 - INV-28. The kill streak increments exactly once per enemy death, from either a deathblow or an HP kill. Player death resets the live streak to zero. The best streak never decreases within a run. Coverage: scenario checked (v8 streak checks).
 - INV-29. The retry phase record is written only on a player death in a phase above 1, is restored exactly once by the next spawn, and is consumed by that restore. A reset while alive writes nothing. Coverage: scenario checked through the real scene reload (v7 suite).
 

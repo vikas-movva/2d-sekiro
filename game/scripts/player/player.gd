@@ -283,6 +283,11 @@ func _pad_aim() -> Vector2:
 # -- public actions (also the test API) ---------------------------------------
 
 func press_attack() -> void:
+	# D41: a combat press during the drink cuts it short first; the
+	# press then resolves exactly as it would from IDLE (see
+	# _cut_drink_short).
+	if state == State.DRINK:
+		_cut_drink_short()
 	match state:
 		State.IDLE:
 			_start_swing(0)
@@ -339,6 +344,11 @@ func press_guard() -> void:
 	# D14 restated: a press while a guard is already up is IGNORED - no
 	# window re-arm, ever. Windows open only on press edges into a guard
 	# that is not already up, so mashing cannot widen deflect coverage.
+	# D41: a combat press during the drink cuts it short first; the
+	# press then resolves exactly as it would from IDLE (see
+	# _cut_drink_short).
+	if state == State.DRINK:
+		_cut_drink_short()
 	if state == State.IDLE:
 		if _regrip_left > 0.0 and _regrip_age > Cfg.DEFLECT_WINDOW:
 			guard_age = _regrip_age
@@ -465,6 +475,11 @@ func release_guard() -> void:
 
 
 func press_dash() -> void:
+	# D41: a combat press during the drink cuts it short first; the
+	# press then resolves exactly as it would from IDLE (see
+	# _cut_drink_short).
+	if state == State.DRINK:
+		_cut_drink_short()
 	match state:
 		State.IDLE:
 			if dash_cooldown > 0.0:
@@ -541,11 +556,10 @@ func press_heal() -> void:
 			if _attack_time_left() <= Cfg.INPUT_BUFFER:
 				heal_buffer = Cfg.INPUT_BUFFER
 		State.GUARD:
-			# D29, per the guard-overhaul spec's recommendation (the CEO's
-			# own call on flask-from-a-hold is still open in his Decisions
-			# inbox; this follows the spec so a reversal stays a small,
-			# contained change): past the window the heal press cancels the
-			# hold into the drink at once - the flask is a survival action
+			# D29, per the guard-overhaul spec's recommendation, and
+			# approved by the CEO as part of D41: past the window the
+			# heal press cancels the hold into the drink at once - the
+			# flask is a survival action
 			# and waiting out a hold the player is choosing to end is dead
 			# time. Inside the window the press buffers like the other
 			# in-window presses and fires the tick the window ends.
@@ -566,6 +580,18 @@ func _start_drink() -> void:
 	# Feel pass v9 (D19): the flask raise cue, once per drink start.
 	Sfx.play_from(get_tree(), "flask_raise")
 	_enter(State.DRINK)
+
+
+## D41: the drink cut short by a combat press (attack, guard or dash).
+## The charge was spent at drink start (D18) and is not refunded; the
+## heal already delivered stays delivered, because healing lands per
+## tick and there is nothing to claw back; flask_done does not fire -
+## the cue belongs to a drink that completes (INV-27). Enters IDLE
+## directly, NOT through _end_action: the cutting press is the action
+## that follows, and buffer consumption here would let a stale buffer
+## fire ahead of it.
+func _cut_drink_short() -> void:
+	_enter(State.IDLE)
 
 
 func toggle_lock_on() -> void:
@@ -665,9 +691,15 @@ func _tick_state(delta: float) -> void:
 			if state_time >= Cfg.PLAYER_RECOIL_TIME:
 				_end_action()
 		State.DRINK:
-			# Feel pass v8 (D18): the flask drink. Standing still, healing
-			# evenly across Cfg.FLASK_DRINK_TIME; a hit leaves the state
-			# through _on_hit and keeps only the heal already delivered.
+			# Feel pass v8 (D18): the flask drink, healing evenly across
+			# Cfg.FLASK_DRINK_TIME. D41: the drink is mobile - movement
+			# integrates at full speed for the whole drink (facing does
+			# not update; the Section 3 facing rule is unchanged). A
+			# combat press cuts the drink in the press handlers (see
+			# _cut_drink_short); a hit leaves the state through _on_hit;
+			# both keep only the heal already delivered.
+			plane += _move_input() * Cfg.PLAYER_MOVE_SPEED * delta
+			_clamp_to_arena()
 			if drink_healed < Cfg.FLASK_HEAL:
 				var amount := minf(Cfg.FLASK_HEAL / Cfg.FLASK_DRINK_TIME * delta, Cfg.FLASK_HEAL - drink_healed)
 				drink_healed += amount

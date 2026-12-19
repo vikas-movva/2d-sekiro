@@ -96,9 +96,11 @@ var transitions_seen := {}
 ## exit through _end_action, which enters IDLE and consumes live
 ## buffers in one tick, so ATTACK, GUARD, DASH, HITSTUN, RECOIL,
 ## STAGGERED and DRINK each reach IDLE, ATTACK, GUARD, DASH and DRINK
-## directly at this granularity (DRINK is the exception: no press
-## handler buffers out of a drink and every entry path clears the
-## buffers, so a finished drink reaches IDLE only). The guard's
+## directly at this granularity (DRINK is the partial exception: no
+## press handler buffers out of a drink, so a finished drink reaches
+## IDLE only; the D41 cut-short adds DRINK -> ATTACK / GUARD / DASH, a
+## combat press ending the drink into the pressed action on the press
+## tick itself). The guard's
 ## cancels add GUARD -> ATTACK / DASH / DRINK inside the hold itself.
 ## STAGGERED is entered from _on_posture_break, which neither the
 ## spec ("from any state", Sections 3.1 and 3.7) nor apply_posture
@@ -138,7 +140,8 @@ const PLAYER_TRANSITIONS := {
 	Player.State.RECOIL: [Player.State.RECOIL, Player.State.IDLE, Player.State.ATTACK,
 		Player.State.GUARD, Player.State.DASH, Player.State.DRINK,
 		Player.State.HITSTUN, Player.State.STAGGERED, Player.State.DEAD],
-	Player.State.DRINK: [Player.State.DRINK, Player.State.IDLE, Player.State.HITSTUN,
+	Player.State.DRINK: [Player.State.DRINK, Player.State.IDLE, Player.State.ATTACK,
+		Player.State.GUARD, Player.State.DASH, Player.State.HITSTUN,
 		Player.State.STAGGERED, Player.State.DEAD],
 }
 

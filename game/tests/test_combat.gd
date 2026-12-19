@@ -158,6 +158,7 @@ func _run() -> void:
 	await _run_d37_suite()
 	await _run_d38_suite()
 	await _run_d40_suite()
+	await _run_d41_suite()
 	_finish()
 
 
@@ -5927,7 +5928,7 @@ func _run_d35_suite() -> void:
 		d_edges += (dt[from_state] as Array).size() - 1
 	check("D35 tables: every row carries its self-loop (a state persisting across a tick boundary)", self_ok)
 	check("D35 tables: legal non-self edges number %d (player) and %d (dummy)" % [p_edges, d_edges],
-		p_edges == 56 and d_edges == 24)
+		p_edges == 59 and d_edges == 24)  # D41: 56 + the three DRINK cut-short edges
 	check("D35 tables: the player's DEAD is terminal on an instance (its row is DEAD alone; the retry is a fresh instance)",
 		(pt[Player.State.DEAD] as Array) == [Player.State.DEAD])
 	check("D35 tables: DEATHBLOW_EXEC has exactly one exit, the timer to IDLE",
@@ -5985,7 +5986,8 @@ func _run_d35_suite() -> void:
 		"player:IDLE>ATTACK", "player:ATTACK>IDLE", "player:IDLE>GUARD", "player:GUARD>IDLE",
 		"player:GUARD>ATTACK", "player:GUARD>DASH", "player:GUARD>DRINK", "player:ATTACK>GUARD",
 		"player:IDLE>DASH", "player:DASH>IDLE", "player:DASH>ATTACK", "player:IDLE>DRINK",
-		"player:DRINK>IDLE", "player:DRINK>HITSTUN", "player:IDLE>HITSTUN", "player:HITSTUN>IDLE",
+		"player:DRINK>IDLE", "player:DRINK>HITSTUN", "player:DRINK>ATTACK", "player:DRINK>GUARD",
+		"player:DRINK>DASH", "player:IDLE>HITSTUN", "player:HITSTUN>IDLE",
 		"player:HITSTUN>ATTACK", "player:GUARD>STAGGERED", "player:ATTACK>STAGGERED",
 		"player:STAGGERED>ATTACK", "player:STAGGERED>IDLE", "player:ATTACK>RECOIL",
 		"player:RECOIL>IDLE", "player:ATTACK>DEATHBLOW_EXEC", "player:DEATHBLOW_EXEC>IDLE",
@@ -6115,6 +6117,32 @@ func _d35_player_fixture() -> Array:
 	await step(2)
 	pp.press_attack()
 	await wait_until(func(): return pp.state == Player.State.IDLE, 80)
+	# D41: the drink cut short - a combat press during the drink ends
+	# it into the pressed action on the press tick (DRINK > ATTACK,
+	# DRINK > GUARD, DRINK > DASH).
+	pp.flask_charges = Cfg.FLASK_CHARGES
+	pp.press_heal()
+	await wait_until(func(): return pp.state == Player.State.DRINK, 10)
+	await step(10)
+	pp.press_attack()
+	await wait_until(func(): return pp.state == Player.State.ATTACK, 10)
+	await wait_until(func(): return pp.state == Player.State.IDLE, 60)
+	pp.press_heal()
+	await wait_until(func(): return pp.state == Player.State.DRINK, 10)
+	await step(10)
+	Input.action_press("deflect")
+	pp.press_guard()
+	await wait_until(func(): return pp.state == Player.State.GUARD, 10)
+	await step(3)  # held briefly, so the poll eats the press edge here
+	Input.action_release("deflect")
+	await wait_until(func(): return pp.state == Player.State.IDLE, 30)
+	await wait_until(func(): return pp.dash_cooldown <= 0.0, 90)
+	pp.press_heal()
+	await wait_until(func(): return pp.state == Player.State.DRINK, 10)
+	await step(10)
+	pp.press_dash()
+	await wait_until(func(): return pp.state == Player.State.DASH, 10)
+	await wait_until(func(): return pp.state == Player.State.IDLE, 40)
 	check("D35 fixture P: the player's own edges fired with no illegal transition (violations %s)" % [str(mon.violations)],
 		_no_illegal(mon.violations))
 	var rec := {"violations": mon.violations.duplicate(), "edges": mon.transitions_seen.keys()}
@@ -7343,5 +7371,157 @@ func _run_d40_suite() -> void:
 	Input.action_release("deflect")
 	Hitstop.remaining = 0.0
 	sfx.stop_all()
+	box.queue_free()
+	await step(3)
+
+
+# -- D41: the mobile flask (movement, the cut-short, the full-HP spend) ---------
+# The CEO's approved package, pinned point by point: the drink moves at
+# full speed with the heal landing over time, and movement alone never
+# interrupts it; an attack, guard or dash press cuts the drink on the
+# press tick and resolves as the same press from IDLE, keeping exactly
+# the heal delivered by then; a hit interrupts a moving drink as it
+# does a standing one; a press at full HP spends the charge; and a
+# drink begun from a held guard then moves the same way (INV-69, with
+# INV-26 and INV-27).
+
+func _run_d41_suite() -> void:
+	print("-- the mobile flask (D41) suite --")
+	var box := Node2D.new()
+	root.add_child(box)
+	var arena := ARENA_SCENE.instantiate()
+	box.add_child(arena)  # the floor owns the Sfx instance
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(8, 8)
+	box.add_child(pc)
+	var stub := StubEnemy.new()
+	box.add_child(stub)
+	stub.plane = Vector2(2.0, 2.0)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	await step(2)
+	var sfx := arena.get_node("Sfx") as Sfx
+	sfx.played.connect(func(cue: String, pitch: float): sfx_log.append([cue, pitch]))
+	var cue_count := func(cue: String) -> int:
+		var n := 0
+		for e in sfx_log:
+			if e[0] == cue:
+				n += 1
+		return n
+
+	# -- A: the drink moves at full speed, the heal landing over time -------------
+	pc.plane = Vector2(8, 8)
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	sfx_log.clear()
+	Input.action_press("move_right")
+	pc.press_heal()
+	await step(27)  # 0.45 s: half the drink
+	var mid_x := pc.plane.x
+	var mid_hp := pc.hp
+	check("D41 move: mid-drink the player has travelled at full speed and the heal is only part delivered (x %.2f from 8.0, hp %.1f of the 90 a full drink gives, state %s)" % [mid_x, mid_hp, Player.State.keys()[pc.state]],
+		pc.state == Player.State.DRINK and mid_x > 11.3 and mid_x < 11.9 and mid_hp > 68.0 and mid_hp < 72.0)
+	await wait_until(func(): return pc.state == Player.State.IDLE, 90)
+	check("D41 move: movement alone never interrupts - the drink ran to completion with the input held throughout (hp %.1f, done cues %d, charges %d)" % [pc.hp, cue_count.call("flask_done"), pc.flask_charges],
+		is_equal_approx(pc.hp, 90.0) and cue_count.call("flask_done") == 1 and pc.flask_charges == Cfg.FLASK_CHARGES - 1)
+	Input.action_release("move_right")
+
+	# -- B: an attack press cuts the drink, keeping what was delivered ------------
+	pc.plane = Vector2(8, 8)
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	sfx_log.clear()
+	pc.press_heal()
+	await step(16)  # 16 ticks: about 11.9 of the 40 delivered
+	var hp_at_cut := pc.hp
+	pc.press_attack()
+	var cut_state := pc.state
+	await wait_until(func(): return pc.state == Player.State.IDLE, 90)
+	await step(10)
+	check("D41 attack cut: the press ends the drink on its own tick and the swing starts (state on the press %s, hp at the cut %.2f)" % [Player.State.keys()[cut_state], hp_at_cut],
+		cut_state == Player.State.ATTACK and hp_at_cut > 60.5 and hp_at_cut < 63.0)
+	check("D41 attack cut: the kept heal is exactly what the cut tick had delivered - it never resumes, the charge is not refunded, and no done cue fires (hp %.2f, charges %d, done %d)" % [pc.hp, pc.flask_charges, cue_count.call("flask_done")],
+		is_equal_approx(pc.hp, hp_at_cut) and pc.flask_charges == Cfg.FLASK_CHARGES - 1 and cue_count.call("flask_done") == 0)
+
+	# -- C: a guard press cuts the drink into a fresh guard -------------------------
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	pc.press_heal()
+	await step(16)
+	var hp_at_gcut := pc.hp
+	Input.action_press("deflect")
+	pc.press_guard()
+	var gcut_state := pc.state
+	var gcut_age := pc.guard_age
+	await step(6)
+	check("D41 guard cut: the press ends the drink on its own tick and raises a guard inside its fresh window, the heal frozen at the cut (state %s, age %.3f, hp %.2f -> %.2f)" % [Player.State.keys()[gcut_state], gcut_age, hp_at_gcut, pc.hp],
+		gcut_state == Player.State.GUARD and gcut_age < Cfg.DEFLECT_WINDOW and is_equal_approx(pc.hp, hp_at_gcut))
+	Input.action_release("deflect")
+	await wait_until(func(): return pc.state == Player.State.IDLE, 60)
+
+	# -- D: a dash press cuts the drink into the dash --------------------------------
+	await wait_until(func(): return pc.dash_cooldown <= 0.0, 90)
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	pc.press_heal()
+	await step(16)
+	var hp_at_dcut := pc.hp
+	pc.press_dash()
+	var dcut_state := pc.state
+	await wait_until(func(): return pc.state == Player.State.IDLE, 60)
+	await step(5)
+	check("D41 dash cut: the press ends the drink on its own tick and the dash starts, the heal frozen at the cut (state %s, hp %.2f -> %.2f)" % [Player.State.keys()[dcut_state], hp_at_dcut, pc.hp],
+		dcut_state == Player.State.DASH and is_equal_approx(pc.hp, hp_at_dcut))
+
+	# -- E: a hit interrupts a moving drink, as it does a standing one ---------------
+	pc.plane = Vector2(8, 8)
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	Input.action_press("move_right")
+	pc.press_heal()
+	await step(16)
+	var kind := pc.take_strike(18.0, 0.0, stub, false, "slash")
+	var hit_state := pc.state
+	var hp_after_hit := pc.hp
+	Hitstop.remaining = 0.0
+	Input.action_release("move_right")
+	await wait_until(func(): return pc.state == Player.State.IDLE, 90)
+	await step(5)
+	check("D41 hit: a hit interrupts the moving drink into hitstun and keeps only the delivered heal, less the damage (kind %s, state %s, hp %.2f, still %.2f after)" % [kind, Player.State.keys()[hit_state], hp_after_hit, pc.hp],
+		kind == "hit" and hit_state == Player.State.HITSTUN and is_equal_approx(pc.hp, hp_after_hit) and hp_after_hit > 42.0 and hp_after_hit < 45.5)
+
+	# -- F: a press at full HP spends the charge ---------------------------------------
+	pc.hp = pc.max_hp
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	sfx_log.clear()
+	pc.press_heal()
+	var full_state := pc.state
+	var full_charges := pc.flask_charges
+	await wait_until(func(): return pc.state == Player.State.IDLE, 120)
+	check("D41 full HP: the press spends the charge and drinks at exactly full HP (state on the press %s, charges %d, hp %.1f, done %d)" % [Player.State.keys()[full_state], full_charges, pc.hp, cue_count.call("flask_done")],
+		full_state == Player.State.DRINK and full_charges == Cfg.FLASK_CHARGES - 1 and is_equal_approx(pc.hp, pc.max_hp) and cue_count.call("flask_done") == 1)
+
+	# -- G: the drink from a held guard composes - it moves the same way ---------------
+	pc.plane = Vector2(8, 8)
+	pc.hp = 50.0
+	pc.flask_charges = Cfg.FLASK_CHARGES
+	Input.action_press("deflect")
+	pc.press_guard()
+	await step(12)  # the block phase
+	var hold_charges := pc.flask_charges
+	pc.press_heal()
+	var from_hold := pc.state
+	Input.action_press("move_right")
+	var gx := pc.plane.x
+	await step(20)
+	var g_moved := pc.plane.x - gx
+	var g_state := pc.state
+	Input.action_release("move_right")
+	Input.action_release("deflect")
+	await wait_until(func(): return pc.state == Player.State.IDLE, 120)
+	check("D41 from a hold: the block-phase heal press cancels into the drink (state %s, charges %d), the drink then moves at full speed (moved %.2f in 20 ticks, state %s), and completes (hp %.1f, charges %d)" % [Player.State.keys()[from_hold], hold_charges, g_moved, Player.State.keys()[g_state], pc.hp, pc.flask_charges],
+		from_hold == Player.State.DRINK and g_state == Player.State.DRINK and g_moved > 2.3 and g_moved < 3.0 and is_equal_approx(pc.hp, 90.0) and pc.flask_charges == hold_charges - 1)
+
+	check("D41 the monitor records no violation across the block (found: %s)" % [str(mon.violations)], mon.violations.is_empty())
 	box.queue_free()
 	await step(3)
