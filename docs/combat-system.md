@@ -150,6 +150,22 @@ His book is two families on the shipped swing grammar: the spear family (stab, s
 
 The ring is his signature, carried as per-owner record variants (kolam_ring_taksh and its tightened forms): phase 1 teaches it generously (donut 1.8 / 3.2, cast 2.0 s, cooldown 12.0 s); phase 2, which begins on the pip transition, tightens the geometry (1.5 / 3.6) and shortens the cast to 1.8 s, with the first phase 2 cast at a 2.0 s teaching length. The payload (18 HP, 14 posture, unparryable) never changes, and the suite pins that the three records differ only in shape and cast time. A cast in progress at the deathblow is cancelled by the transition, and phase 2 opens with the teaching cast, which no phase 1 remainder can delay. His phase signature is the coil drawn tighter for the whole phase. Nothing else changes across the boundary.
 
+## Tala scheduler and the korvai (D50)
+
+Bosses count their phrases in beats. One beat is 0.5 s (PROPOSAL, the pip spec's number; the transition beat of the multi-pip section above is the same constant, Cfg.TALA_BEAT, so every system counts in one beat). A TalaScheduler is a component an owner carries at its own cycle length in beats, taken as data: Mahish counts 7 against the player's 8, and two cycles started together realign every 56 beats (28.0 s), the fight's audible agreement point. The scheduler freezes under hitstop like every combat timer. It is proven on a harness rig (TalaLabOwner, the kit lab's pattern); Mahish is its first real consumer.
+
+| Value | Number |
+|---|---|
+| Beat (Cfg.TALA_BEAT) | 0.5 s PROPOSAL |
+| Cycle length | per owner, in beats (Mahish 7, the player's adi 8) |
+| Realignment, 7 against 8 | 56 beats (28.0 s) |
+| Korvai count-in | 4 beats |
+| Korvai phrase | 3 repetitions of 6 contacts, one per beat, with 2 beats of rest per repetition (24 beats; 12.0 s PROPOSAL as a total appointment) |
+| Korvai block cost | 120 per repetition (6 heavy contacts x the standard heavy block price 20), computed at full HP |
+| Korvai variation | the third repetition's final contact: a sweep from the high stance, a thrust from the low stance |
+
+The korvai is the scheduler's scheduled phrase type: the deflect examination, placed once per phase, announced by its count-in with the stance held through it (the stance is the variation's read). A phrase abandoned mid-way resumes at the next cycle boundary with the owner's posture decay held from the abandonment to the resumption; a break on either side ends it, and a spent korvai does not reschedule inside its phase.
+
 ## Deferred
 
 Resurrection, enemy archetypes beyond the dummy, damage baseline tuning for grunts and the mini-boss. Jump stays deferred (the prototype's sweep answer is the dash).

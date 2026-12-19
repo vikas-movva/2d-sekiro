@@ -133,12 +133,18 @@ const DEATHBLOW_RECOVER_POSTURE_FRAC := 0.5
 ## recommendation); the ruling itself is still the CEO's, and its other
 ## form (0 HP consumes a pip) is unbuilt - see the D46 entry.
 const MULTIPIP_HP_FLOOR_AT_ONE := true
+## The beat (D50): one beat is TALA_BEAT, the pip spec's number
+## (0.5 s, PROPOSAL). The tuning sheets' beat counts are the durable
+## part; the seconds scale with this one constant, and every system
+## that counts in beats reads it: the tala scheduler (D50), the
+## transition below, and Taksh's beat-counted rests.
+const TALA_BEAT := 0.5
 ## The transition beat: a pip deathblow runs a fall and a rise counted
-## in beats of TRANSITION_BEAT (0.5 s, PROPOSAL; the tala scheduler
-## owns the beat when it lands, until then it is transition-local).
-## The fall is 2 beats, the rise 4 beats (2.0 s, the boss design's
-## rise value, carried by the pip presentation design).
-const TRANSITION_BEAT := 0.5
+## in beats of TRANSITION_BEAT, which is TALA_BEAT since D50 (before
+## that it was the same 0.5 value, transition-local). The fall is 2
+## beats, the rise 4 beats (2.0 s, the boss design's rise value,
+## carried by the pip presentation design).
+const TRANSITION_BEAT := TALA_BEAT
 const TRANSITION_FALL_TIME := TRANSITION_BEAT * 2.0
 const TRANSITION_RISE_TIME := TRANSITION_BEAT * 4.0
 ## The kolam redraw's dim floor (PROPOSAL): the pattern's ink fades
@@ -659,3 +665,21 @@ const TAKSH_ARM_BLOCKS := 3
 const TAKSH_RING_ID := "kolam_ring_taksh"
 const TAKSH_RING_TIGHTENED_ID := "kolam_ring_taksh_tightened"
 const TAKSH_RING_TEACHING_ID := "kolam_ring_taksh_tightened_teaching"
+
+## -- The korvai: the deflect-check phrase as data (D50) ----------------------
+## The Mahish tuning sheet, section 4, as a record the tala scheduler
+## composes: a count-in of konnakol beats, then repetitions of heavy
+## contacts, one per beat, with a rest counted in beats after each
+## repetition. The material is the sword family's heavy form; the
+## variation swaps the last repetition's final contact and is read off
+## the stance held through the count-in (high: the sweep; low: the
+## thrust). Prices are not restated here: a repetition's block cost is
+## KORVAI_CONTACTS_PER_REP x BLOCK_POSTURE_HEAVY (6 x 20 = 120, the
+## sheet's governing floor, computed at full HP) and a contact's
+## deflect pays DEFLECT_POSTURE_HEAVY at the standing scale.
+const KORVAI_COUNT_IN_BEATS := 4
+const KORVAI_CONTACTS_PER_REP := 6
+const KORVAI_REPETITIONS := 3
+const KORVAI_REST_BEATS := 2
+const KORVAI_VARIATION_HIGH := "sweep"
+const KORVAI_VARIATION_LOW := "thrust"

@@ -29,6 +29,7 @@ const ARENA_SCENE := preload("res://scenes/levels/arena.tscn")
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const KIT_LAB_SCENE := preload("res://scenes/enemies/kit_lab.tscn")
 const PIP_LAB_SCENE := preload("res://scenes/enemies/pip_lab.tscn")
+const TALA_LAB_SCENE := preload("res://scenes/enemies/tala_lab.tscn")
 const SARAN_SCENE := preload("res://scenes/enemies/saran.tscn")
 const TAKSH_SCENE := preload("res://scenes/enemies/taksh.tscn")
 const FPS := 60.0
@@ -169,6 +170,7 @@ func _run() -> void:
 	await _run_d47_suite()
 	await _run_d48_suite()
 	await _run_d49_suite()
+	await _run_d50_suite()
 	_finish()
 
 
@@ -9557,3 +9559,282 @@ func _run_d49_suite() -> void:
 	check("D49 re-acquisition: the rise's end restores lock-on (resumed %s, INV-114)" % resumed,
 		resumed and pc.lock_on_target == lab)
 	await _d46_teardown(fx)
+
+
+# -- D50: the tala scheduler and the korvai -------------------------------------
+# The beat clock (0.5 s beat, the transition's beat since D46), per-owner
+# cycle lengths as data, the 7-against-8 realignment at 56 beats, and the
+# korvai as a scheduled phrase composed as data - all proven on the
+# tala-lab rig (the D38 kit-lab pattern). No shipped enemy owns a
+# scheduler yet; Mahish is the first consumer.
+
+func _d50_fixture(cycles: Array) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(10, 8)
+	box.add_child(pc)
+	var labs: Array = []
+	for i in cycles.size():
+		var lab := TALA_LAB_SCENE.instantiate() as TalaLabOwner
+		lab.spawn_plane = Vector2(8, 6 + 2 * i)
+		lab.cycle_beats = int(cycles[i])
+		box.add_child(lab)
+		labs.append(lab)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "labs": labs, "mon": mon}
+
+
+func _d50_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+func _d50_taps(lab: TalaLabOwner) -> Dictionary:
+	var taps := {"beats": [], "samams": [], "count_ins": [], "contacts": [], "ended": [], "resumed": [], "suspended": 0}
+	lab.tala.beat_fired.connect(func(c: int) -> void: (taps["beats"] as Array).append(c))
+	lab.tala.samam_fired.connect(func(c: int) -> void: (taps["samams"] as Array).append(c))
+	lab.tala.korvai_count_in.connect(func(s: String) -> void:
+		(taps["count_ins"] as Array).append({"stance": s, "beat": lab.tala.beat_count}))
+	lab.tala.korvai_contact.connect(func(idx: int, contact: Dictionary) -> void:
+		(taps["contacts"] as Array).append({"index": idx, "beat": lab.tala.beat_count, "contact": contact}))
+	lab.tala.korvai_ended.connect(func(r: String) -> void:
+		(taps["ended"] as Array).append({"reason": r, "beat": lab.tala.beat_count}))
+	lab.tala.korvai_resumed.connect(func() -> void: (taps["resumed"] as Array).append(lab.tala.beat_count))
+	lab.tala.korvai_suspended.connect(func() -> void: taps["suspended"] = int(taps["suspended"]) + 1)
+	return taps
+
+
+func _run_d50_suite() -> void:
+	print("-- tala scheduler and korvai (D50) suite --")
+
+	# -- A: config and the korvai record, expanded --------------------------------
+	check("D50 config: one beat everywhere - TALA_BEAT 0.5 (PROPOSAL), TRANSITION_BEAT is it, the fall and rise keep their D46 values (INV-115)",
+		Cfg.TALA_BEAT == 0.5 and Cfg.TRANSITION_BEAT == Cfg.TALA_BEAT
+		and Cfg.TRANSITION_FALL_TIME == 1.0 and Cfg.TRANSITION_RISE_TIME == 2.0)
+	check("D50 config: the korvai record - count-in 4, 6 contacts x 3 repetitions, rest 2 beats; phrase body 24 beats, appointment 28 (INV-117)",
+		Cfg.KORVAI_COUNT_IN_BEATS == 4 and Cfg.KORVAI_CONTACTS_PER_REP == 6
+		and Cfg.KORVAI_REPETITIONS == 3 and Cfg.KORVAI_REST_BEATS == 2
+		and TalaScheduler.korvai_phrase_beats() == 24 and TalaScheduler.korvai_total_beats() == 28)
+	check("D50 price basis: one repetition's block cost is computed from the shipped prices - 6 x BLOCK_POSTURE_HEAVY = 120, the sheet's floor (INV-117)",
+		TalaScheduler.korvai_block_cost_per_rep() == 120.0
+		and TalaScheduler.korvai_block_cost_per_rep() == float(Cfg.KORVAI_CONTACTS_PER_REP) * Cfg.BLOCK_POSTURE_HEAVY)
+	var exp_high := TalaScheduler.korvai_contacts("high")
+	var exp_low := TalaScheduler.korvai_contacts("low")
+	var contact_beats: Array = []
+	var contacts_ok := exp_high.size() == 28
+	for t in exp_high.size():
+		var e: Dictionary = exp_high[t]
+		if e.has("kind"):
+			contact_beats.append(t)
+			var last := t == 25
+			contacts_ok = contacts_ok and bool(e["heavy"]) and int(e["rep"]) == (t - 4) / 8 + 1 \
+				and String(e["kind"]) == ("sweep" if last else "slash") and bool(e["variation"]) == last
+	check("D50 expansion (high stance): 18 contacts on the composed beats %s, heavy slashes except the third repetition's last, a sweep (INV-117)" % [str(contact_beats)],
+		contacts_ok and contact_beats == [4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 20, 21, 22, 23, 24, 25])
+	var low_last: Dictionary = exp_low[25]
+	check("D50 expansion (low stance): the same timeline, the variation a thrust (INV-117)",
+		exp_low.size() == 28 and String(low_last["kind"]) == "thrust" and bool(low_last["variation"]))
+	check("D50 arithmetic: realignment is the lcm - 7v8 = 56 beats / 28.0 s, 7v7 = 7, 8v8 = 8, 4v6 = 12 (INV-116)",
+		TalaScheduler.realignment_beats(7, 8) == 56 and TalaScheduler.realignment_seconds(7, 8) == 28.0
+		and TalaScheduler.realignment_beats(7, 7) == 7 and TalaScheduler.realignment_beats(8, 8) == 8
+		and TalaScheduler.realignment_beats(4, 6) == 12)
+
+	# -- B: the beat clock on one rig ---------------------------------------------
+	var fxb := _d50_fixture([7])
+	var labb: TalaLabOwner = (fxb["labs"] as Array)[0]
+	var tapsb := _d50_taps(labb)
+	var marks: Array = []
+	var seen := 0
+	var cycle_at_13 := -1
+	for i in 800:
+		await step(1)
+		if labb.tala.beat_count > seen:
+			seen = labb.tala.beat_count
+			marks.append(i + 1)
+			if seen == 13:
+				cycle_at_13 = labb.tala.beat_in_cycle()
+		if seen >= 21:
+			break
+	var diffs: Array = []
+	for k in range(1, marks.size()):
+		diffs.append(int(marks[k]) - int(marks[k - 1]))
+	var steady := diffs.size() >= 20
+	for k in range(1, diffs.size()):
+		steady = steady and int(diffs[k]) >= 29 and int(diffs[k]) <= 31 and abs(int(diffs[k]) - int(diffs[1])) <= 1
+	check("D50 clock: 21 beats counted, the first at step %d, steady period %s steps (INV-115)" % [int(marks[0]) if marks.size() > 0 else -1, str(diffs.slice(1, 5))],
+		marks.size() >= 21 and int(marks[0]) >= 28 and int(marks[0]) <= 33 and steady)
+	check("D50 clock: beat_in_cycle wraps on the owner's 7 - at beat 13 it reads 6, samams at %s, cycle closed at 21 (INV-115)" % [str(tapsb["samams"])],
+		cycle_at_13 == 6 and (tapsb["samams"] as Array) == [7, 14, 21] and labb.tala.beat_in_cycle() == 0)
+	check("D50 clock: the monitor records no violation across the block (violations %s)" % [str((fxb["mon"] as InvariantMonitor).violations)],
+		(fxb["mon"] as InvariantMonitor).violations.is_empty())
+	await _d50_teardown(fxb)
+
+	# -- C: two clocks, the realignment proven live --------------------------------
+	var fxc := _d50_fixture([7, 8])
+	var lab7: TalaLabOwner = (fxc["labs"] as Array)[0]
+	var lab8: TalaLabOwner = (fxc["labs"] as Array)[1]
+	var taps7 := _d50_taps(lab7)
+	var taps8 := _d50_taps(lab8)
+	var guard := 0
+	while lab7.tala.beat_count < 56 and guard < 2200:
+		await step(1)
+		guard += 1
+	var shared_below := false
+	for s in (taps7["samams"] as Array):
+		if int(s) < 56 and (taps8["samams"] as Array).has(s):
+			shared_below = true
+	check("D50 realignment: both clocks reach beat 56 on the same step (7-cycle at %d, 8-cycle at %d, INV-116)" % [lab7.tala.beat_count, lab8.tala.beat_count],
+		lab7.tala.beat_count == 56 and lab8.tala.beat_count == 56)
+	check("D50 realignment: samams at %s against %s - the first shared samam is 56, none below it (INV-116)" % [str(taps7["samams"]), str(taps8["samams"])],
+		(taps7["samams"] as Array) == [7, 14, 21, 28, 35, 42, 49, 56]
+		and (taps8["samams"] as Array) == [8, 16, 24, 32, 40, 48, 56] and not shared_below)
+	await _d50_teardown(fxc)
+
+	# -- D: a full korvai run -------------------------------------------------------
+	var fxd := _d50_fixture([7])
+	var labd: TalaLabOwner = (fxd["labs"] as Array)[0]
+	var tapsd := _d50_taps(labd)
+	await step(3)
+	check("D50 scheduling: the phase 2 korvai is placed, its slot consumed at placement (INV-118)",
+		labd.tala.schedule_korvai(2, "high") and labd.tala.korvai_used(2) and labd.tala.korvai_active())
+	check("D50 scheduling: a second korvai in the consumed phase is refused, and one in another phase is refused while this one lives - without consuming it (INV-118)",
+		not labd.tala.schedule_korvai(2, "low") and not labd.tala.schedule_korvai(3, "low") and not labd.tala.korvai_used(3))
+	check("D50 scheduling: a stance the record does not read is refused (INV-118)",
+		not labd.tala.schedule_korvai(4, "middle") and not labd.tala.korvai_used(4))
+	var counted := await wait_until(func() -> bool: return (tapsd["count_ins"] as Array).size() > 0, 200)
+	var b0 := int(((tapsd["count_ins"] as Array)[0] as Dictionary)["beat"]) if counted else -1
+	check("D50 count-in: it begins on a beat boundary with the stance held readable (counted %s, stance %s, INV-118)" % [counted, labd.tala.korvai_stance()],
+		counted and (tapsd["count_ins"] as Array).size() == 1
+		and String(((tapsd["count_ins"] as Array)[0] as Dictionary)["stance"]) == "high" and labd.tala.korvai_stance() == "high")
+	var done := await wait_until(func() -> bool: return (tapsd["ended"] as Array).size() > 0, 1600)
+	var got_beats: Array = []
+	var got_ok := (tapsd["contacts"] as Array).size() == 18
+	for c in (tapsd["contacts"] as Array):
+		var cd: Dictionary = c
+		got_beats.append(int(cd["beat"]))
+		var t := int(cd["beat"]) - b0
+		got_ok = got_ok and t >= 0 and t < 28 and (cd["contact"] as Dictionary) == (exp_high[t] as Dictionary)
+	var want_beats: Array = []
+	for t in contact_beats:
+		want_beats.append(b0 + int(t))
+	check("D50 run: 18 contacts land one per beat on the expansion's beats (got %s, INV-118)" % [str(got_beats)],
+		done and got_ok and got_beats == want_beats)
+	var end0: Dictionary = ((tapsd["ended"] as Array)[0] as Dictionary) if done else {}
+	check("D50 run: the phrase completes at the appointment's end, beat %d of %d (INV-118)" % [int(end0.get("beat", -1)) - b0, TalaScheduler.korvai_total_beats() - 1],
+		done and String(end0.get("reason", "")) == "completed" and int(end0.get("beat", -1)) == b0 + TalaScheduler.korvai_total_beats() - 1
+		and not labd.tala.korvai_active() and labd.tala.korvai_stance() == "")
+	check("D50 scheduling: after the run the phase stays consumed and the next phase's korvai can be placed (INV-118)",
+		not labd.tala.schedule_korvai(2, "high") and labd.tala.schedule_korvai(3, "low"))
+	await _d50_teardown(fxd)
+
+	# -- E: the owner's break ends the phrase ---------------------------------------
+	var fxe := _d50_fixture([7])
+	var labe: TalaLabOwner = (fxe["labs"] as Array)[0]
+	var tapse := _d50_taps(labe)
+	await step(3)
+	labe.tala.schedule_korvai(2, "low")
+	var three := await wait_until(func() -> bool: return (tapse["contacts"] as Array).size() >= 3, 600)
+	labe.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	var ended_e := await wait_until(func() -> bool: return (tapse["ended"] as Array).size() > 0, 120)
+	var fired_e := (tapse["contacts"] as Array).size()
+	await step(70)
+	check("D50 endings: the owner's break ends the phrase at the break - %s after %d contacts, and nothing fires after it (INV-119)" % [str(tapse["ended"]), fired_e],
+		three and ended_e and String(((tapse["ended"] as Array)[0] as Dictionary)["reason"]) == "boss_broken"
+		and (tapse["contacts"] as Array).size() == fired_e and not labe.tala.korvai_active())
+	check("D50 endings: a korvai ended by the break does not reschedule inside its phase (INV-119)",
+		not labe.tala.schedule_korvai(2, "low"))
+	await _d50_teardown(fxe)
+
+	# -- F: the player's break ends the phrase ---------------------------------------
+	var fxf := _d50_fixture([7])
+	var labf: TalaLabOwner = (fxf["labs"] as Array)[0]
+	var tapsf := _d50_taps(labf)
+	var pcf: Player = fxf["player"]
+	await step(3)
+	labf.tala.schedule_korvai(2, "high")
+	var two_f := await wait_until(func() -> bool: return (tapsf["contacts"] as Array).size() >= 2, 600)
+	pcf.apply_posture(Cfg.PLAYER_MAX_POSTURE)
+	var ended_f := await wait_until(func() -> bool: return (tapsf["ended"] as Array).size() > 0, 120)
+	check("D50 endings: the player's break ends the phrase and it does not reschedule (setup %s, ended %s, INV-119)" % [two_f, str(tapsf["ended"])],
+		two_f and ended_f and String(((tapsf["ended"] as Array)[0] as Dictionary)["reason"]) == "player_broken"
+		and not labf.tala.schedule_korvai(2, "high"))
+	await _d50_teardown(fxf)
+
+	# -- G: abandonment - the hold and the resumption --------------------------------
+	var fxg := _d50_fixture([7])
+	var labg: TalaLabOwner = (fxg["labs"] as Array)[0]
+	var tapsg := _d50_taps(labg)
+	await step(3)
+	labg.apply_posture(60.0)
+	await step(180)
+	check("D50 abandonment control: off the hold, the rig's posture decays on its own row (posture %s after 3 s, INV-120)" % labg.posture,
+		labg.posture < 59.0 and labg.posture > 30.0)
+	labg.tala.schedule_korvai(2, "high")
+	var two_g := await wait_until(func() -> bool: return (tapsg["contacts"] as Array).size() >= 2, 600)
+	if labg.posture < 80.0:
+		labg.apply_posture(80.0 - labg.posture)
+	var p0 := labg.posture
+	var abandoned := labg.tala.abandon_korvai()
+	var abandon_beat := labg.tala.beat_count
+	check("D50 abandonment: a running korvai suspends, and a second abandonment is refused (INV-120)",
+		two_g and abandoned and labg.tala.is_korvai_suspended() and not labg.tala.abandon_korvai())
+	var held_ok := true
+	var guard_g := 0
+	while labg.tala.is_korvai_suspended() and guard_g < 400:
+		await step(1)
+		guard_g += 1
+		if labg.tala.is_korvai_suspended() and not is_equal_approx(labg.posture, p0):
+			held_ok = false
+	var resume_beat := int((tapsg["resumed"] as Array)[0]) if (tapsg["resumed"] as Array).size() > 0 else -1
+	check("D50 abandonment: posture is held for the whole suspension (posture %s throughout, INV-120)" % p0,
+		held_ok and not labg.tala.is_korvai_suspended() and int(tapsg["suspended"]) == 1)
+	check("D50 abandonment: the phrase resumes at the next samam after the abandonment (abandoned at beat %d, resumed at %d, INV-120)" % [abandon_beat, resume_beat],
+		resume_beat > abandon_beat and resume_beat % 7 == 0 and (tapsg["resumed"] as Array).size() == 1)
+	var third := await wait_until(func() -> bool: return (tapsg["contacts"] as Array).size() >= 3, 300)
+	check("D50 abandonment: the resumed phrase continues from the next unplayed contact (third contact index %s, INV-120)" % [str((tapsg["contacts"] as Array)[2]) if third else "none"],
+		third and int(((tapsg["contacts"] as Array)[2] as Dictionary)["index"]) == 2)
+	var decayed := await wait_until(func() -> bool: return labg.posture < p0 - 1.0, 500)
+	check("D50 abandonment: the hold ends at the resumption and decay runs again (posture %s from %s, INV-120)" % [labg.posture, p0],
+		decayed)
+	var done_g := await wait_until(func() -> bool: return (tapsg["ended"] as Array).size() > 0, 1800)
+	check("D50 abandonment: the resumed korvai still completes its appointment (ended %s, contacts %d, INV-120)" % [str(tapsg["ended"]), (tapsg["contacts"] as Array).size()],
+		done_g and String(((tapsg["ended"] as Array)[0] as Dictionary)["reason"]) == "completed"
+		and (tapsg["contacts"] as Array).size() == 18)
+	await _d50_teardown(fxg)
+
+	# -- H: isolation ------------------------------------------------------------------
+	var main := MAIN_SCENE.instantiate()
+	root.add_child(main)
+	await step(3)
+	var stack: Array = [main]
+	var found := false
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is TalaLabOwner or node is TalaScheduler:
+			found = true
+		for child in node.get_children():
+			stack.append(child)
+	check("D50 isolation: the shipped scene carries no tala rig and no scheduler (INV-121)", not found)
+	main.queue_free()
+	await step(3)
+	var fxh := _d50_fixture([7])
+	var tk := TAKSH_SCENE.instantiate()
+	(fxh["box"] as Node).add_child(tk)
+	var sr := SARAN_SCENE.instantiate()
+	(fxh["box"] as Node).add_child(sr)
+	await step(3)
+	var stack2: Array = [tk, sr]
+	var found2 := false
+	while not stack2.is_empty():
+		var node2: Node = stack2.pop_back()
+		if node2 is TalaScheduler:
+			found2 = true
+		for child in node2.get_children():
+			stack2.append(child)
+	check("D50 isolation: Taksh and Saran carry no scheduler (INV-121)", not found2)
+	await _d50_teardown(fxh)

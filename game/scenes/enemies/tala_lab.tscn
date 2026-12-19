@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://bv2cvg7ec0emp" path="res://scripts/enemies/tala_lab.gd" id="1_lab"]
+
+[node name="TalaLab" type="Node2D"]
+script = ExtResource("1_lab")
