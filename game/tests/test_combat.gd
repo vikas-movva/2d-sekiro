@@ -125,6 +125,16 @@ class StubEnemy extends Combatant:
 		return Cfg.DUMMY_POSTURE_PAUSE
 
 
+## D54: a stub whose targetability can be switched off mid-test, the
+## PipLabOwner transition's effect without the transition: lock-on
+## acquisition and cycling must both skip it (D49's rule, D54's walk).
+class GateStub extends StubEnemy:
+	var targetable_flag := true
+
+	func is_targetable() -> bool:
+		return targetable_flag and super.is_targetable()
+
+
 func _initialize() -> void:
 	_run()
 
@@ -175,6 +185,7 @@ func _run() -> void:
 	await _run_d51_suite()
 	await _run_d52_suite()
 	await _run_d53_suite()
+	await _run_d54_suite()
 	_finish()
 
 
@@ -11222,3 +11233,91 @@ func _run_d53_suite() -> void:
 	root.remove_child(mon)
 	check("D53 monitor: an out-of-tree monitor reads a null scene root and stands down (the scene-swap case)", mon._scene_root() == null)
 	mon.free()
+
+
+# -- D54: lock-on cycling and the target indicator --------------------------------
+# The CEO's playtest finding: with several enemies in a fight there was
+# no way to move the lock from one to another, and nothing in the world
+# showed which enemy held it (the HUD's LOCKED label names no one). The
+# lock-on press now cycles while a lock is held: next by bearing around
+# the player (smallest clockwise step from the current target's
+# bearing), untargetable enemies skipped through is_targetable(), the
+# out-of-range never picked, and the press releasing the lock when no
+# other targetable enemy is in range - so the single-enemy toggle is
+# unchanged. The locked enemy carries the code-drawn kolam ring
+# (LockOnMarker), present exactly while the lock holds and seated on
+# the enemy's position.
+
+func _d54_spawn(pc: Player, dist: float, bearing: float) -> GateStub:
+	var stub := GateStub.new()
+	root.add_child(stub)
+	stub.plane = pc.plane + Vector2(cos(bearing), sin(bearing)) * dist
+	return stub
+
+
+func _run_d54_suite() -> void:
+	print("-- lock-on cycling and the target indicator (D54) suite --")
+	# -- the single-enemy toggle is bit-identical: acquire, then release --
+	var solo_pc: Player = PLAYER_SCENE.instantiate()
+	root.add_child(solo_pc)
+	var solo := _d54_spawn(solo_pc, 2.5, 0.0)
+	await step(2)
+	solo_pc.toggle_lock_on()
+	check("D54 single: the press acquires the only enemy (INV-144)", solo_pc.lock_on_target == solo)
+	solo_pc.toggle_lock_on()
+	check("D54 single: a second press with no other target releases the lock (INV-144)", solo_pc.lock_on_target == null)
+	solo_pc.queue_free()
+	solo.queue_free()
+	await step(2)
+
+	# -- the group fixture: four in range at spread bearings, one out of range --
+	# Bearings (plane radians, clockwise on screen): a 0, b -60 deg,
+	# c +60 deg, d 180 deg; e sits at +0.5 rad, a smaller step from a
+	# than c's, but 13.0 tiles out, past LOCKON_RANGE - the cycle must
+	# never pick it. Distances differ so acquisition is unambiguous.
+	var pc: Player = PLAYER_SCENE.instantiate()
+	root.add_child(pc)
+	var a := _d54_spawn(pc, 2.5, 0.0)
+	var b := _d54_spawn(pc, 3.0, -PI / 3.0)
+	var c := _d54_spawn(pc, 3.5, PI / 3.0)
+	var d := _d54_spawn(pc, 4.0, PI)
+	var e := _d54_spawn(pc, 13.0, 0.5)
+	await step(2)
+	check("D54 indicator: no lock, no marker (INV-146)",
+		pc.lock_on_marker != null and not pc.lock_on_marker.visible and pc.lock_on_marker.target == null)
+	pc.toggle_lock_on()
+	check("D54 acquire: the press picks the nearest targetable enemy (INV-144)", pc.lock_on_target == a)
+	await step(2)
+	check("D54 indicator: the marker rides the locked enemy, seated on its position (INV-146)",
+		pc.lock_on_marker.visible and pc.lock_on_marker.target == a
+			and pc.lock_on_marker.global_position.distance_to(a.global_position) < 0.01)
+	pc.toggle_lock_on()
+	check("D54 cycle: a -> c, the next bearing step; the out-of-range e at a smaller step is never picked (INV-144)",
+		pc.lock_on_target == c)
+	await step(2)
+	check("D54 indicator: the marker follows the cycle to c (INV-146)", pc.lock_on_marker.target == c)
+	c.plane += Vector2(1.0, 0.5)
+	await step(3)
+	check("D54 indicator: the marker tracks a moving enemy (INV-146)",
+		pc.lock_on_marker.global_position.distance_to(c.global_position) < 0.01)
+	pc.toggle_lock_on()
+	check("D54 cycle: c -> d (INV-144)", pc.lock_on_target == d)
+	pc.toggle_lock_on()
+	check("D54 cycle: d -> b, wrapping past 180 degrees (INV-144)", pc.lock_on_target == b)
+	pc.toggle_lock_on()
+	check("D54 cycle: b -> a, a full round returns to the first target (INV-144)", pc.lock_on_target == a)
+	c.targetable_flag = false
+	pc.toggle_lock_on()
+	check("D54 cycle: the untargetable c is skipped, a -> d (INV-145)", pc.lock_on_target == d)
+	a.targetable_flag = false
+	b.targetable_flag = false
+	d.targetable_flag = false
+	pc.toggle_lock_on()
+	check("D54 cycle: no other targetable enemy in range drops the lock clean (INV-145)", pc.lock_on_target == null)
+	await step(2)
+	check("D54 indicator: the marker leaves with the lock (INV-146)",
+		not pc.lock_on_marker.visible and pc.lock_on_marker.target == null)
+	pc.queue_free()
+	for stub in [a, b, c, d, e]:
+		stub.queue_free()
+	await step(2)

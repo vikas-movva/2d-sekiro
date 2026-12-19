@@ -15,7 +15,7 @@ Standing rules:
 ## Facing and aiming (D8)
 
 - Default: cursor-anchored facing. Body and weapon face the cursor, full 360 degrees, plane space. Without lock-on, guard softly tracks the nearest frontal threat.
-- Tab / MMB toggles lock-on (range 12.5 tiles, turn rate 12 rad per s): facing lerps to the tracked enemy; deflects against the locked target always count frontal. (Q moved to the healing flask, D18.)
+- Tab / MMB lock-on (range 12.5 tiles, turn rate 12 rad per s): the press acquires the nearest targetable enemy; a press while locked cycles to the next targetable enemy by bearing around the player, and releases when no other targetable enemy is in range (D54). Facing lerps to the tracked enemy; deflects against the locked target always count frontal; the locked enemy carries a gold kolam ring in the world, so the target reads at a glance (D54). (Q moved to the healing flask, D18.)
 - Gamepad: the right stick replaces the cursor as aim device (deflection past 0.25 sets facing; last-used device wins between stick and cursor; lock-on overrides both). Left stick moves; X attacks, RT deflects, B dashes, RB lock-on (D3).
 - Guard checks use a generous frontal arc (75 degrees either side); attacks lunge forward with soft magnetism. Design intent: skill lives in timing, not geometry; aiming misses feel nearly impossible, timing misses are the game.
 

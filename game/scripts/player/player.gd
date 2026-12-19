@@ -94,6 +94,10 @@ var _regrip_left := 0.0  # seconds left in the grace span
 var dash_cooldown := 0.0
 var dash_dir := Vector2.ZERO
 var lock_on_target: Combatant = null
+## D54: the in-world indicator of the held lock (see LockOnMarker).
+## Created in _ready; _update_visuals binds it to the locked enemy on
+## every tick the lock holds and clears it the tick the lock ends.
+var lock_on_marker: LockOnMarker = null
 # D3 gamepad: last device that aimed (see AimDevice).
 var aim_device: AimDevice = AimDevice.CURSOR
 ## Feel pass v1: normalized active-window progress at the previous lunge step,
@@ -177,6 +181,9 @@ func _ready() -> void:
 	max_posture = Cfg.PLAYER_MAX_POSTURE
 	posture = 0.0
 	deathblow_arc.color = DEATHBLOW_ARC_COLOR  # feel pass v5 (D15): white-hot, never the enemy's red
+	lock_on_marker = LockOnMarker.new()
+	lock_on_marker.top_level = true  # world space: it seats on the enemy, not on the player
+	add_child(lock_on_marker)
 	print("2D Sekiro player ready (top-down combat)")
 	# D3 gamepad: visible confirmation in the log when a pad pairs (or drops).
 	var pads := Input.get_connected_joypads()
@@ -594,11 +601,51 @@ func _cut_drink_short() -> void:
 	_enter(State.IDLE)
 
 
+## The lock-on press (D54): with no lock held it acquires the nearest
+## targetable enemy, as before; with a lock held it CYCLES to the next
+## targetable enemy instead of releasing (see cycle_lock_target), and
+## releases only when there is no other target to cycle to. One press on
+## every device: Tab, MMB and RB all ride the lock_on action, so the
+## input map is unchanged.
 func toggle_lock_on() -> void:
 	if lock_on_target != null and is_instance_valid(lock_on_target) and not lock_on_target.dead:
-		lock_on_target = null
+		cycle_lock_target()
 		return
 	lock_on_target = _nearest_enemy(Cfg.LOCKON_RANGE)
+
+
+## D54: move the held lock to the next targetable enemy. Candidates are
+## the other targetable enemies inside LOCKON_RANGE, ordered by bearing
+## around the player: the winner holds the smallest clockwise step
+## (increasing plane angle, wrapped into [0, TAU)) from the current
+## target's bearing, so repeated presses walk the lock around the group
+## and a full round returns to the first target. An enemy standing on
+## the current bearing steps 0 and wins first; equal steps tie-break by
+## distance, then by tree order, so the order is deterministic.
+## Untargetable enemies are skipped through is_targetable(), exactly as
+## acquisition skips them (D49). When no other targetable enemy is in
+## range the lock drops to null: the press is then the release, which
+## keeps the single-enemy toggle bit-identical to its pre-D54 form.
+func cycle_lock_target() -> void:
+	if lock_on_target == null or not is_instance_valid(lock_on_target):
+		return
+	var origin := angle_to(lock_on_target)
+	var best: Combatant = null
+	var best_step := 0.0
+	var best_dist := 0.0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as Combatant
+		if enemy == null or enemy == lock_on_target or not enemy.is_targetable():
+			continue
+		var dist := distance_to(enemy)
+		if dist > Cfg.LOCKON_RANGE:
+			continue
+		var step := wrapf(angle_to(enemy) - origin, 0.0, TAU)
+		if best == null or step < best_step or (step == best_step and dist < best_dist):
+			best = enemy
+			best_step = step
+			best_dist = dist
+	lock_on_target = best
 
 
 # -- state machine ------------------------------------------------------------
@@ -1059,7 +1106,21 @@ func _arc_points(center_angle: float, half_span_deg: float, radius: float) -> Pa
 
 # -- presentation -------------------------------------------------------------
 
+## D54: the marker is present exactly while a lock is held: bound to
+## the locked enemy (and reseated on its position) on every visual
+## tick, cleared on the first tick the lock is gone, however it ended
+## (a release, a death, a target turning untargetable, D49).
+func _update_lock_on_marker() -> void:
+	if lock_on_marker == null:
+		return
+	if lock_on_target != null and is_instance_valid(lock_on_target):
+		lock_on_marker.bind(lock_on_target)
+	else:
+		lock_on_marker.clear()
+
+
 func _update_visuals(delta: float) -> void:
+	_update_lock_on_marker()
 	sword.points = PackedVector2Array([SWORD_PIVOT, SWORD_PIVOT + Iso.project_dir(_sword_angle()) * SWORD_LENGTH])
 	_update_body_flash(delta)
 	_update_swing_trail(delta)
