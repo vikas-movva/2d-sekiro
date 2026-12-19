@@ -94,6 +94,13 @@ var teach_lesson_id := ""
 ## streak. Both read live state every physics tick, one source each.
 var flask_label: Label
 var streak_label: Label
+## D37: the vow charges as paper-tag pips under the run labels (built in
+## _ready like the labels): one small tag-shaped rect per charge slot,
+## paper-lit while the charge is held and dark while it is empty. Read
+## from the player's live count every physics tick, like the labels.
+var qi_pips: Array[ColorRect] = []
+const QI_PIP_COLOR := Color(0.93, 0.88, 0.74)
+const QI_PIP_EMPTY_COLOR := Color(0.30, 0.28, 0.25)
 ## Feel pass v8 (D18): the run labels' tones - the flask is the sustain
 ## resource (a soft green), the streak is the run's score (the guidance gold).
 const FLASK_LABEL_COLOR := Color(0.55, 0.95, 0.55)
@@ -149,6 +156,21 @@ func _ready() -> void:
 	# (the bars occupy y 16 to 42), built in code like the teaching prompt.
 	flask_label = _make_run_label("FlaskCharges", 48.0, FLASK_LABEL_COLOR)
 	streak_label = _make_run_label("KillStreak", 72.0, STREAK_LABEL_COLOR)
+	# D37: the vow pips, a row of tag-shaped rects under the run labels
+	# (the labels occupy y 48 to 94), one per charge slot in Cfg.QI_MAX.
+	for i in Cfg.QI_MAX:
+		var pip := ColorRect.new()
+		pip.name = "VowPip%d" % i
+		pip.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		pip.offset_left = 16.0 + float(i) * 15.0
+		pip.offset_right = pip.offset_left + 10.0
+		pip.offset_top = 98.0
+		pip.offset_bottom = 112.0
+		pip.color = QI_PIP_EMPTY_COLOR
+		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pip.visible = false
+		add_child(pip)
+		qi_pips.append(pip)
 	get_tree().node_added.connect(_on_node_added)
 	_bind_all.call_deferred()
 
@@ -402,6 +424,13 @@ func _tick_run_labels() -> void:
 	flask_label.visible = is_instance_valid(player)
 	streak_label.text = streak_text()
 	streak_label.visible = Player.best_streak > 0
+	# D37: the vow pips mirror the live charge count, one lit pip per
+	# charge held; the row hides with the player binding, like the labels.
+	var qi_v: Variant = player.get("qi_charges") if is_instance_valid(player) else null
+	var qi: int = qi_v if qi_v is int else 0
+	for i in qi_pips.size():
+		qi_pips[i].color = QI_PIP_COLOR if i < qi else QI_PIP_EMPTY_COLOR
+		qi_pips[i].visible = is_instance_valid(player)
 
 # -- teaching prompt (feel pass v6, D16) ---------------------------------------
 

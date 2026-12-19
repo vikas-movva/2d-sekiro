@@ -275,7 +275,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 737 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 747 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 
@@ -327,6 +327,10 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-54. The dash-attack is chosen only in phase 5, only at separation inside 3.4 to 8.0 tiles, only at a decision point (the idle-guard pattern-gap decision, or an advance's entry into the band), only with its cooldown ready, and never from the idle-guard decision while a deflect count is live. The cooldown runs 4.0 / dash_attack_aggression seconds from dash start; at aggression 0 the dash is never chosen and the pressure burst is intact; at 2.0 the cooldown halves. Coverage: scenario checked (D33: band edges across repeated decision points, cooldown values at aggression 1.0 and 2.0 with refusal inside it, the aggression 0 free-running horizon with the burst measured, and phase gating in phases 1 to 4).
 - INV-55. The follow-up is exactly one light slash (18 damage, 1.7 tiles, 60 degree half-arc) at a 0.40 s windup, resolving once at 45 percent of its active phase, never perilous, and it shows the hitbox fill telegraph as a first swing; the dash itself shows no floor telegraph, fires whoosh_dash exactly once, and perilous_warn never fires anywhere in the maneuver. Coverage: scenario checked (D33: economics for deflect, block, and open hit; measured windup; telegraph presence and absence; cue counts).
 - INV-56. From the gather's first tick to the follow-up's resolve, at the band's lower edge (3.4 tiles), at least 0.60 s elapse. Coverage: scenario checked, measured from the dash entry frame to the resolution event's frame (D33).
+
+### The vow charge (D37)
+
+- INV-57. The player's vow charges stay within 0 and Cfg.QI_MAX (3). A charge is earned exactly when a strike against the player resolves "deflect", paid in take_strike's deflect branch on the defender; a resolution of "block", "hit", "sweep", "miss" or "mikiri" pays nothing, and no other event pays (the Mikiri is a different verb, excluded by the CEO's clarified scope). The dummy's own deflects earn it nothing (the payment is a player-only override of the defender hook). No mechanic spends charges yet: the count changes only by earning (+1, capped) and by the player's death, which resets it to 0 on the flask's terms. Coverage: scenario checked (D37: earn on deflect, none on block, none on Mikiri, the cap at 3, the death reset, the HUD pips tracking the count).
 
 ### The dummy deflect
 

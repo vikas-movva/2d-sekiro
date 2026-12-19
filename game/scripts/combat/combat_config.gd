@@ -125,6 +125,15 @@ const DEATHBLOW_RANGE := 2.5
 ## still choose, short enough that hesitating costs the payoff.
 const DEATHBLOW_WINDOW := 3.0
 const DEATHBLOW_RECOVER_POSTURE_FRAC := 0.5
+## D37: the vow charge. A successful deflect pays the player 1 charge
+## on the sword's vow tag, capped at QI_MAX (PROPOSAL, the CEO tunes at
+## playtest); a block pays nothing. There is deliberately NO spend yet:
+## the charge is a banked meter awaiting a future CEO decision on what
+## it buys (the tag, detonate and bank-conversion mechanics from the
+## Nine Sols research were explicitly excluded by his 2026-12-19
+## clarification; see the D37 entry). Charges reset on the flask's
+## terms: the player's death clears them, a fresh start refills none.
+const QI_MAX := 3
 
 const DUMMY_MAX_HP := 120.0
 const DUMMY_MAX_POSTURE := 100.0

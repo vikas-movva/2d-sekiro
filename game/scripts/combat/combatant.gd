@@ -96,6 +96,9 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			# Feel pass v3: the deflect tier kicks along attacker -> defender.
 			CameraShake.shake(get_tree(), "deflect", plane - attacker.plane)
 			strike_resolved.emit("deflect", attacker, self)
+			# D37: the deflect pays the defender a vow charge, here in the
+			# resolution itself so fixtures and free play agree (INV-57).
+			_on_defense_reward("deflect")
 			# Feel pass v8 (D18): the deflected attacker answers for the
 			# overcommit (the _on_mikiri pattern, mirrored). Fired after the
 			# emit so signal readers still see the state the swing resolved in.
@@ -282,6 +285,15 @@ func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: Strin
 ## returns "" (no dash answer).
 func _resolve_dash(_attacker: Combatant, _kind: String) -> String:
 	return ""
+
+
+## D37: called on the DEFENDER in take_strike's deflect branch only, in
+## the resolution itself. The base earns nothing; the Player turns the
+## reward into a vow charge (INV-57). No other resolution calls this:
+## blocks, hits, sweeps, misses and the Mikiri pay nothing, by the
+## CEO's clarified scope (deflecting builds the resource, and that's it).
+func _on_defense_reward(_kind: String) -> void:
+	pass
 
 
 func is_guarding() -> bool:

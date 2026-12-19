@@ -140,6 +140,13 @@ var _streak_bound_ids: Array[int] = []   # instance ids of enemies already wired
 var flask_charges := 0
 var drink_healed := 0.0
 var heal_buffer := 0.0
+## D37: the vow charges. A successful deflect pays one
+## (Combatant._on_defense_reward below, fired from the resolution
+## itself), capped at Cfg.QI_MAX; a block pays nothing. There is no
+## spend yet by design: the charge is a banked meter awaiting a future
+## CEO decision on what it buys. Run state on the flask's terms: the
+## player's death clears them, so the retry starts whole.
+var qi_charges := 0
 ## Reused every swing: the v2 ribbon along the swing arc, drawn from the real
 ## hitbox's range x arc (Cfg) over the active phase.
 var swing_trail: SwingTrail
@@ -877,9 +884,19 @@ func _on_deflected() -> void:
 
 ## Feel pass v8 (D18): the death resets the live streak and refills the
 ## flask, so the retry starts whole. The best streak is run record and stays.
+## D37: held vow charges clear on the same rule.
 func _on_own_death() -> void:
 	kill_streak = 0
 	flask_charges = Cfg.FLASK_CHARGES
+	qi_charges = 0
+
+
+## D37: a deflect resolved against this player pays one vow charge
+## (fired from Combatant.take_strike's deflect branch only, INV-57),
+## capped at Cfg.QI_MAX. Blocks and Mikiri counters pay nothing: they
+## never reach this hook, by the CEO's clarified scope.
+func _on_defense_reward(_kind: String) -> void:
+	qi_charges = mini(qi_charges + 1, Cfg.QI_MAX)
 
 
 ## Feel pass v8 (D18): every enemy's death (deathblow or HP kill alike -
