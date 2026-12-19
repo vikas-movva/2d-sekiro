@@ -297,6 +297,14 @@ Source: the CEO's Decisions approval of the flask item (round 2; the full-HP spe
 - What did not change: the drink's numbers (3 charges, 40 HP over 0.9 s), the charge spent at start, the hit interruption and what it keeps, the refill terms (player death and fresh start only), the buffer priority (the flask still consumes last; a press during DRINK is not buffered, it acts on the press tick), and INV-26.
 - Spec and suite: docs/combat-spec.md Section 3's movement sentence and Section 3.9 are rewritten, INV-27's coverage note gains the cut-short case, and INV-69 states the mobile drink; docs/combat-system.md's flask row is updated (no number changes anywhere, so the D4 table and combat_config.gd stay in step untouched). The D41 suite block pins the five approved points: movement at full speed across a whole drink with the heal landing over time; the attack, guard and dash cuts, each keeping exactly the heal delivered by the cut tick and never resuming; the hit interruption from a moving drink; the full-HP press spending; and the drink from a held guard then moving. Section 6's count moves with the suite, 803 to 813. The headless gate is clean and the suite runs green twice identically.
 
+## D43. The rename: the D37 resource is Prana. SETTLED 2026-12-19
+
+Source: the CEO's ruling in the Decisions inbox (item 3, round 2 feedback, 2026-12-19): the resource "should be named Prana and can be used for special attacks or different tools, etc.", its uses to be brainstormed later. D37 shipped the mechanic under the working name "vow charge" and the config constant QI_MAX; this pass aligns every name with the ruling.
+
+- The renames, entire: Cfg.QI_MAX is Cfg.PRANA_MAX (value unchanged, 3); the player's charge storage qi_charges is prana_charges; the HUD's qi_pips, QI_PIP_COLOR and QI_PIP_EMPTY_COLOR are prana_pips, PRANA_PIP_COLOR and PRANA_PIP_EMPTY_COLOR, and the pip nodes are named PranaPip0 to 2; prose in code comments, the suite, docs/combat-spec.md (the D37 section heading and INV-57) and docs/combat-system.md calls the charges Prana charges. The D37 entry above keeps its original wording as the historical record; this entry supersedes its names only.
+- What did not change: every number, every behavior and every test expectation. The pass is identifiers and text only, and the suite stays at 813 passed, 0 failed. The vow tag the charges gather on is not renamed: the ruling names the resource, not the tag.
+- Numbering note: this entry is written as D43 in the pass-rename worktree, where D42 (the lunge rectangle) had not yet landed; the orchestrator renumbers on landing if the sequence requires it.
+
 ## Open and proposed (not settled)
 
 FFXIV ground AoE kit beyond the D38 foundation (the remaining five moves, the first real boss, player forms and their cost model), Nine Sols mechanics, theme and art work beyond the locked style, new enemies, session and meta loops.

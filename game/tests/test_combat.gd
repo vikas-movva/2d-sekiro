@@ -6435,10 +6435,10 @@ func _d35_soak_segment(budget: int, _shared: Dictionary) -> Dictionary:
 # adjacent at (6, 8) and (7.3, 8), the player ahead of the dummy in the
 # tree, matching the shipped scene's order.
 
-# -- D37: the vow charge (deflecting builds a resource, and that's it) -----------
+# -- D37: the Prana charge (deflecting builds a resource, and that's it) -----------
 # The CEO's clarified scope, pinned: a strike resolving "deflect" against
 # the player pays 1 charge in the resolution itself (INV-57); a block and
-# a Mikiri pay nothing; the count caps at Cfg.QI_MAX; the HUD pips track
+# a Mikiri pay nothing; the count caps at Cfg.PRANA_MAX; the HUD pips track
 # the count; and the player's death resets the count to 0, on the flask's
 # terms. No spend exists yet, and nothing else in the pass touches the
 # enemy, the dash, or any input. The earning segments run free against
@@ -6456,12 +6456,12 @@ func _run_d37_suite() -> void:
 	box_a.add_child(stub)
 	stub.plane = Vector2(9.5, 8.0)
 	await step(2)
-	pa.qi_charges = 1
+	pa.prana_charges = 1
 	pa.facing_angle = pa.angle_to(stub)
 	pa.press_dash()
 	var kind := pa.take_strike(Cfg.LUNGE_DAMAGE, 0.0, stub, true, "thrust")
 	check("D37 scope: the thrust met by the dash-in still resolves mikiri (got %s)" % kind, kind == "mikiri")
-	check("D37 scope: a Mikiri pays nothing - deflecting builds the resource, and that's it (INV-57)", pa.qi_charges == 1)
+	check("D37 scope: a Mikiri pays nothing - deflecting builds the resource, and that's it (INV-57)", pa.prana_charges == 1)
 	box_a.queue_free()
 	await step(3)
 	Hitstop.remaining = 0.0
@@ -6490,7 +6490,7 @@ func _run_d37_suite() -> void:
 
 	# Earn: real deflects of the dummy's teach slash, D16 timing.
 	var frames := 0
-	while pc.qi_charges < 1 and frames < 1800:
+	while pc.prana_charges < 1 and frames < 1800:
 		frames += 1
 		if pc.state == Player.State.GUARD and pc.guard_age > Cfg.DEFLECT_WINDOW:
 			Input.action_release("deflect")
@@ -6500,7 +6500,7 @@ func _run_d37_suite() -> void:
 				pc.press_guard()
 		await physics_frame
 	Input.action_release("deflect")
-	check("D37 earn: a real deflect of the dummy's slash pays exactly 1 vow charge (charges %d, deflect events %d, %d frames)" % [pc.qi_charges, int(ev["deflects"]), frames], pc.qi_charges == 1 and int(ev["deflects"]) == 1)
+	check("D37 earn: a real deflect of the dummy's slash pays exactly 1 Prana charge (charges %d, deflect events %d, %d frames)" % [pc.prana_charges, int(ev["deflects"]), frames], pc.prana_charges == 1 and int(ev["deflects"]) == 1)
 
 	# Block pays nothing: a press at windup start can only block (the
 	# window dies 0.16 s in; the strike lands at 0.4+).
@@ -6513,19 +6513,19 @@ func _run_d37_suite() -> void:
 			pc.press_guard()
 		await physics_frame
 	Input.action_release("deflect")
-	check("D37 earn: a plain block pays nothing (blocks %d, charges %d)" % [int(ev["blocks"]) - blocks_before, pc.qi_charges], int(ev["blocks"]) > blocks_before and pc.qi_charges == 1)
+	check("D37 earn: a plain block pays nothing (blocks %d, charges %d)" % [int(ev["blocks"]) - blocks_before, pc.prana_charges], int(ev["blocks"]) > blocks_before and pc.prana_charges == 1)
 	await wait_until(func(): return pc.state == Player.State.IDLE, 60)
 
 	# The pips track the count.
 	await step(2)
-	var pips_one := hudc.qi_pips.size() == Cfg.QI_MAX \
-		and hudc.qi_pips[0].visible and hudc.qi_pips[0].color == CombatHud.QI_PIP_COLOR \
-		and hudc.qi_pips[1].color == CombatHud.QI_PIP_EMPTY_COLOR \
-		and hudc.qi_pips[2].color == CombatHud.QI_PIP_EMPTY_COLOR
-	check("D37 HUD: one held charge lights exactly one vow pip", pips_one)
+	var pips_one := hudc.prana_pips.size() == Cfg.PRANA_MAX \
+		and hudc.prana_pips[0].visible and hudc.prana_pips[0].color == CombatHud.PRANA_PIP_COLOR \
+		and hudc.prana_pips[1].color == CombatHud.PRANA_PIP_EMPTY_COLOR \
+		and hudc.prana_pips[2].color == CombatHud.PRANA_PIP_EMPTY_COLOR
+	check("D37 HUD: one held charge lights exactly one Prana pip", pips_one)
 
 	# Cap: one more real deflect at the cap changes nothing.
-	pc.qi_charges = Cfg.QI_MAX
+	pc.prana_charges = Cfg.PRANA_MAX
 	var deflects_before := int(ev["deflects"])
 	frames = 0
 	while int(ev["deflects"]) == deflects_before and frames < 1800:
@@ -6538,23 +6538,23 @@ func _run_d37_suite() -> void:
 				pc.press_guard()
 		await physics_frame
 	Input.action_release("deflect")
-	check("D37 cap: a deflect at the cap still resolves, and charges never exceed QI_MAX (deflects %d, charges %d)" % [int(ev["deflects"]) - deflects_before, pc.qi_charges], int(ev["deflects"]) > deflects_before and pc.qi_charges == Cfg.QI_MAX)
+	check("D37 cap: a deflect at the cap still resolves, and charges never exceed PRANA_MAX (deflects %d, charges %d)" % [int(ev["deflects"]) - deflects_before, pc.prana_charges], int(ev["deflects"]) > deflects_before and pc.prana_charges == Cfg.PRANA_MAX)
 	await step(2)
 	var pips_full := true
-	for pip in hudc.qi_pips:
-		pips_full = pips_full and pip.color == CombatHud.QI_PIP_COLOR
-	check("D37 HUD: at the cap every vow pip is lit", pips_full)
+	for pip in hudc.prana_pips:
+		pips_full = pips_full and pip.color == CombatHud.PRANA_PIP_COLOR
+	check("D37 HUD: at the cap every Prana pip is lit", pips_full)
 
 	# Reset: the player's death clears the count, on the flask's terms.
 	await wait_until(func(): return pc.state == Player.State.IDLE, 120)
-	pc.qi_charges = 2
+	pc.prana_charges = 2
 	kind = pc.take_strike(999.0, 0.0, dc, false)
-	check("D37 reset: the player's death clears held charges (kind %s, dead %s, charges %d)" % [kind, pc.dead, pc.qi_charges], pc.dead and pc.qi_charges == 0)
+	check("D37 reset: the player's death clears held charges (kind %s, dead %s, charges %d)" % [kind, pc.dead, pc.prana_charges], pc.dead and pc.prana_charges == 0)
 	await step(2)
 	var pips_empty := true
-	for pip in hudc.qi_pips:
-		pips_empty = pips_empty and pip.color == CombatHud.QI_PIP_EMPTY_COLOR
-	check("D37 HUD: after the death reset every vow pip is dim", pips_empty)
+	for pip in hudc.prana_pips:
+		pips_empty = pips_empty and pip.color == CombatHud.PRANA_PIP_EMPTY_COLOR
+	check("D37 HUD: after the death reset every Prana pip is dim", pips_empty)
 	check("D37 the monitor records no violation across the free-running block (found: %s)" % [str(mon.violations)], mon.violations.is_empty())
 	box.queue_free()
 	await step(3)
