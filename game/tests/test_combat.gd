@@ -174,6 +174,7 @@ func _run() -> void:
 	await _run_d50_suite()
 	await _run_d51_suite()
 	await _run_d52_suite()
+	await _run_d53_suite()
 	_finish()
 
 
@@ -9884,7 +9885,7 @@ func _d51_taps(boss: Mahish) -> Dictionary:
 	boss.kit.cast_started.connect(func(spec: MoveSpec) -> void: (taps["cast_ids"] as Array).append(spec.id))
 	boss.tala.korvai_ended.connect(func(reason: String) -> void: (taps["korvai_ended"] as Array).append(reason))
 	boss.tala.korvai_suspended.connect(func() -> void: taps["korvai_susp"] = int(taps["korvai_susp"]) + 1)
-	boss.tala.korvai_resumed.connect(func() -> void: taps["korvai_res"] = int(taps["korvai_resumed"]) + 1)
+	boss.tala.korvai_resumed.connect(func() -> void: taps["korvai_res"] = int(taps["korvai_res"]) + 1)
 	return taps
 
 
@@ -10555,8 +10556,8 @@ func _run_d51_suite() -> void:
 		pc.posture = 0.0
 		await step(1)
 		j4_frames += 1
-	check("D51 korvai: returning inside the range resumes the phrase at the next samam and it completes (resumed %s, ended %s, INV-130)" % [resumed, taps["korvai_ended"]],
-		resumed and (taps["korvai_ended"] as Array).has("completed"))
+	check("D51 korvai: returning inside the range resumes the phrase at the next samam and it completes (resumed %s, signal resumes %d, ended %s, INV-130)" % [resumed, int(taps["korvai_res"]), taps["korvai_ended"]],
+		resumed and int(taps["korvai_res"]) >= 1 and (taps["korvai_ended"] as Array).has("completed"))
 	await _d51_teardown(fx)
 
 	# J5: his own break ends the phrase where it stands.
@@ -11186,3 +11187,38 @@ func _run_d52_suite() -> void:
 	check("D52 teardown: the tree is empty of combatants and the run state is pristine",
 		get_nodes_in_group("enemies").is_empty() and get_nodes_in_group("player").is_empty()
 		and LadderState.deaths == 0 and not LadderState.taksh_defeated and not LadderState.mahish_defeated)
+
+
+func _run_d53_suite() -> void:
+	# -- A: the three-body vise (INV-36, QA sign-off F2) --------------------------------
+	# One pairwise resolve pass does not converge with three bodies:
+	# correcting a later pair moves the shared body and re-opens an
+	# earlier pair by a hair. The vise seats the player between two
+	# Sarans with both pairs overlapped and the Saran-to-Saran span
+	# (1.25) narrower than the two radii sums (1.36), so only the
+	# repeated settle pass can seat all three pairs at once.
+	var rb: Node = load("res://scenes/levels/road_b.tscn").instantiate()
+	root.add_child(rb)
+	var pc := rb.get_node_or_null("Player") as Player
+	var s1 := rb.get_node_or_null("Saran") as Saran
+	var s2 := rb.get_node_or_null("Saran2") as Saran
+	s1.plane = Vector2(7.60, 8)
+	pc.plane = Vector2(8.20, 8)
+	s2.plane = Vector2(8.85, 8)
+	BodyCollision.resolve(self)
+	var need_ps := Cfg.PLAYER_BODY_RADIUS + Cfg.ENEMY_BODY_RADIUS
+	var need_ss := 2.0 * Cfg.ENEMY_BODY_RADIUS
+	check("D53 bodies: a three-body vise settles every pair in one resolve call (P+S %.3f of %.3f, P+S2 %.3f of %.3f, S+S2 %.3f of %.3f, INV-36)" % [
+		pc.distance_to(s1), need_ps, pc.distance_to(s2), need_ps, s1.distance_to(s2), need_ss],
+		pc.distance_to(s1) >= need_ps - 0.001 and pc.distance_to(s2) >= need_ps - 0.001
+			and s1.distance_to(s2) >= need_ss - 0.001)
+	rb.queue_free()
+	await step(2)
+
+	# -- B: the monitor out of tree (QA sign-off F1) --------------------------------------
+	var mon := InvariantMonitor.new()
+	root.add_child(mon)
+	await step(1)
+	root.remove_child(mon)
+	check("D53 monitor: an out-of-tree monitor reads a null scene root and stands down (the scene-swap case)", mon._scene_root() == null)
+	mon.free()

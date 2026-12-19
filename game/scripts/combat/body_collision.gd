@@ -15,6 +15,12 @@ class_name BodyCollision
 ## Arena first). Position syncs to the screen projection so the correction
 ## renders this frame. Dead bodies are skipped: a corpse never pushes anyone.
 
+## D53: the settle loop's bound and its quiet threshold (half INV-36's
+## 0.001 tolerance, so a settled frame always satisfies the invariant).
+const MAX_SETTLE_PASSES := 16
+const SETTLE_EPS := 0.0005
+
+
 static func resolve(tree: SceneTree) -> void:
 	if tree == null:
 		return
@@ -24,17 +30,31 @@ static func resolve(tree: SceneTree) -> void:
 		if combatant == null or combatant.dead or combatant.body_radius <= 0.0 or combatant.is_queued_for_deletion():
 			continue
 		bodies.append(combatant)
-	for i in bodies.size():
-		for j in range(i + 1, bodies.size()):
-			_separate(bodies[i], bodies[j])
+	# D53: repeat the pairwise pass until a full pass applies no
+	# correction larger than SETTLE_EPS (bounded). A single pass does
+	# not converge with three or more bodies: correcting one pair moves
+	# the body it shares with the next pair (the player absorbs 75
+	# percent of every correction) and can re-open an earlier pair by a
+	# hair, the residual INV-36 kept tripping on in pack fights. A
+	# two-body separation settles on the first pass and is bit-identical
+	# to the single pass this replaces.
+	for pass_i in MAX_SETTLE_PASSES:
+		var worst := 0.0
+		for i in bodies.size():
+			for j in range(i + 1, bodies.size()):
+				worst = maxf(worst, _separate(bodies[i], bodies[j]))
+		if worst <= SETTLE_EPS:
+			break
 
 
-static func _separate(a: Combatant, b: Combatant) -> void:
+## Returns the overlap it corrected (0.0 when the pair already stands
+## separated), the settle loop's convergence read.
+static func _separate(a: Combatant, b: Combatant) -> float:
 	var min_dist := a.body_radius + b.body_radius
 	var delta := b.plane - a.plane
 	var dist := delta.length()
 	if dist >= min_dist:
-		return
+		return 0.0
 	# Exactly coincident centers have no center line: split along +x.
 	var dir := delta / dist if dist > 0.0001 else Vector2.RIGHT
 	var overlap := min_dist - dist
@@ -48,3 +68,4 @@ static func _separate(a: Combatant, b: Combatant) -> void:
 			a.plane = (a.plane - dir * residual).clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)
 	a.position = Iso.to_screen(a.plane)
 	b.position = Iso.to_screen(b.plane)
+	return overlap

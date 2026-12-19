@@ -66,7 +66,7 @@ A knockback request of distance d sets a slide velocity of sqrt(2 x 22 x d) tile
 
 ### 2.5 Body collision
 
-After each physics frame's movement, living combatants with a body radius (player 0.30 tiles, dummy 0.38 tiles) are separated if they overlap. The correction splits along the center line by body share: the player absorbs 75 percent, the dummy 25 percent, with a residual pass so the pair always ends separated, including against the arena walls. Corpses are skipped.
+After each physics frame's movement, living combatants with a body radius (player 0.30 tiles, dummy 0.38 tiles) are separated if they overlap. The correction splits along the center line by body share: the player absorbs 75 percent, the dummy 25 percent, with a residual pass so the pair always ends separated, including against the arena walls. With three or more bodies the pairwise pass repeats until a full pass corrects nothing (bounded at 16 passes, D53): correcting one pair moves the body it shares with the next pair, so a single pass can leave an earlier pair a hair inside its radii sum; the repetition is what makes the end-of-frame claim true for packs, not only for pairs. Corpses are skipped.
 
 ## 3. The player state machine
 
@@ -364,7 +364,7 @@ These are visual, but the suite asserts several of them, so they are specified h
 
 ## 6. Invariants
 
-Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 1130 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
+Each invariant is a property that must hold on every tick, not only at the moments a scenario test happens to look. The coverage note says how the current deterministic suite (game/tests/test_combat.gd, 1132 checks) relates to it. Swept per tick means the InvariantMonitor (D32) asserts the property at the end of every physics tick in debug builds and across the suite's free-running soak. Scenario checked means the suite drives the situation and asserts the outcome at specific points. Point checked means values are asserted at chosen moments but not swept. Not checked means no suite coverage was found.
 
 ### Resources
 
@@ -501,7 +501,7 @@ Each invariant is a property that must hold on every tick, not only at the momen
 - INV-33. The player is invulnerable only while in DASH with state time under 0.15 s. Entering any other state clears invulnerability. Coverage: scenario checked for the dash i-frame answers (sweep dash-through, lunge dash). The no-leak direction (invulnerability never survives a state change) is not checked directly.
 - INV-34. A dash covers exactly 2.88 tiles along its direction (before arena clamping and body collision), and its cooldown is 0.8 s from dash start. Coverage: scenario checked for distance and cooldown refusal.
 - INV-35. A knockback slide's total displacement equals the requested distance, and knockback does not integrate during hitstop. Coverage: point checked (shove distances in deflect and Mikiri checks). No check composes stacked knockbacks.
-- INV-36. At the end of every physics frame, no two living bodied combatants overlap. Corpses never push. Coverage: scenario checked (body collision checks in the player and dummy suites), and swept per tick across the D32 soak's long free-running fights.
+- INV-36. At the end of every physics frame, no two living bodied combatants overlap. Corpses never push. Coverage: scenario checked (body collision checks in the player and dummy suites, and the D53 three-body vise), and swept per tick across the D32 soak's long free-running fights.
 - INV-37. Both combatants' plane positions stay inside the arena bounds, 1 to 15 tiles on each axis. Coverage: point checked for voluntary movement, advance, drift, and dash; knockback integration clamps on every step that starts inside the arena (D31), and a heavy knockback driven into the wall in the non-clamping states (dummy RECOVER, player HITSTUN) is scenario checked per tick (D31). The plane is also swept per tick by the monitor (D32), under the same starts-inside arming.
 
 ### Phases and teaching

@@ -220,8 +220,17 @@ func _run_checks() -> void:
 ## The sweep is scoped to that subtree, so suite fixtures sharing the
 ## tree root never leak into each other's checks.
 func _scene_root() -> Node:
+	# D53: a deferred _run_checks can land after this monitor has left
+	# the tree during a scene swap (every travel and death return).
+	# get_tree() is null out of tree and reading .root off it printed an
+	# engine error and a script error per swap (QA sign-off F1); out of
+	# tree there is no scene to sweep, so the root reads null and
+	# _run_checks stands down.
+	if not is_inside_tree():
+		return null
+	var tree := get_tree()
 	var n: Node = self
-	while n.get_parent() != null and n.get_parent() != get_tree().root:
+	while n.get_parent() != null and n.get_parent() != tree.root:
 		n = n.get_parent()
 	return n
 
