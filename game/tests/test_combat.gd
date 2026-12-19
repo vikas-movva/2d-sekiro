@@ -188,6 +188,7 @@ func _run() -> void:
 	await _run_d54_suite()
 	await _run_d55_suite()
 	await _run_d56_suite()
+	await _run_d57_suite()
 	_finish()
 
 
@@ -11854,3 +11855,192 @@ func _run_d56_suite() -> void:
 	check("D56 Mahish: the posture break travels his tree to break (INV-156)",
 		saw_mbreak and mboss.pip_state == MultiPipEnemy.PipState.STAGGERED)
 	await _d51_teardown(mfx)
+
+
+# -- D57: the arena TileSet floors --------------------------------------------------
+# The six spaces' floors as TileMapLayers over the arena TileSet,
+# painted at ready from their terrain grids (FloorLayouts): the built
+# resource's shape, each space's solved composition, the painting's
+# determinism, and two free runs on the new floors (the gatehouse
+# walked end to end out its exit; the ford waded bank to bank).
+
+func _d57_layers(space: Node) -> Dictionary:
+	var arena := space.get_node("Arena")
+	return {
+		"surfaces": arena.get_node("FloorSurfaces") as TileMapLayer,
+		"water": arena.get_node("FloorWater") as TileMapLayer,
+		"detail": arena.get_node_or_null("FloorDetail") as TileMapLayer,
+	}
+
+
+func _d57_terrain(layer: TileMapLayer, cell: Vector2i) -> Vector2i:
+	var td := layer.get_cell_tile_data(cell)
+	if td == null:
+		return Vector2i(-99, -99)
+	return Vector2i(td.terrain_set, td.terrain)
+
+
+func _d57_atlas_map(layer: TileMapLayer) -> Dictionary:
+	var out := {}
+	for cell in layer.get_used_cells():
+		out[cell] = layer.get_cell_atlas_coords(cell)
+	return out
+
+
+func _run_d57_suite() -> void:
+	print("-- the arena TileSet floors (D57) suite --")
+	LadderState.reset_run()
+
+	# -- the built resource (INV-158) ------------------------------------------------
+	var ts := load("res://assets/tiles/arena_tileset.tres") as TileSet
+	var source := ts.get_source(0) as TileSetAtlasSource
+	check("D57 tileset: the built resource - 48 px tiles on a 96 px atlas, 209 tiles, two Match Corners and Sides sets of four and two terrains (INV-158)",
+		ts.tile_size == Vector2i(48, 48) and source.texture_region_size == Vector2i(96, 96)
+		and source.get_tiles_count() == 209 and ts.get_terrain_sets_count() == 2
+		and ts.get_terrain_set_mode(0) == TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
+		and ts.get_terrain_set_mode(1) == TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
+		and ts.get_terrains_count(0) == 4 and ts.get_terrains_count(1) == 2)
+
+	var road_a_scene: PackedScene = load("res://scenes/levels/road_a.tscn")
+	var road_b_scene: PackedScene = load("res://scenes/levels/road_b.tscn")
+	var gatehouse_scene: PackedScene = load("res://scenes/levels/gatehouse.tscn")
+	var court_scene: PackedScene = load("res://scenes/levels/tank_court.tscn")
+	var ford_scene: PackedScene = load("res://scenes/levels/ford.tscn")
+
+	# -- the yard, and the painting's determinism ------------------------------------
+	var yard: Node = MAIN_SCENE.instantiate()
+	root.add_child(yard)
+	await step(2)
+	var yl := _d57_layers(yard)
+	var ysurf := yl["surfaces"] as TileMapLayer
+	var ywat := yl["water"] as TileMapLayer
+	check("D57 yard: dirt throughout, the path band in at the gate, grass along the walls, no water layer tiles (INV-158)",
+		ysurf.get_used_cells().size() == 256 and ywat.get_used_cells().is_empty() and yl["detail"] == null
+		and _d57_terrain(ysurf, Vector2i(12, 8)) == Vector2i(0, 1)
+		and _d57_terrain(ysurf, Vector2i(5, 8)) == Vector2i(0, 0)
+		and _d57_terrain(ysurf, Vector2i(0, 0)) == Vector2i(0, 2))
+	var yard2: Node = MAIN_SCENE.instantiate()
+	root.add_child(yard2)
+	await step(2)
+	var y2l := _d57_layers(yard2)
+	check("D57 painting: a second yard paints cell for cell identically (the fill scatter is a fixed hash, INV-158)",
+		_d57_atlas_map(y2l["surfaces"]) == _d57_atlas_map(ysurf))
+	await _d52_free(yard)
+	await _d52_free(yard2)
+
+	# -- the road ---------------------------------------------------------------------
+	var ra: Node = road_a_scene.instantiate()
+	root.add_child(ra)
+	await step(2)
+	var ral := _d57_layers(ra)
+	var ras := ral["surfaces"] as TileMapLayer
+	check("D57 road_a: the road runs the full width, grass patches clear of it, the stone outcrop on the north edge (INV-158)",
+		ras.get_used_cells().size() == 256 and (ral["water"] as TileMapLayer).get_used_cells().is_empty()
+		and _d57_terrain(ras, Vector2i(0, 8)) == Vector2i(0, 1)
+		and _d57_terrain(ras, Vector2i(15, 8)) == Vector2i(0, 1)
+		and _d57_terrain(ras, Vector2i(9, 2)) == Vector2i(0, 2)
+		and _d57_terrain(ras, Vector2i(13, 0)) == Vector2i(0, 3))
+	await _d52_free(ra)
+
+	var rb: Node = road_b_scene.instantiate()
+	root.add_child(rb)
+	await step(2)
+	var rbl := _d57_layers(rb)
+	var rbs := rbl["surfaces"] as TileMapLayer
+	check("D57 road_b: the road dips south, the road post rest stands on dirt, the outcrop in the south-west corner (INV-158)",
+		rbs.get_used_cells().size() == 256
+		and _d57_terrain(rbs, Vector2i(10, 9)) == Vector2i(0, 1)
+		and _d57_terrain(rbs, Vector2i(13, 12)) == Vector2i(0, 0)
+		and _d57_terrain(rbs, Vector2i(0, 14)) == Vector2i(0, 3))
+	await _d52_free(rb)
+
+	# -- the gatehouse, walked end to end ----------------------------------------------
+	var gh: Node = gatehouse_scene.instantiate()
+	root.add_child(gh)
+	await step(2)
+	var ghl := _d57_layers(gh)
+	var ghs := ghl["surfaces"] as TileMapLayer
+	check("D57 gatehouse: the stone court over the dirt apron, the path stopping a dirt row short on both sides (INV-158)",
+		ghs.get_used_cells().size() == 256
+		and _d57_terrain(ghs, Vector2i(8, 8)) == Vector2i(0, 3)
+		and _d57_terrain(ghs, Vector2i(3, 8)) == Vector2i(0, 0)
+		and _d57_terrain(ghs, Vector2i(13, 8)) == Vector2i(0, 0)
+		and _d57_terrain(ghs, Vector2i(0, 8)) == Vector2i(0, 1)
+		and _d57_terrain(ghs, Vector2i(14, 8)) == Vector2i(0, 1))
+	var ghlad := _d52_ladder(gh)
+	var captured: Array = []
+	ghlad.travel_override = func(path: String) -> void: captured.append(path)
+	ghlad.arm()
+	var gp := gh.get_node("Player") as Player
+	Input.action_press("move_right")
+	var walked := false
+	for i in 300:
+		await step(1)
+		if not captured.is_empty():
+			walked = true
+			break
+	Input.action_release("move_right")
+	check("D57 gatehouse walk: the player walks the new floor end to end and out the east exit (target %s, plane %s, INV-158)" % [
+		str(captured), str(gp.plane)],
+		walked and captured == ["res://scenes/levels/tank_court.tscn"] and gp.plane.x > 13.0)
+	await _d52_free(gh)
+	LadderState.reset_run()
+
+	# -- Taksh's tank court --------------------------------------------------------------
+	var ct: Node = court_scene.instantiate()
+	root.add_child(ct)
+	await step(2)
+	var ctl := _d57_layers(ct)
+	var cts := ctl["surfaces"] as TileMapLayer
+	var ctw := ctl["water"] as TileMapLayer
+	check("D57 tank court: the stone court with its interior wearing the wet fill, a dirt row between the path stubs and the stone (INV-158)",
+		cts.get_used_cells().size() == 256
+		and _d57_terrain(cts, Vector2i(8, 8)) == Vector2i(0, 3)
+		and cts.get_cell_atlas_coords(Vector2i(8, 8)) == Vector2i(13, 0)
+		and _d57_terrain(cts, Vector2i(2, 8)) == Vector2i(0, 0))
+	check("D57 tank: open water inside a bank apron on the water layer (30 cells, INV-158)",
+		ctw.get_used_cells().size() == 30
+		and _d57_terrain(ctw, Vector2i(10, 5)) == Vector2i(1, 1)
+		and _d57_terrain(ctw, Vector2i(10, 3)) == Vector2i(1, 0))
+	await _d52_free(ct)
+
+	# -- Mahish's ford, and the wade -------------------------------------------------------
+	var fd: Node = ford_scene.instantiate()
+	root.add_child(fd)
+	await step(2)
+	var fdl := _d57_layers(fd)
+	var fds := fdl["surfaces"] as TileMapLayer
+	var fdw := fdl["water"] as TileMapLayer
+	var fdd := fdl["detail"] as TileMapLayer
+	check("D57 ford: the road ends at the near bank and resumes on the far bank, dirt under the river (INV-158)",
+		fds.get_used_cells().size() == 256
+		and _d57_terrain(fds, Vector2i(5, 8)) == Vector2i(0, 1)
+		and _d57_terrain(fds, Vector2i(8, 8)) == Vector2i(0, 0)
+		and _d57_terrain(fds, Vector2i(12, 8)) == Vector2i(0, 1))
+	check("D57 ford water: the river on the water layer (93 cells), the shallows at the crossing, three stepping stones as plain tiles on the detail layer (INV-158)",
+		fdw.get_used_cells().size() == 93
+		and _d57_terrain(fdw, Vector2i(8, 2)) == Vector2i(1, 1)
+		and _d57_terrain(fdw, Vector2i(6, 8)) == Vector2i(1, 0)
+		and fdw.get_cell_atlas_coords(Vector2i(8, 8)) == Vector2i(4, 1)
+		and fdd != null and fdd.get_used_cells().size() == 3
+		and fdd.get_cell_atlas_coords(Vector2i(9, 8)) == Vector2i(10, 0))
+	await _d52_free(fd)
+
+	LadderState.set_boss_defeated("mahish")
+	var fd2: Node = ford_scene.instantiate()
+	root.add_child(fd2)
+	await step(2)
+	var fp := fd2.get_node("Player") as Player
+	fp.plane = Vector2(5, 8)
+	Input.action_press("move_right")
+	var waded := false
+	for i in 240:
+		await step(1)
+		if fp.plane.x > 11.5:
+			waded = true
+			break
+	Input.action_release("move_right")
+	check("D57 ford wade: the player wades the river on the new floor, bank to bank (plane %s, INV-158)" % str(fp.plane),
+		waded)
+	await _d52_free(fd2)
+	LadderState.reset_run()

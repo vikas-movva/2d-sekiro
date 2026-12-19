@@ -1,0 +1,4793 @@
+{
+ "tile_size_source_px": 96,
+ "tile_size_logical_units": 48,
+ "texture_filter": "Linear",
+ "atlas": "atlas_tileset.png",
+ "atlas_cols": 16,
+ "atlas_rows": 14,
+ "terrain_sets": [
+  {
+   "id": 0,
+   "name": "surfaces",
+   "mode": "Match Corners and Sides",
+   "terrains": [
+    "dirt",
+    "worn_path",
+    "grass",
+    "stone"
+   ]
+  },
+  {
+   "id": 1,
+   "name": "water",
+   "mode": "Match Corners and Sides",
+   "terrains": [
+    "bank",
+    "water"
+   ]
+  }
+ ],
+ "palette": {
+  "grout": "#2A3242",
+  "outline": "#3A2418",
+  "stone_shadow": "#3E4C63",
+  "stone_base": "#5A6B84",
+  "stone_mid": "#6E7F99",
+  "stone_pale": "#7C8CA6",
+  "stone_light": "#9AACC2",
+  "dust_shadow": "#8A7A5C",
+  "dust": "#A08C66",
+  "dust_light": "#B7A37E",
+  "path_worn": "#C9B992",
+  "moss_shadow": "#4C613E",
+  "moss": "#6E8C57",
+  "water_deep": "#1F4E5A",
+  "water_light": "#3E7C8C",
+  "water_pale": "#7FB0BC",
+  "lip": "#C9D4DE",
+  "kolam_white": "#F2EDE0"
+ },
+ "tiles": [
+  {
+   "id": 0,
+   "atlas": [
+    0,
+    0
+   ],
+   "name": "dirt_fill",
+   "terrain_set": 0,
+   "terrain": "dirt",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 1,
+   "atlas": [
+    1,
+    0
+   ],
+   "name": "dirt_fill_var",
+   "terrain_set": 0,
+   "terrain": "dirt",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 2,
+   "atlas": [
+    2,
+    0
+   ],
+   "name": "dirt_fill_var2",
+   "terrain_set": 0,
+   "terrain": "dirt",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 3,
+   "atlas": [
+    3,
+    0
+   ],
+   "name": "dirt_fill_crack",
+   "terrain_set": 0,
+   "terrain": "dirt",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "fill",
+   "probability": 0.15
+  },
+  {
+   "id": 4,
+   "atlas": [
+    4,
+    0
+   ],
+   "name": "path_fill",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 5,
+   "atlas": [
+    5,
+    0
+   ],
+   "name": "path_fill_var",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 6,
+   "atlas": [
+    6,
+    0
+   ],
+   "name": "path_fill_crack",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "fill",
+   "probability": 0.15
+  },
+  {
+   "id": 7,
+   "atlas": [
+    7,
+    0
+   ],
+   "name": "grass_fill",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 8,
+   "atlas": [
+    8,
+    0
+   ],
+   "name": "grass_fill_var",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 9,
+   "atlas": [
+    9,
+    0
+   ],
+   "name": "grass_fill_scrub",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "fill",
+   "probability": 0.2
+  },
+  {
+   "id": 10,
+   "atlas": [
+    10,
+    0
+   ],
+   "name": "stone_fill",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 11,
+   "atlas": [
+    11,
+    0
+   ],
+   "name": "stone_fill_var",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 12,
+   "atlas": [
+    12,
+    0
+   ],
+   "name": "stone_fill_crack",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "fill",
+   "probability": 0.15
+  },
+  {
+   "id": 13,
+   "atlas": [
+    13,
+    0
+   ],
+   "name": "stone_fill_wet",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "fill",
+   "probability": 0.25
+  },
+  {
+   "id": 14,
+   "atlas": [
+    14,
+    0
+   ],
+   "name": "bank_fill",
+   "terrain_set": 1,
+   "terrain": "bank",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 15,
+   "atlas": [
+    15,
+    0
+   ],
+   "name": "bank_fill_var",
+   "terrain_set": 1,
+   "terrain": "bank",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 16,
+   "atlas": [
+    0,
+    1
+   ],
+   "name": "bank_fill_gravel",
+   "terrain_set": 1,
+   "terrain": "bank",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "fill",
+   "probability": 0.3
+  },
+  {
+   "id": 17,
+   "atlas": [
+    1,
+    1
+   ],
+   "name": "water_fill",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "fill",
+   "probability": 1.0
+  },
+  {
+   "id": 18,
+   "atlas": [
+    2,
+    1
+   ],
+   "name": "water_fill_var",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "fill",
+   "probability": 0.5
+  },
+  {
+   "id": 19,
+   "atlas": [
+    3,
+    1
+   ],
+   "name": "water_fill_pale",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "fill",
+   "probability": 0.15
+  },
+  {
+   "id": 20,
+   "atlas": [
+    4,
+    1
+   ],
+   "name": "water_fill_shallow",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "fill",
+   "probability": 0.3
+  },
+  {
+   "id": 21,
+   "atlas": [
+    5,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 22,
+   "atlas": [
+    6,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 23,
+   "atlas": [
+    7,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 24,
+   "atlas": [
+    8,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 25,
+   "atlas": [
+    9,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 26,
+   "atlas": [
+    10,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 27,
+   "atlas": [
+    11,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 28,
+   "atlas": [
+    12,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 29,
+   "atlas": [
+    13,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 30,
+   "atlas": [
+    14,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 31,
+   "atlas": [
+    15,
+    1
+   ],
+   "name": "reserved_empty",
+   "terrain_set": null,
+   "terrain": null,
+   "peering": null,
+   "role": "reserved",
+   "probability": 0.0
+  },
+  {
+   "id": 32,
+   "atlas": [
+    0,
+    2
+   ],
+   "name": "path_blob_000",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 33,
+   "atlas": [
+    1,
+    2
+   ],
+   "name": "path_blob_001",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 34,
+   "atlas": [
+    2,
+    2
+   ],
+   "name": "path_blob_004",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 35,
+   "atlas": [
+    3,
+    2
+   ],
+   "name": "path_blob_005",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 36,
+   "atlas": [
+    4,
+    2
+   ],
+   "name": "path_blob_007",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 37,
+   "atlas": [
+    5,
+    2
+   ],
+   "name": "path_blob_016",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 38,
+   "atlas": [
+    6,
+    2
+   ],
+   "name": "path_blob_017",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 39,
+   "atlas": [
+    7,
+    2
+   ],
+   "name": "path_blob_020",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 40,
+   "atlas": [
+    8,
+    2
+   ],
+   "name": "path_blob_021",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 41,
+   "atlas": [
+    9,
+    2
+   ],
+   "name": "path_blob_023",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 42,
+   "atlas": [
+    10,
+    2
+   ],
+   "name": "path_blob_028",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 43,
+   "atlas": [
+    11,
+    2
+   ],
+   "name": "path_blob_029",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 44,
+   "atlas": [
+    12,
+    2
+   ],
+   "name": "path_blob_031",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 45,
+   "atlas": [
+    13,
+    2
+   ],
+   "name": "path_blob_064",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 46,
+   "atlas": [
+    14,
+    2
+   ],
+   "name": "path_blob_065",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 47,
+   "atlas": [
+    15,
+    2
+   ],
+   "name": "path_blob_068",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 48,
+   "atlas": [
+    0,
+    3
+   ],
+   "name": "path_blob_069",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 49,
+   "atlas": [
+    1,
+    3
+   ],
+   "name": "path_blob_071",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 50,
+   "atlas": [
+    2,
+    3
+   ],
+   "name": "path_blob_080",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 51,
+   "atlas": [
+    3,
+    3
+   ],
+   "name": "path_blob_081",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 52,
+   "atlas": [
+    4,
+    3
+   ],
+   "name": "path_blob_084",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 53,
+   "atlas": [
+    5,
+    3
+   ],
+   "name": "path_blob_085",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 54,
+   "atlas": [
+    6,
+    3
+   ],
+   "name": "path_blob_087",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 55,
+   "atlas": [
+    7,
+    3
+   ],
+   "name": "path_blob_092",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 56,
+   "atlas": [
+    8,
+    3
+   ],
+   "name": "path_blob_093",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 57,
+   "atlas": [
+    9,
+    3
+   ],
+   "name": "path_blob_095",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 58,
+   "atlas": [
+    10,
+    3
+   ],
+   "name": "path_blob_112",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 59,
+   "atlas": [
+    11,
+    3
+   ],
+   "name": "path_blob_113",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 60,
+   "atlas": [
+    12,
+    3
+   ],
+   "name": "path_blob_116",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 61,
+   "atlas": [
+    13,
+    3
+   ],
+   "name": "path_blob_117",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 62,
+   "atlas": [
+    14,
+    3
+   ],
+   "name": "path_blob_119",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 63,
+   "atlas": [
+    15,
+    3
+   ],
+   "name": "path_blob_124",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 64,
+   "atlas": [
+    0,
+    4
+   ],
+   "name": "path_blob_125",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 65,
+   "atlas": [
+    1,
+    4
+   ],
+   "name": "path_blob_127",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 66,
+   "atlas": [
+    2,
+    4
+   ],
+   "name": "path_blob_193",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 67,
+   "atlas": [
+    3,
+    4
+   ],
+   "name": "path_blob_197",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 68,
+   "atlas": [
+    4,
+    4
+   ],
+   "name": "path_blob_199",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 69,
+   "atlas": [
+    5,
+    4
+   ],
+   "name": "path_blob_209",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 70,
+   "atlas": [
+    6,
+    4
+   ],
+   "name": "path_blob_213",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 71,
+   "atlas": [
+    7,
+    4
+   ],
+   "name": "path_blob_215",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 72,
+   "atlas": [
+    8,
+    4
+   ],
+   "name": "path_blob_221",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 73,
+   "atlas": [
+    9,
+    4
+   ],
+   "name": "path_blob_223",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "dirt",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 74,
+   "atlas": [
+    10,
+    4
+   ],
+   "name": "path_blob_241",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 75,
+   "atlas": [
+    11,
+    4
+   ],
+   "name": "path_blob_245",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 76,
+   "atlas": [
+    12,
+    4
+   ],
+   "name": "path_blob_247",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "dirt",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 77,
+   "atlas": [
+    13,
+    4
+   ],
+   "name": "path_blob_253",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "dirt",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 78,
+   "atlas": [
+    14,
+    4
+   ],
+   "name": "path_blob_255",
+   "terrain_set": 0,
+   "terrain": "worn_path",
+   "peering": {
+    "n": "worn_path",
+    "ne": "worn_path",
+    "e": "worn_path",
+    "se": "worn_path",
+    "s": "worn_path",
+    "sw": "worn_path",
+    "w": "worn_path",
+    "nw": "worn_path"
+   },
+   "role": "blob mask 11111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 79,
+   "atlas": [
+    15,
+    4
+   ],
+   "name": "grass_blob_000",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 80,
+   "atlas": [
+    0,
+    5
+   ],
+   "name": "grass_blob_001",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 81,
+   "atlas": [
+    1,
+    5
+   ],
+   "name": "grass_blob_004",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 82,
+   "atlas": [
+    2,
+    5
+   ],
+   "name": "grass_blob_005",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 83,
+   "atlas": [
+    3,
+    5
+   ],
+   "name": "grass_blob_007",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 84,
+   "atlas": [
+    4,
+    5
+   ],
+   "name": "grass_blob_016",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 85,
+   "atlas": [
+    5,
+    5
+   ],
+   "name": "grass_blob_017",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 86,
+   "atlas": [
+    6,
+    5
+   ],
+   "name": "grass_blob_020",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 87,
+   "atlas": [
+    7,
+    5
+   ],
+   "name": "grass_blob_021",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 88,
+   "atlas": [
+    8,
+    5
+   ],
+   "name": "grass_blob_023",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 89,
+   "atlas": [
+    9,
+    5
+   ],
+   "name": "grass_blob_028",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 90,
+   "atlas": [
+    10,
+    5
+   ],
+   "name": "grass_blob_029",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 91,
+   "atlas": [
+    11,
+    5
+   ],
+   "name": "grass_blob_031",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 92,
+   "atlas": [
+    12,
+    5
+   ],
+   "name": "grass_blob_064",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 93,
+   "atlas": [
+    13,
+    5
+   ],
+   "name": "grass_blob_065",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 94,
+   "atlas": [
+    14,
+    5
+   ],
+   "name": "grass_blob_068",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 95,
+   "atlas": [
+    15,
+    5
+   ],
+   "name": "grass_blob_069",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 96,
+   "atlas": [
+    0,
+    6
+   ],
+   "name": "grass_blob_071",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 97,
+   "atlas": [
+    1,
+    6
+   ],
+   "name": "grass_blob_080",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 98,
+   "atlas": [
+    2,
+    6
+   ],
+   "name": "grass_blob_081",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 99,
+   "atlas": [
+    3,
+    6
+   ],
+   "name": "grass_blob_084",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 100,
+   "atlas": [
+    4,
+    6
+   ],
+   "name": "grass_blob_085",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 101,
+   "atlas": [
+    5,
+    6
+   ],
+   "name": "grass_blob_087",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 102,
+   "atlas": [
+    6,
+    6
+   ],
+   "name": "grass_blob_092",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 103,
+   "atlas": [
+    7,
+    6
+   ],
+   "name": "grass_blob_093",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 104,
+   "atlas": [
+    8,
+    6
+   ],
+   "name": "grass_blob_095",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 105,
+   "atlas": [
+    9,
+    6
+   ],
+   "name": "grass_blob_112",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 106,
+   "atlas": [
+    10,
+    6
+   ],
+   "name": "grass_blob_113",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 107,
+   "atlas": [
+    11,
+    6
+   ],
+   "name": "grass_blob_116",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 108,
+   "atlas": [
+    12,
+    6
+   ],
+   "name": "grass_blob_117",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 109,
+   "atlas": [
+    13,
+    6
+   ],
+   "name": "grass_blob_119",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 110,
+   "atlas": [
+    14,
+    6
+   ],
+   "name": "grass_blob_124",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 111,
+   "atlas": [
+    15,
+    6
+   ],
+   "name": "grass_blob_125",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 112,
+   "atlas": [
+    0,
+    7
+   ],
+   "name": "grass_blob_127",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 113,
+   "atlas": [
+    1,
+    7
+   ],
+   "name": "grass_blob_193",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 114,
+   "atlas": [
+    2,
+    7
+   ],
+   "name": "grass_blob_197",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 115,
+   "atlas": [
+    3,
+    7
+   ],
+   "name": "grass_blob_199",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 116,
+   "atlas": [
+    4,
+    7
+   ],
+   "name": "grass_blob_209",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 117,
+   "atlas": [
+    5,
+    7
+   ],
+   "name": "grass_blob_213",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 118,
+   "atlas": [
+    6,
+    7
+   ],
+   "name": "grass_blob_215",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 119,
+   "atlas": [
+    7,
+    7
+   ],
+   "name": "grass_blob_221",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 120,
+   "atlas": [
+    8,
+    7
+   ],
+   "name": "grass_blob_223",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "dirt",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 121,
+   "atlas": [
+    9,
+    7
+   ],
+   "name": "grass_blob_241",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 122,
+   "atlas": [
+    10,
+    7
+   ],
+   "name": "grass_blob_245",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 123,
+   "atlas": [
+    11,
+    7
+   ],
+   "name": "grass_blob_247",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "dirt",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 124,
+   "atlas": [
+    12,
+    7
+   ],
+   "name": "grass_blob_253",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "dirt",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 125,
+   "atlas": [
+    13,
+    7
+   ],
+   "name": "grass_blob_255",
+   "terrain_set": 0,
+   "terrain": "grass",
+   "peering": {
+    "n": "grass",
+    "ne": "grass",
+    "e": "grass",
+    "se": "grass",
+    "s": "grass",
+    "sw": "grass",
+    "w": "grass",
+    "nw": "grass"
+   },
+   "role": "blob mask 11111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 126,
+   "atlas": [
+    14,
+    7
+   ],
+   "name": "stone_blob_000",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 127,
+   "atlas": [
+    15,
+    7
+   ],
+   "name": "stone_blob_001",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 128,
+   "atlas": [
+    0,
+    8
+   ],
+   "name": "stone_blob_004",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 129,
+   "atlas": [
+    1,
+    8
+   ],
+   "name": "stone_blob_005",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 130,
+   "atlas": [
+    2,
+    8
+   ],
+   "name": "stone_blob_007",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 131,
+   "atlas": [
+    3,
+    8
+   ],
+   "name": "stone_blob_016",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 132,
+   "atlas": [
+    4,
+    8
+   ],
+   "name": "stone_blob_017",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 133,
+   "atlas": [
+    5,
+    8
+   ],
+   "name": "stone_blob_020",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 134,
+   "atlas": [
+    6,
+    8
+   ],
+   "name": "stone_blob_021",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 135,
+   "atlas": [
+    7,
+    8
+   ],
+   "name": "stone_blob_023",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 136,
+   "atlas": [
+    8,
+    8
+   ],
+   "name": "stone_blob_028",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 137,
+   "atlas": [
+    9,
+    8
+   ],
+   "name": "stone_blob_029",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 138,
+   "atlas": [
+    10,
+    8
+   ],
+   "name": "stone_blob_031",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "dirt",
+    "nw": "dirt"
+   },
+   "role": "blob mask 00011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 139,
+   "atlas": [
+    11,
+    8
+   ],
+   "name": "stone_blob_064",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 140,
+   "atlas": [
+    12,
+    8
+   ],
+   "name": "stone_blob_065",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 141,
+   "atlas": [
+    13,
+    8
+   ],
+   "name": "stone_blob_068",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 142,
+   "atlas": [
+    14,
+    8
+   ],
+   "name": "stone_blob_069",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 143,
+   "atlas": [
+    15,
+    8
+   ],
+   "name": "stone_blob_071",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 144,
+   "atlas": [
+    0,
+    9
+   ],
+   "name": "stone_blob_080",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 145,
+   "atlas": [
+    1,
+    9
+   ],
+   "name": "stone_blob_081",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 146,
+   "atlas": [
+    2,
+    9
+   ],
+   "name": "stone_blob_084",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 147,
+   "atlas": [
+    3,
+    9
+   ],
+   "name": "stone_blob_085",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 148,
+   "atlas": [
+    4,
+    9
+   ],
+   "name": "stone_blob_087",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 149,
+   "atlas": [
+    5,
+    9
+   ],
+   "name": "stone_blob_092",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 150,
+   "atlas": [
+    6,
+    9
+   ],
+   "name": "stone_blob_093",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 151,
+   "atlas": [
+    7,
+    9
+   ],
+   "name": "stone_blob_095",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 152,
+   "atlas": [
+    8,
+    9
+   ],
+   "name": "stone_blob_112",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 153,
+   "atlas": [
+    9,
+    9
+   ],
+   "name": "stone_blob_113",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 154,
+   "atlas": [
+    10,
+    9
+   ],
+   "name": "stone_blob_116",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 155,
+   "atlas": [
+    11,
+    9
+   ],
+   "name": "stone_blob_117",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 156,
+   "atlas": [
+    12,
+    9
+   ],
+   "name": "stone_blob_119",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 157,
+   "atlas": [
+    13,
+    9
+   ],
+   "name": "stone_blob_124",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "dirt",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 158,
+   "atlas": [
+    14,
+    9
+   ],
+   "name": "stone_blob_125",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 159,
+   "atlas": [
+    15,
+    9
+   ],
+   "name": "stone_blob_127",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "dirt"
+   },
+   "role": "blob mask 01111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 160,
+   "atlas": [
+    0,
+    10
+   ],
+   "name": "stone_blob_193",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 161,
+   "atlas": [
+    1,
+    10
+   ],
+   "name": "stone_blob_197",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 162,
+   "atlas": [
+    2,
+    10
+   ],
+   "name": "stone_blob_199",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "dirt",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 163,
+   "atlas": [
+    3,
+    10
+   ],
+   "name": "stone_blob_209",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 164,
+   "atlas": [
+    4,
+    10
+   ],
+   "name": "stone_blob_213",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 165,
+   "atlas": [
+    5,
+    10
+   ],
+   "name": "stone_blob_215",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 166,
+   "atlas": [
+    6,
+    10
+   ],
+   "name": "stone_blob_221",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 167,
+   "atlas": [
+    7,
+    10
+   ],
+   "name": "stone_blob_223",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "dirt",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 168,
+   "atlas": [
+    8,
+    10
+   ],
+   "name": "stone_blob_241",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "dirt",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 169,
+   "atlas": [
+    9,
+    10
+   ],
+   "name": "stone_blob_245",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 170,
+   "atlas": [
+    10,
+    10
+   ],
+   "name": "stone_blob_247",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "dirt",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 171,
+   "atlas": [
+    11,
+    10
+   ],
+   "name": "stone_blob_253",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "dirt",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 172,
+   "atlas": [
+    12,
+    10
+   ],
+   "name": "stone_blob_255",
+   "terrain_set": 0,
+   "terrain": "stone",
+   "peering": {
+    "n": "stone",
+    "ne": "stone",
+    "e": "stone",
+    "se": "stone",
+    "s": "stone",
+    "sw": "stone",
+    "w": "stone",
+    "nw": "stone"
+   },
+   "role": "blob mask 11111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 173,
+   "atlas": [
+    13,
+    10
+   ],
+   "name": "water_blob_000",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 174,
+   "atlas": [
+    14,
+    10
+   ],
+   "name": "water_blob_001",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 175,
+   "atlas": [
+    15,
+    10
+   ],
+   "name": "water_blob_004",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 176,
+   "atlas": [
+    0,
+    11
+   ],
+   "name": "water_blob_005",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 177,
+   "atlas": [
+    1,
+    11
+   ],
+   "name": "water_blob_007",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 178,
+   "atlas": [
+    2,
+    11
+   ],
+   "name": "water_blob_016",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 179,
+   "atlas": [
+    3,
+    11
+   ],
+   "name": "water_blob_017",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 180,
+   "atlas": [
+    4,
+    11
+   ],
+   "name": "water_blob_020",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 181,
+   "atlas": [
+    5,
+    11
+   ],
+   "name": "water_blob_021",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 182,
+   "atlas": [
+    6,
+    11
+   ],
+   "name": "water_blob_023",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 183,
+   "atlas": [
+    7,
+    11
+   ],
+   "name": "water_blob_028",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 184,
+   "atlas": [
+    8,
+    11
+   ],
+   "name": "water_blob_029",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 185,
+   "atlas": [
+    9,
+    11
+   ],
+   "name": "water_blob_031",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "bank",
+    "nw": "bank"
+   },
+   "role": "blob mask 00011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 186,
+   "atlas": [
+    10,
+    11
+   ],
+   "name": "water_blob_064",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01000000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 187,
+   "atlas": [
+    11,
+    11
+   ],
+   "name": "water_blob_065",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 188,
+   "atlas": [
+    12,
+    11
+   ],
+   "name": "water_blob_068",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01000100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 189,
+   "atlas": [
+    13,
+    11
+   ],
+   "name": "water_blob_069",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 190,
+   "atlas": [
+    14,
+    11
+   ],
+   "name": "water_blob_071",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 191,
+   "atlas": [
+    15,
+    11
+   ],
+   "name": "water_blob_080",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01010000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 192,
+   "atlas": [
+    0,
+    12
+   ],
+   "name": "water_blob_081",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 193,
+   "atlas": [
+    1,
+    12
+   ],
+   "name": "water_blob_084",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01010100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 194,
+   "atlas": [
+    2,
+    12
+   ],
+   "name": "water_blob_085",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 195,
+   "atlas": [
+    3,
+    12
+   ],
+   "name": "water_blob_087",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 196,
+   "atlas": [
+    4,
+    12
+   ],
+   "name": "water_blob_092",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01011100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 197,
+   "atlas": [
+    5,
+    12
+   ],
+   "name": "water_blob_093",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 198,
+   "atlas": [
+    6,
+    12
+   ],
+   "name": "water_blob_095",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 199,
+   "atlas": [
+    7,
+    12
+   ],
+   "name": "water_blob_112",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01110000 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 200,
+   "atlas": [
+    8,
+    12
+   ],
+   "name": "water_blob_113",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 201,
+   "atlas": [
+    9,
+    12
+   ],
+   "name": "water_blob_116",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01110100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 202,
+   "atlas": [
+    10,
+    12
+   ],
+   "name": "water_blob_117",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 203,
+   "atlas": [
+    11,
+    12
+   ],
+   "name": "water_blob_119",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 204,
+   "atlas": [
+    12,
+    12
+   ],
+   "name": "water_blob_124",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "bank",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01111100 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 205,
+   "atlas": [
+    13,
+    12
+   ],
+   "name": "water_blob_125",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 206,
+   "atlas": [
+    14,
+    12
+   ],
+   "name": "water_blob_127",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "bank"
+   },
+   "role": "blob mask 01111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 207,
+   "atlas": [
+    15,
+    12
+   ],
+   "name": "water_blob_193",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11000001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 208,
+   "atlas": [
+    0,
+    13
+   ],
+   "name": "water_blob_197",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11000101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 209,
+   "atlas": [
+    1,
+    13
+   ],
+   "name": "water_blob_199",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "bank",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11000111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 210,
+   "atlas": [
+    2,
+    13
+   ],
+   "name": "water_blob_209",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11010001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 211,
+   "atlas": [
+    3,
+    13
+   ],
+   "name": "water_blob_213",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11010101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 212,
+   "atlas": [
+    4,
+    13
+   ],
+   "name": "water_blob_215",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11010111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 213,
+   "atlas": [
+    5,
+    13
+   ],
+   "name": "water_blob_221",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11011101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 214,
+   "atlas": [
+    6,
+    13
+   ],
+   "name": "water_blob_223",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "bank",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11011111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 215,
+   "atlas": [
+    7,
+    13
+   ],
+   "name": "water_blob_241",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "bank",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11110001 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 216,
+   "atlas": [
+    8,
+    13
+   ],
+   "name": "water_blob_245",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11110101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 217,
+   "atlas": [
+    9,
+    13
+   ],
+   "name": "water_blob_247",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "bank",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11110111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 218,
+   "atlas": [
+    10,
+    13
+   ],
+   "name": "water_blob_253",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "bank",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11111101 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  },
+  {
+   "id": 219,
+   "atlas": [
+    11,
+    13
+   ],
+   "name": "water_blob_255",
+   "terrain_set": 1,
+   "terrain": "water",
+   "peering": {
+    "n": "water",
+    "ne": "water",
+    "e": "water",
+    "se": "water",
+    "s": "water",
+    "sw": "water",
+    "w": "water",
+    "nw": "water"
+   },
+   "role": "blob mask 11111111 (N NE E SE S SW W NW bits)",
+   "probability": 1.0
+  }
+ ]
+}
