@@ -610,3 +610,52 @@ const TEACH_DEFLECTS := 3
 const TEACH_SWEEPS := 2
 const TEACH_MIKIRIS := 1
 const TEACH_COMPLETE_TIME := 3.0
+
+## -- Taksh, the Coiled Warden: the mid-boss (D48) ---------------------------
+## The first multi-pip boss (the D46 framework consumed as data). Numbers
+## per the Taksh tuning sheet; PROPOSAL flags are the sheet's own. His
+## posture decay and pause are the dummy row (DUMMY_POSTURE_DECAY /
+## DUMMY_POSTURE_PAUSE): a warden is a lesson, not a king.
+const TAKSH_MAX_HP := 240.0           # one reservoir across both pips
+const TAKSH_MAX_POSTURE := 100.0      # per pip
+const TAKSH_MOVE_SPEED := 5.0         # advance, in and out of pressure
+## Rests are counted in beats (2 beats at TRANSITION_BEAT); the tala
+## scheduler does not exist yet, so the shipped form is the seconds value
+## (the tuning sheet's Requirement 2 fallback). The beat count is the
+## scheduler's migration target.
+const TAKSH_REST_TIME := TRANSITION_BEAT * 2.0   # 1.0 s
+## The book: two families on the shipped swing grammar (stab reach 1.9 x
+## 12 degrees, slash 1.7 x 60, resolve at STRIKE_RESOLVE_FRAC, damage
+## ENEMY_DAMAGE_LIGHT / HEAVY). Rows are {type, windup, gap, heavy}.
+const TAKSH_SPEAR_FAMILY: Array = [
+	{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false},
+	{"type": "stab", "windup": 0.62, "gap": 0.24, "heavy": false},
+	{"type": "slash", "windup": 0.70, "gap": 0.0, "heavy": true},   # PROPOSAL windup
+]
+const TAKSH_LASH_FAMILY: Array = [
+	{"type": "slash", "windup": 0.55, "gap": 0.30, "heavy": false},   # PROPOSAL (the sheet's cell; combo B's shipped first windup is 0.58)
+	{"type": "slash", "windup": 0.60, "gap": 0.0, "heavy": true},     # PROPOSAL windup
+]
+const TAKSH_SPEAR_WEIGHT := 55        # PROPOSAL
+const TAKSH_LASH_WEIGHT := 45         # PROPOSAL
+const TAKSH_RECOVER_SPEAR := 1.1      # the shipped recover
+const TAKSH_RECOVER_LASH := 1.2       # PROPOSAL
+## The coil sweep: the settled sweep with the radius changed (PROPOSAL,
+## the boss design's number); windup, active, damage and cooldown are
+## the shipped sweep's (SWEEP_WINDUP / SWEEP_ACTIVE / SWEEP_DAMAGE /
+## PERIL_COOLDOWN). The pick range is the shipped pick grammar's.
+const TAKSH_SWEEP_RADIUS := 1.6       # PROPOSAL
+const TAKSH_SWEEP_PICK_RANGE := 1.2
+const TAKSH_SWEEP_PICK_CHANCE := 0.20   # PROPOSAL
+const TAKSH_SWEEP_RECOVER := 1.1
+## The deflect arm (the standing system, boss design 2.8): counted blocks
+## in a sliding window, the arm on the third; the riposte is a spear stab
+## at DUMMY_RIPOSTE_WINDUP inside DUMMY_STAB_RANGE.
+const TAKSH_ARM_WINDOW := 2.5         # PROPOSAL as applied to him
+const TAKSH_ARM_BLOCKS := 3
+## His Kolam Ring records (game/data/move_kit.json): the teaching form,
+## the tightened form, and the tightened form at teaching cast length.
+## The payload is identical in all three; only shape and cast move.
+const TAKSH_RING_ID := "kolam_ring_taksh"
+const TAKSH_RING_TIGHTENED_ID := "kolam_ring_taksh_tightened"
+const TAKSH_RING_TEACHING_ID := "kolam_ring_taksh_tightened_teaching"

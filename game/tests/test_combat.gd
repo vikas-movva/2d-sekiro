@@ -30,6 +30,7 @@ const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const KIT_LAB_SCENE := preload("res://scenes/enemies/kit_lab.tscn")
 const PIP_LAB_SCENE := preload("res://scenes/enemies/pip_lab.tscn")
 const SARAN_SCENE := preload("res://scenes/enemies/saran.tscn")
+const TAKSH_SCENE := preload("res://scenes/enemies/taksh.tscn")
 const FPS := 60.0
 ## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
 ## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
@@ -166,6 +167,7 @@ func _run() -> void:
 	await _run_d46_suite()
 	await _run_d45_suite()
 	await _run_d47_suite()
+	await _run_d48_suite()
 	_finish()
 
 
@@ -8165,7 +8167,7 @@ func _run_d44_suite() -> void:
 	check("D44 records: Pillar of the Ford loads as the design's record (pillar 1.2, fixed point, presence, drain 5.0, a miss restores 25 posture, no HP payload)",
 		pillar != null and pillar.shape == "pillar" and pillar.radius == 1.2 and pillar.anchor == "fixed_point"
 		and pillar.resolve_mode == "presence" and pillar.cast_time == 5.0 and pillar.hp_damage == 0.0 and pillar.posture_restore == 25.0)
-	check("D44 records: the kit carries exactly the design's eight moves (INV-58)", MoveKit.records().size() == 8)
+	check("D44 records: the kit carries the design's eight moves plus per-owner variants (INV-58, amended by D48: 11 records with Taksh's ring forms)", MoveKit.records().size() == 11)
 	check("D44 records: the new records' stored prices match the Cfg tier prices (INV-58)",
 		buffalo.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY and buffalo.posture_on_deflect == Cfg.DEFLECT_POSTURE_HEAVY
 		and slam.posture_on_caught == Cfg.BLOCK_POSTURE and slam.posture_on_deflect == Cfg.DEFLECT_POSTURE
@@ -8958,3 +8960,564 @@ func _run_d47_suite() -> void:
 	box2.queue_free()
 	await step(3)
 	Hitstop.remaining = 0.0
+
+
+# -- D48: Taksh, the Coiled Warden ------------------------------------------------
+# The mid-boss: the D46 framework's first real consumer. Two pips as
+# data over one HP reservoir, the spear / coil-lash book on the
+# shipped swing grammar, the coil sweep at radius 1.6, the standing
+# deflect arm with its spear-stab riposte, and the Kolam Ring as
+# per-owner record variants - taught in phase 1, tightened in
+# phase 2, the payload never changing. Proven in fixtures composed
+# like the shipped arena; he is not instanced into it (the ladder
+# integration pass sequences the rungs).
+
+func _d48_fixture(player_plane: Vector2) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = player_plane
+	box.add_child(pc)
+	var boss := TAKSH_SCENE.instantiate() as Taksh
+	boss.spawn_plane = Vector2(8, 8)
+	box.add_child(boss)
+	var hudc := HUD_SCENE.instantiate() as CombatHud
+	box.add_child(hudc)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "boss": boss, "hud": hudc, "mon": mon}
+
+
+func _d48_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+func _d48_taps(boss: Taksh) -> Dictionary:
+	var taps := {"consumed": [], "began": 0, "ended": 0, "kolam": [], "died": 0,
+		"cast_ids": [], "cast_starts": [], "cast_durations": []}
+	boss.pip_consumed.connect(func(left: int) -> void: (taps["consumed"] as Array).append(left))
+	boss.transition_began.connect(func(_phase: int) -> void: taps["began"] = int(taps["began"]) + 1)
+	boss.transition_ended.connect(func(_phase: int) -> void: taps["ended"] = int(taps["ended"]) + 1)
+	boss.kolam_pattern_changed.connect(func(state: int) -> void: (taps["kolam"] as Array).append(state))
+	boss.died.connect(func() -> void: taps["died"] = int(taps["died"]) + 1)
+	boss.kit.cast_started.connect(func(spec: MoveSpec) -> void:
+		(taps["cast_ids"] as Array).append(spec.id)
+		(taps["cast_starts"] as Array).append(Engine.get_physics_frames()))
+	boss.kit.cast_resolved.connect(func(_spec: MoveSpec, _target: Combatant, _outcome: String) -> void:
+		var starts: Array = taps["cast_starts"]
+		if not starts.is_empty():
+			(taps["cast_durations"] as Array).append(float(Engine.get_physics_frames() - int(starts[starts.size() - 1])) / FPS))
+	return taps
+
+
+## Steps frame by frame with the player re-pinned at pin_dist east of
+## the boss, recording the live phrase's WINDUP spans (seconds, one
+## per swing) and its RECOVER span. The phrase must already be running.
+func _d48_measure_phrase(boss: Taksh, pc: Player, pin_dist: float) -> Dictionary:
+	var windups: Array = []
+	var recover_frames := 0
+	var prev := boss.fight_state
+	var windup_frames := 0
+	var guard := 0
+	while guard < 1200:
+		guard += 1
+		pc.plane = boss.plane + Vector2(pin_dist, 0)
+		await step(1)
+		var now := boss.fight_state
+		if prev == Taksh.FightState.WINDUP:
+			windup_frames += 1
+		if now == Taksh.FightState.STRIKE and prev == Taksh.FightState.WINDUP:
+			windups.append(float(windup_frames) / FPS)
+			windup_frames = 0
+		if prev == Taksh.FightState.RECOVER:
+			recover_frames += 1
+			if now == Taksh.FightState.DECIDE:
+				break
+		prev = now
+	return {"windups": windups, "recover": float(recover_frames) / FPS}
+
+
+func _run_d48_suite() -> void:
+	print("-- Taksh, the Coiled Warden (D48) suite --")
+
+	# -- A: the numbers are Cfg data --------------------------------------------
+	check("D48 Cfg: Taksh 240 HP one reservoir / 100 posture per pip, rest 2 beats = 1.0 s, advance 5.0 (INV-102)",
+		Cfg.TAKSH_MAX_HP == 240.0 and Cfg.TAKSH_MAX_POSTURE == 100.0
+		and Cfg.TAKSH_REST_TIME == Cfg.TRANSITION_BEAT * 2.0 and Cfg.TAKSH_REST_TIME == 1.0
+		and Cfg.TAKSH_MOVE_SPEED == 5.0)
+	var spear_rows_ok := Cfg.TAKSH_SPEAR_FAMILY.size() == 3
+	if spear_rows_ok:
+		var s0: Dictionary = Cfg.TAKSH_SPEAR_FAMILY[0]
+		var s1: Dictionary = Cfg.TAKSH_SPEAR_FAMILY[1]
+		var s2: Dictionary = Cfg.TAKSH_SPEAR_FAMILY[2]
+		spear_rows_ok = s0["type"] == "stab" and float(s0["windup"]) == 0.62 and float(s0["gap"]) == 0.20 and not bool(s0["heavy"]) \
+			and s1["type"] == "stab" and float(s1["windup"]) == 0.62 and float(s1["gap"]) == 0.24 and not bool(s1["heavy"]) \
+			and s2["type"] == "slash" and float(s2["windup"]) == 0.70 and bool(s2["heavy"])
+	var lash_rows_ok := Cfg.TAKSH_LASH_FAMILY.size() == 2
+	if lash_rows_ok:
+		var l0: Dictionary = Cfg.TAKSH_LASH_FAMILY[0]
+		var l1: Dictionary = Cfg.TAKSH_LASH_FAMILY[1]
+		lash_rows_ok = l0["type"] == "slash" and float(l0["windup"]) == 0.55 and float(l0["gap"]) == 0.30 and not bool(l0["heavy"]) \
+			and l1["type"] == "slash" and float(l1["windup"]) == 0.60 and bool(l1["heavy"])
+	check("D48 Cfg: the book as rows - spear stab/stab/heavy slash 0.62/0.62/0.70, lash 0.55/0.60 heavy, weights 55/45, recovers 1.1/1.2 (INV-103)",
+		spear_rows_ok and lash_rows_ok and Cfg.TAKSH_SPEAR_WEIGHT == 55 and Cfg.TAKSH_LASH_WEIGHT == 45
+		and Cfg.TAKSH_RECOVER_SPEAR == 1.1 and Cfg.TAKSH_RECOVER_LASH == 1.2)
+	check("D48 Cfg: the coil sweep at radius 1.6 picked 20% inside 1.2; the arm 3 blocks in a 2.5 s window (INV-104/105)",
+		Cfg.TAKSH_SWEEP_RADIUS == 1.6 and Cfg.TAKSH_SWEEP_PICK_RANGE == 1.2
+		and Cfg.TAKSH_SWEEP_PICK_CHANCE == 0.20 and Cfg.TAKSH_ARM_WINDOW == 2.5 and Cfg.TAKSH_ARM_BLOCKS == 3)
+
+	# -- B: the ring records ------------------------------------------------------
+	var ring1 := MoveKit.get_spec(Cfg.TAKSH_RING_ID)
+	var ring2 := MoveKit.get_spec(Cfg.TAKSH_RING_TIGHTENED_ID)
+	var ring3 := MoveKit.get_spec(Cfg.TAKSH_RING_TEACHING_ID)
+	check("D48 records: the kit carries eleven records - the eight moves plus Taksh's three ring variants (INV-107)",
+		MoveKit.records().size() == 11 and ring1 != null and ring2 != null and ring3 != null)
+	check("D48 records: teaching 1.8/3.2 cast 2.0, tightened 1.5/3.6 cast 1.8, tightened teaching 1.5/3.6 cast 2.0, cooldown 12.0 (INV-107)",
+		ring1.shape == "donut" and ring1.inner_radius == 1.8 and ring1.outer_radius == 3.2 and ring1.cast_time == 2.0 and ring1.cooldown == 12.0 and ring1.max_range == 3.2
+		and ring2.inner_radius == 1.5 and ring2.outer_radius == 3.6 and ring2.cast_time == 1.8 and ring2.cooldown == 12.0 and ring2.max_range == 3.6
+		and ring3.inner_radius == 1.5 and ring3.outer_radius == 3.6 and ring3.cast_time == 2.0 and ring3.cooldown == 12.0)
+	var payload_same := ring1.parry_class == "unparryable" and ring1.tier == "light" \
+		and ring1.hp_damage == 18.0 and ring1.posture_on_caught == 14.0 and ring1.posture_on_deflect == 0.0 and ring1.knockback_tiles == 0.0
+	for other in [ring2, ring3]:
+		payload_same = payload_same and other.shape == ring1.shape and other.anchor == ring1.anchor \
+			and other.motion == ring1.motion and other.resolve_mode == ring1.resolve_mode \
+			and other.parry_class == ring1.parry_class and other.tier == ring1.tier \
+			and other.hp_damage == ring1.hp_damage and other.posture_on_caught == ring1.posture_on_caught \
+			and other.posture_on_deflect == ring1.posture_on_deflect and other.knockback_tiles == ring1.knockback_tiles \
+			and other.cooldown == ring1.cooldown and other.min_range == ring1.min_range
+	var shipped_ring := MoveKit.get_spec("kolam_ring")
+	check("D48 records: the three variants differ only in shape and cast - the payload is identical, and Mahish's shipped record is untouched (INV-107)",
+		payload_same and shipped_ring.inner_radius == 1.5 and shipped_ring.outer_radius == 4.0
+		and shipped_ring.cast_time == 1.6 and shipped_ring.hp_damage == 28.0 and shipped_ring.posture_on_caught == 20.0)
+
+	# -- C: spawn -----------------------------------------------------------------
+	var fx := _d48_fixture(Vector2(9.5, 8))
+	var pc := fx["player"] as Player
+	var boss := fx["boss"] as Taksh
+	var hudc := fx["hud"] as CombatHud
+	await step(3)
+	check("D48 spawn: pips are data on the framework - 2 pips, 240 HP reservoir, 100 posture, phase 1, kit scheduler off (INV-102)",
+		boss.pip_count == 2 and boss.pips_left == 2 and boss.current_phase() == 1
+		and boss.max_hp == 240.0 and boss.hp == 240.0 and boss.max_posture == 100.0
+		and boss.kit != null and not boss.kit.auto_cycle and boss.kit.kit_ids.size() == 3)
+	check("D48 spawn: the HUD pip row binds him with two marks; his fiction lines are the design's, the ring lesson included (INV-102)",
+		hudc.boss_pips.size() == 2
+		and (boss.boss_lines()["intro"] as Array) == ["Taksh keeps the water gate. The tank is his.", "Mind the coil. It is the whole lesson."]
+		and boss.boss_lines()["ring_lesson"] == "The coil is the danger. Stand inside it.")
+	await _d48_teardown(fx)
+
+	# -- D: the spear family end to end --------------------------------------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_spear()
+	var m := await _d48_measure_phrase(boss, pc, 1.5)
+	var w: Array = m["windups"]
+	check("D48 spear: three swings at the row's windups 0.62 / 0.62 / 0.70 (measured %s, INV-103)" % [w],
+		w.size() == 3 and absf(float(w[0]) - 0.62) <= 0.04 and absf(float(w[1]) - 0.62) <= 0.04 and absf(float(w[2]) - 0.70) <= 0.04)
+	check("D48 spear: the prices are the standing ones - 18 + 18 + 28 heavy = 64 HP (player HP %.0f, INV-103)" % pc.hp,
+		pc.hp == 36.0)
+	check("D48 spear: the recover is the shipped 1.1 s (measured %.2f, INV-103)" % float(m["recover"]),
+		float(m["recover"]) >= 1.0 and float(m["recover"]) <= 1.25)
+	await _d48_teardown(fx)
+
+	# -- E: the coil-lash family end to end -----------------------------------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_lash()
+	m = await _d48_measure_phrase(boss, pc, 1.5)
+	w = m["windups"]
+	check("D48 lash: two swings at the row's windups 0.55 / 0.60 (measured %s, INV-103)" % [w],
+		w.size() == 2 and absf(float(w[0]) - 0.55) <= 0.04 and absf(float(w[1]) - 0.60) <= 0.04)
+	check("D48 lash: 18 + 28 heavy = 46 HP, and the recover is 1.2 s (HP %.0f, recover %.2f, INV-103)" % [pc.hp, float(m["recover"])],
+		pc.hp == 54.0 and float(m["recover"]) >= 1.1 and float(m["recover"]) <= 1.35)
+	await _d48_teardown(fx)
+
+	# -- F: the first phrase, the ring's priority, the rest, the draw ----------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.fight_state = Taksh.FightState.DECIDE
+	boss.fight_time = Cfg.TAKSH_REST_TIME
+	await step(1)
+	check("D48 selection: the fight's first phrase is the spear family, a forced pick (family %s, INV-103)" % boss.phrase_family,
+		boss.fight_state == Taksh.FightState.WINDUP and boss.phrase_family == "spear")
+	pc.plane = boss.plane + Vector2(2.5, 0)
+	boss.fight_state = Taksh.FightState.DECIDE
+	boss.fight_time = Cfg.TAKSH_REST_TIME
+	await step(1)
+	check("D48 selection: a due ring cast claims the decision ahead of the family draw (casting %s, INV-103/109)",
+		boss.kit.is_casting())
+	boss.kit.cancel_cast()
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	boss.fight_state = Taksh.FightState.DECIDE
+	boss.fight_time = 0.0
+	var rest_frames := 0
+	while boss.fight_state != Taksh.FightState.WINDUP and rest_frames < 120:
+		await step(1)
+		rest_frames += 1
+	check("D48 selection: the rest between phrases is 2 beats = 1.0 s (measured %.2f, INV-103)" % (float(rest_frames) / FPS),
+		rest_frames >= 57 and rest_frames <= 63)
+	seed(20261222)
+	var fams := {}
+	var other := 0
+	for i in 120:
+		boss.fight_state = Taksh.FightState.DECIDE
+		boss.fight_time = Cfg.TAKSH_REST_TIME
+		await step(1)
+		if boss.fight_state == Taksh.FightState.WINDUP:
+			fams[boss.phrase_family] = int(fams.get(boss.phrase_family, 0)) + 1
+		else:
+			other += 1
+	check("D48 draw: over 120 forced decisions both families appear at the 55/45 weights and nothing else starts (spear %d, lash %d, other %d, INV-103)" % [int(fams.get("spear", 0)), int(fams.get("lash", 0)), other],
+		int(fams.get("spear", 0)) > int(fams.get("lash", 0)) and int(fams.get("lash", 0)) >= 20 and other == 0)
+	await _d48_teardown(fx)
+
+	# -- G: the coil sweep ------------------------------------------------------------
+	fx = _d48_fixture(Vector2(9.55, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var ring_radius_px := 0.0
+	for pt in boss.sweep_telegraph.points:
+		ring_radius_px = maxf(ring_radius_px, pt.length())
+	boss.start_sweep()
+	await wait_until(func() -> bool: return pc.hp < pc.max_hp, 120)
+	check("D48 sweep: a catch at 1.55 tiles costs the settled 22, guard or no guard (HP %.0f, INV-104)" % pc.hp,
+		pc.hp == 78.0)
+	check("D48 sweep: the telegraph ring draws at his radius, 1.6 tiles (measured %.1f px, INV-104)" % ring_radius_px,
+		absf(ring_radius_px - Cfg.TAKSH_SWEEP_RADIUS * Cfg.TILE_PX) < 1.0)
+	pc.hp = pc.max_hp
+	await wait_until(func() -> bool: return boss.peril_cooldown <= 0.0, 300)
+	boss.start_sweep()
+	var sweep_guard := 0
+	while boss.fight_state != Taksh.FightState.RECOVER and sweep_guard < 200:
+		pc.plane = boss.plane + Vector2(1.65, 0)  # re-pinned: the windup drift must not close the test distance
+		await step(1)
+		sweep_guard += 1
+	await step(10)
+	check("D48 sweep: at 1.65 tiles the ring passes outside him - no damage (HP %.0f, INV-104)" % pc.hp,
+		pc.hp == pc.max_hp)
+	await wait_until(func() -> bool: return boss.peril_cooldown <= 0.0, 300)
+	var restarted := boss.start_sweep()
+	check("D48 sweep: the shared perilous cooldown runs 3.5 s from the start and the starter refuses inside it (restarted %s, cooldown %.2f, INV-104)" % [restarted, boss.peril_cooldown],
+		restarted and boss.peril_cooldown > 3.4 and not boss.start_sweep())
+	await _d48_teardown(fx)
+
+	# -- H: the deflect arm ------------------------------------------------------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var outcomes: Array = []
+	for charge in [8.0, 8.0, 12.0]:
+		outcomes.append(boss.take_strike(12.0, charge, pc, false))
+	check("D48 arm: three quick blocks all resolve block and the count climbs to armed (outcomes %s, count %d, posture %.0f, INV-105)" % [outcomes, boss.counted_blocks.size(), boss.posture],
+		outcomes == ["block", "block", "block"] and boss.counted_blocks.size() == 3 and boss.arm_armed() and boss.posture == 28.0)
+	var fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D48 arm: the fourth blocked strike is a deflect - the player pays 26 scaled, the count clears, his posture is untouched (kind %s, player posture %.0f, his %.0f, INV-105)" % [fourth, pc.posture, boss.posture],
+		fourth == "deflect" and pc.posture == 26.0 and boss.counted_blocks.is_empty() and boss.posture == 28.0)
+	check("D48 riposte: the deflect starts a spear stab on the 0.45 s riposte windup (state %s, kind %s, windup %.2f, INV-106)" % [boss.fight_state, boss.attack_kind, boss._windup_time()],
+		boss.fight_state == Taksh.FightState.WINDUP and boss.attack_kind == "stab" and boss._windup_time() == Cfg.DUMMY_RIPOSTE_WINDUP)
+	var riposte_guard := 0
+	while pc.hp >= pc.max_hp and riposte_guard < 120:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		await step(1)
+		riposte_guard += 1
+	check("D48 riposte: the stab lands for the standing light 18 when the player stays in reach (HP %.0f, INV-106)" % pc.hp,
+		pc.hp == pc.max_hp - 18.0)
+	await _d48_teardown(fx)
+
+	fx = _d48_fixture(Vector2(10.2, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	for charge in [8.0, 8.0, 12.0]:
+		boss.take_strike(12.0, charge, pc, false)
+	var far_fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D48 riposte: beyond 1.9 tiles the arm still fires but no riposte follows (kind %s, state %s, INV-106)" % [far_fourth, boss.fight_state],
+		far_fourth == "deflect" and boss.fight_state == Taksh.FightState.DECIDE and boss.counted_blocks.is_empty())
+	await _d48_teardown(fx)
+
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.hp = 100000.0  # the spacing below is about the window, not survival
+	boss.take_strike(12.0, 8.0, pc, false)
+	await step(200)
+	boss.take_strike(12.0, 8.0, pc, false)
+	await step(200)
+	boss.take_strike(12.0, 8.0, pc, false)
+	var spaced_fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D48 arm: blocks spaced past the 2.5 s window never arm - the fourth is a plain block (kind %s, count %d, INV-105)" % [spaced_fourth, boss.counted_blocks.size()],
+		spaced_fourth == "block" and not boss.arm_armed())
+	boss.start_spear()
+	var mid_phrase := boss.take_strike(12.0, 8.0, pc, false)
+	check("D48 arm: a block taken mid-phrase counts exactly as one at rest (kind %s, count %d, INV-105)" % [mid_phrase, boss.counted_blocks.size()],
+		mid_phrase == "block" and boss.counted_blocks.size() >= 1)
+	await _d48_teardown(fx)
+
+	# -- I: block-punish and pressure ---------------------------------------------------
+	fx = _d48_fixture(Vector2(10, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.toggle_lock_on()  # the guard arc reads the locked facing: his strikes must land on the guard, not behind it
+	Input.action_press("deflect")  # a held guard: the block phase is what the clock reads
+	var punished := await wait_until(func() -> bool: return boss.punishing, 150)
+	check("D48 block-punish: a held block phase engages the punish at his aggression 1.0 (punishing %s, INV-103)" % punished,
+		punished)
+	boss.start_spear()
+	m = await _d48_measure_phrase(boss, pc, 1.5)
+	check("D48 block-punish: while punishing his recover runs at the punish tempo 0.55 (measured %.2f, INV-103)" % float(m["recover"]),
+		float(m["recover"]) >= 0.45 and float(m["recover"]) <= 0.70)
+	Input.action_release("deflect")
+	await step(45)
+	check("D48 block-punish: the punish clears after the grace out of the block phase (punishing %s)" % boss.punishing,
+		not boss.punishing)
+	await _d48_teardown(fx)
+
+	fx = _d48_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.hp = 100000.0
+	boss.apply_posture(50.0)
+	var kite_frames := 0
+	var pressured := false
+	var advance_speed := 0.0
+	var speed_from := Vector2.ZERO
+	var speed_frames := 0
+	while kite_frames < 300:
+		pc.plane = boss.plane + Vector2(6, 0)  # the kite: he never reaches her
+		await step(1)
+		kite_frames += 1
+		if boss.pressure:
+			pressured = true
+			break
+		if boss.fight_state == Taksh.FightState.ADVANCE and speed_frames == 0:
+			speed_from = boss.plane
+			speed_frames = 1
+		elif speed_frames > 0 and speed_frames < 30:
+			speed_frames += 1
+			if speed_frames == 30:
+				advance_speed = speed_from.distance_to(boss.plane) / (30.0 / FPS)
+	check("D48 pressure: the clock engages at range and his posture never decays while it counts (pressure %s, posture %.0f, INV-103)" % [pressured, boss.posture],
+		pressured and boss.posture == 50.0)
+	check("D48 pressure: his advance under pressure is 5.0 tiles/s - no burst exists for him (measured %.1f, INV-103/113)" % advance_speed,
+		absf(advance_speed - Cfg.TAKSH_MOVE_SPEED) < 0.6)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	var pressure_cleared := await wait_until(func() -> bool: return not boss.pressure, 400)
+	check("D48 pressure: the first contact resolution ends it (cleared %s, INV-103)" % pressure_cleared,
+		pressure_cleared)
+	await _d48_teardown(fx)
+
+	# -- J: the ring in phase 1 -----------------------------------------------------------
+	fx = _d48_fixture(Vector2(10.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	var taps := _d48_taps(boss)
+	await step(2)
+	pc.hp = 100000.0
+	var cast1_hp := pc.hp
+	var saw_windup_in_cast := false
+	boss.start_ring_cast()
+	var cast_frames := 0
+	while boss.kit.is_casting() and cast_frames < 300:
+		await step(1)
+		cast_frames += 1
+		if boss.fight_state == Taksh.FightState.WINDUP:
+			saw_windup_in_cast = true
+	check("D48 ring: the phase 1 cast runs its 2.0 s alone - he holds at DECIDE, no phrase overlaps it (frames %d, windup seen %s, INV-108/109)" % [cast_frames, saw_windup_in_cast],
+		cast_frames >= 114 and cast_frames <= 126 and not saw_windup_in_cast)
+	check("D48 ring: a catch in the (1.8, 3.2] band pays exactly the record's payload, 18 HP and 14 posture (HP %.0f, posture %.0f, INV-108)" % [cast1_hp - pc.hp, pc.posture],
+		cast1_hp - pc.hp == 18.0 and pc.posture == 14.0)
+	# The spacing soak: parked in the band, casts must respect the 12.0 s record cooldown.
+	var soak_frames := 0
+	while (taps["cast_starts"] as Array).size() < 3 and soak_frames < 2200:
+		boss.plane = Vector2(8, 8)
+		pc.plane = Vector2(10.3, 8)  # 2.3 tiles: inside the ring band AND spear legality, so phrases run and the gate opens
+		await step(1)
+		soak_frames += 1
+	var starts: Array = taps["cast_starts"]
+	var spacing_ok := starts.size() >= 3
+	if spacing_ok:
+		for i in range(1, starts.size()):
+			spacing_ok = spacing_ok and float(int(starts[i]) - int(starts[i - 1])) / FPS >= 11.9
+	check("D48 ring: consecutive phase 1 casts are spaced at least the 12.0 s record cooldown (starts %s, INV-109)" % [starts],
+		spacing_ok)
+	await _d48_teardown(fx)
+
+	fx = _d48_fixture(Vector2(9, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.hp = 100000.0  # the cooldown wait below is about geometry, not survival
+	boss.start_ring_cast()
+	await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	check("D48 ring: the disc at his feet is safe - standing at 1.0 tile through a cast costs nothing (HP %.0f, INV-108)" % pc.hp,
+		pc.hp == 100000.0)
+	await wait_until(func() -> bool: return boss.kit.cooldown_left(Cfg.TAKSH_RING_ID) <= 0.0, 900)
+	var outside_hp := pc.hp
+	boss.start_ring_cast()
+	var outside_frames := 0
+	while boss.kit.is_casting() and outside_frames < 300:
+		pc.plane = boss.plane + Vector2(3.5, 0)  # re-pinned: his advance must not close the test distance
+		await step(1)
+		outside_frames += 1
+	check("D48 ring: outside the band is safe - at 3.5 tiles the phase 1 ring does not reach (HP %.0f, INV-108)" % pc.hp,
+		pc.hp == outside_hp and outside_frames > 60)
+	await _d48_teardown(fx)
+
+	# -- K: the transition and phase 2 -------------------------------------------------------
+	fx = _d48_fixture(Vector2(10.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	var mon := fx["mon"] as InvariantMonitor
+	taps = _d48_taps(boss)
+	await step(2)
+	boss.start_ring_cast()
+	await wait_until(func() -> bool: return boss.kit.is_casting(), 60)
+	var hp_at_break := pc.hp
+	boss.apply_posture(Cfg.TAKSH_MAX_POSTURE)
+	check("D48 transition: the break cancels the cast in progress - the telegraph dies with the phrase (casting %s, staggered %s, INV-110)" % [boss.kit.is_casting(), boss.pip_state == MultiPipEnemy.PipState.STAGGERED],
+		not boss.kit.is_casting() and boss.pip_state == MultiPipEnemy.PipState.STAGGERED)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.toggle_lock_on()
+	pc.press_attack()
+	var fell2 := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FALL, 120)
+	pc.plane = boss.plane + Vector2(3.4, 0)  # inside the tightened band, outside the phase 1 ring
+	var hp_held := true
+	var resume_frames := 0
+	while boss.pip_state != MultiPipEnemy.PipState.FIGHTING and resume_frames < 400:
+		await step(1)
+		resume_frames += 1
+		if pc.hp != hp_at_break:
+			hp_held = false
+	check("D48 transition: the deathblow lands and nothing of his resolves during the fall or the rise (fell %s, HP held %s, INV-110)" % [fell2, hp_held],
+		fell2 and hp_held)
+	check("D48 transition: phase 2 opens with the kolam one state deeper, the signature set, the coil tightened (phase %d, pattern %d, signature %d, coil %.0f, INV-112)" % [boss.current_phase(), boss.kolam_pattern_state, boss.signature_phase, boss.coil_radius_px()],
+		boss.current_phase() == 2 and boss.kolam_pattern_state == 1 and boss.signature_phase == 2
+		and boss.coil_radius_px() == Taksh.COIL_TIGHTENED_RADIUS_PX)
+	var opening := await wait_until(func() -> bool: return boss.kit.is_casting(), 30)
+	await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	await step(15)  # drain the catch's hitstop: windup spans below are measured on his clock, not the freeze
+	var durs: Array = taps["cast_durations"]
+	var ids1: Array = taps["cast_ids"]
+	check("D48 phase 2: the first cast is the tightened ring at teaching length, 2.0 s (ids %s, durations %s, INV-108/110)" % [ids1, durs],
+		opening and ids1.size() == 2 and ids1[1] == Cfg.TAKSH_RING_TEACHING_ID
+		and durs.size() == 1 and absf(float(durs[0]) - 2.0) <= 0.06)
+	check("D48 phase 2: the teaching cast catches at 3.4 tiles - outside the phase 1 band - for the same 18 HP (HP %.0f, INV-108)" % pc.hp,
+		pc.hp == hp_at_break - 18.0)
+	# Phase sameness: the spear book re-measured in phase 2.
+	pc.hp = 100.0
+	pc.posture = 0.0
+	boss.start_spear()
+	m = await _d48_measure_phrase(boss, pc, 1.5)
+	w = m["windups"]
+	check("D48 phase 2: nothing else changes - the spear phrase runs at the same windups and prices (windups %s, HP %.0f, INV-111)" % [w, pc.hp],
+		w.size() == 3 and absf(float(w[0]) - 0.62) <= 0.04 and absf(float(w[2]) - 0.70) <= 0.04 and pc.hp == 36.0)
+	# The phase 2 soak: the teaching cast exactly once, then the tightened record at 1.8 s,
+	# spacing intact across the swap, and the tightened inner edge catches at 1.65.
+	pc.hp = pc.max_hp
+	var phase2_casts_before := (taps["cast_ids"] as Array).size()
+	var phase2_durs_before := (taps["cast_durations"] as Array).size()
+	var soak2_frames := 0
+	var inner_hp_at_start := -1.0
+	var inner_hp_at_resolve := -1.0
+	var inner_armed := false
+	while (taps["cast_ids"] as Array).size() < phase2_casts_before + 2 and soak2_frames < 2600:
+		var ids_now: Array = taps["cast_ids"]
+		var new_cast_live := ids_now.size() == phase2_casts_before + 1 and boss.kit.is_casting()
+		if inner_armed:
+			if boss.kit.is_casting():
+				pc.plane = boss.plane + Vector2(1.65, 0)  # hold the inner-edge pin through the cast
+			elif inner_hp_at_resolve < 0.0:
+				inner_hp_at_resolve = pc.hp
+			else:
+				boss.plane = Vector2(8, 8)
+				pc.plane = Vector2(11, 8)
+		elif new_cast_live:
+			inner_armed = true  # the first tightened cast is live: test its inner edge
+			pc.plane = boss.plane + Vector2(1.65, 0)
+			inner_hp_at_start = pc.hp
+		else:
+			boss.plane = Vector2(8, 8)
+			pc.plane = Vector2(11, 8)
+			if pc.hp < pc.max_hp:
+				pc.hp = pc.max_hp  # topped up between frames: the soak is about the ring, not survival
+		await step(1)
+		soak2_frames += 1
+	var ids2: Array = taps["cast_ids"]
+	var durs2: Array = taps["cast_durations"]
+	var starts2: Array = taps["cast_starts"]
+	var soak_ok := ids2.size() >= phase2_casts_before + 2
+	if soak_ok:
+		soak_ok = ids2[phase2_casts_before] == Cfg.TAKSH_RING_TIGHTENED_ID \
+			and ids2[phase2_casts_before + 1] == Cfg.TAKSH_RING_TIGHTENED_ID \
+			and absf(float(durs2[phase2_durs_before]) - 1.8) <= 0.06 \
+			and float(int(starts2[phase2_casts_before]) - int(starts2[phase2_casts_before - 1])) / FPS >= 11.9 \
+			and float(int(starts2[phase2_casts_before + 1]) - int(starts2[phase2_casts_before])) / FPS >= 11.9
+	check("D48 phase 2: after the teaching cast the ring runs tightened at 1.8 s, the 12.0 spacing intact across the swap (ids %s, INV-108/109)" % [ids2],
+		soak_ok)
+	check("D48 phase 2: the tightened inner edge catches at 1.65 - inside the old disc - for the same 18 (HP %.0f to %.0f, INV-108)" % [inner_hp_at_start, inner_hp_at_resolve],
+		inner_hp_at_start > 0.0 and inner_hp_at_start - inner_hp_at_resolve == 18.0)
+	var cd_frames := 0
+	while boss.kit.cooldown_left(Cfg.TAKSH_RING_TIGHTENED_ID) > 0.0 and cd_frames < 1100:
+		boss.plane = Vector2(8, 8)
+		pc.plane = Vector2(13, 8)  # outside the band: he cannot spend the cooldown on his own cast
+		await step(1)
+		cd_frames += 1
+	pc.plane = boss.plane + Vector2(1.4, 0)
+	var disc_hp := pc.hp
+	boss.start_ring_cast()
+	var disc_frames := 0
+	while boss.kit.is_casting() and disc_frames < 300:
+		pc.plane = boss.plane + Vector2(1.4, 0)
+		await step(1)
+		disc_frames += 1
+	check("D48 phase 2: the tightened disc is still a disc - at 1.4 tiles the cast passes over him (HP %.0f, INV-108)" % pc.hp,
+		pc.hp == disc_hp and disc_frames > 60)
+	# The final pip: break, deathblow, death - terminal.
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.hp = 100.0
+	boss.apply_posture(Cfg.TAKSH_MAX_POSTURE)
+	pc.press_attack()
+	var died_wait := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.DEAD, 120)
+	var grave := boss.plane
+	await step(300)
+	check("D48 death: the final pip's deathblow kills - one pip consumed all fight, died once, and DEAD is terminal (died %s, taps %s/%d/%d, INV-113)" % [died_wait, taps["consumed"], int(taps["began"]), int(taps["ended"])],
+		died_wait and boss.dead and (taps["consumed"] as Array) == [1] and int(taps["died"]) == 1
+		and boss.pip_state == MultiPipEnemy.PipState.DEAD and boss.plane == grave)
+	var scoped_violations: Array = mon.violations.filter(func(v: String) -> bool: return not v.begins_with("INV-30"))
+	check("D48 monitor: a full two-phase fight records no invariant violations beyond INV-30 (the D46 posture reset fires inside the deathblow hitstop by design, INV-83; violations %s, INV-102)" % [mon.violations],
+		scoped_violations.is_empty())
+	await _d48_teardown(fx)
+
+	# -- L: the HP floor on the boss ---------------------------------------------------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.fight_state = Taksh.FightState.RECOVER  # an open state: the strike lands whole
+	var floor_hit := boss.take_strike(999.0, 0.0, pc, false)
+	check("D48 floor: an overkill hit on pip 1 floors at 1 HP - chipping can never skip the phase (kind %s, HP %.0f, dead %s, INV-102)" % [floor_hit, boss.hp, boss.dead],
+		floor_hit == "hit" and boss.hp == 1.0 and not boss.dead)
+	await _d48_teardown(fx)
+
+	# -- M: his absences -----------------------------------------------------------------------
+	fx = _d48_fixture(Vector2(9.5, 8))
+	boss = fx["boss"]
+	await step(2)
+	check("D48 absences: no dash-attack, no lunge and no dummy combo machine exist on him (INV-113)",
+		not boss.has_method("start_dash_attack") and not boss.has_method("start_lunge") and not boss.has_method("start_combo"))
+	await _d48_teardown(fx)

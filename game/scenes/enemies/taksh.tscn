@@ -1,0 +1,23 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" uid="uid://ccftyj1lrcm82" path="res://scripts/enemies/taksh.gd" id="1_taksh"]
+
+[node name="Taksh" type="Node2D"]
+script = ExtResource("1_taksh")
+spawn_plane = Vector2(8, 8)
+
+[node name="Body" type="Polygon2D" parent="."]
+color = Color(0.36, 0.48, 0.42, 1)
+polygon = PackedVector2Array(6, -13, 13, -6, 13, 6, 6, 13, -6, 13, -13, 6, -13, -6, -6, -13)
+
+[node name="Sword" type="Line2D" parent="."]
+points = PackedVector2Array(0, 0, 40, 0)
+width = 3.0
+default_color = Color(1, 1, 1, 1)
+modulate = Color(0.82, 0.68, 0.45, 1)
+
+[node name="DroppedSword" type="Line2D" parent="."]
+visible = false
+points = PackedVector2Array(-8, 26, 32, 16)
+width = 3.0
+default_color = Color(0.62, 0.52, 0.36, 1)
