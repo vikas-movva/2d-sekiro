@@ -173,6 +173,7 @@ func _run() -> void:
 	await _run_d49_suite()
 	await _run_d50_suite()
 	await _run_d51_suite()
+	await _run_d52_suite()
 	_finish()
 
 
@@ -10822,3 +10823,366 @@ func _run_d51_suite() -> void:
 	check("D51 absences: no dummy combo machine and no lunge exist on him, and no adaptation ladder (INV-136)",
 		not boss.has_method("start_combo") and not boss.has_method("start_lunge"))
 	await _d51_teardown(fx)
+
+
+# -- D52: the ladder ----------------------------------------------------------------
+# The four rungs as one shipped sequence: six spaces joined by walk-out
+# exits, the carry between fights, rest points, the persistence terms, the
+# death return, the water gate, and the win state. Fixtures instantiate the
+# real space scenes; the armed paths (rest, travel, death) run through
+# LadderSpace.arm() (the production arming the boot performs) and the
+# travel_override seam, so no fixture ever swaps the tree's scene.
+
+func _d52_ladder(n: Node) -> LadderSpace:
+	if n is LadderSpace:
+		return n
+	for ch in n.get_children():
+		var r := _d52_ladder(ch)
+		if r != null:
+			return r
+	return null
+
+
+func _d52_markers(n: Node) -> Array:
+	var out: Array = []
+	if n is LadderMarker:
+		out.append(n)
+	for ch in n.get_children():
+		out.append_array(_d52_markers(ch))
+	return out
+
+
+func _d52_count_saran(n: Node) -> int:
+	if n == null or not is_instance_valid(n):
+		return 0
+	var c := 1 if n is Saran else 0
+	for ch in n.get_children():
+		if is_instance_valid(ch):
+			c += _d52_count_saran(ch)
+	return c
+
+
+func _d52_count_taksh(n: Node) -> int:
+	if n == null or not is_instance_valid(n):
+		return 0
+	var c := 1 if n is Taksh else 0
+	for ch in n.get_children():
+		if is_instance_valid(ch):
+			c += _d52_count_taksh(ch)
+	return c
+
+
+func _d52_count_mahish(n: Node) -> int:
+	if n == null or not is_instance_valid(n):
+		return 0
+	var c := 1 if n is Mahish else 0
+	for ch in n.get_children():
+		if is_instance_valid(ch):
+			c += _d52_count_mahish(ch)
+	return c
+
+
+func _d52_marker(markers: Array, kind: String, target_part: String = "") -> LadderMarker:
+	for m in markers:
+		var marker := m as LadderMarker
+		if marker.kind == kind and (target_part == "" or marker.target_scene.ends_with(target_part)):
+			return marker
+	return null
+
+
+func _d52_free(inst: Node) -> void:
+	inst.queue_free()
+	await step(3)
+
+
+func _run_d52_suite() -> void:
+	LadderState.reset_run()
+	var road_a_scene: PackedScene = load("res://scenes/levels/road_a.tscn")
+	var road_b_scene: PackedScene = load("res://scenes/levels/road_b.tscn")
+	var gatehouse_scene: PackedScene = load("res://scenes/levels/gatehouse.tscn")
+	var court_scene: PackedScene = load("res://scenes/levels/tank_court.tscn")
+	var ford_scene: PackedScene = load("res://scenes/levels/ford.tscn")
+
+	# -- A: the six spaces' composition ---------------------------------------------
+	var yard: Node = MAIN_SCENE.instantiate()
+	root.add_child(yard)
+	await step(2)
+	var ylad := _d52_ladder(yard)
+	var ymarkers := _d52_markers(yard)
+	var ydummy := yard.get_node_or_null("TrainingDummy") as TrainingDummy
+	check("D52 yard: the shipped yard plus its ladder (space %s, rests %d, exits %d, dummy phase %d, INV-137)" % [
+		ylad.space_id if ylad != null else "none",
+		ymarkers.filter(func(m): return (m as LadderMarker).kind == "rest").size(),
+		ymarkers.filter(func(m): return (m as LadderMarker).kind == "exit").size(),
+		ydummy.phase if ydummy != null else -1],
+		ylad != null and ylad.space_id == "yard" and ydummy != null and ydummy.phase == 1
+		and ymarkers.filter(func(m): return (m as LadderMarker).kind == "rest").size() == 1
+		and ymarkers.filter(func(m): return (m as LadderMarker).kind == "exit").size() == 1)
+	await _d52_free(yard)
+
+	var ra: Node = road_a_scene.instantiate()
+	root.add_child(ra)
+	await step(2)
+	var ralad := _d52_ladder(ra)
+	var rasaran := ra.get_node_or_null("Saran") as Saran
+	check("D52 road_a: the post stretch - one tier 1 Saran, two exits, no rest (Sarans %d, tier %d, INV-137)" % [
+		_d52_count_saran(ra), rasaran.tier if rasaran != null else -1],
+		ralad != null and ralad.space_id == "road_a" and _d52_count_saran(ra) == 1
+		and rasaran != null and rasaran.tier == 1
+		and _d52_markers(ra).filter(func(m): return (m as LadderMarker).kind == "exit").size() == 2
+		and _d52_markers(ra).filter(func(m): return (m as LadderMarker).kind == "rest").size() == 0)
+	await _d52_free(ra)
+
+	var rb: Node = road_b_scene.instantiate()
+	root.add_child(rb)
+	await step(2)
+	var rblad := _d52_ladder(rb)
+	check("D52 road_b: the pair stretch - two Sarans and the road post rest (Sarans %d, INV-137)" % _d52_count_saran(rb),
+		rblad != null and rblad.space_id == "road_b" and _d52_count_saran(rb) == 2
+		and _d52_marker(_d52_markers(rb), "rest") != null
+		and (_d52_marker(_d52_markers(rb), "rest") as LadderMarker).rest_id == "road_post")
+	await _d52_free(rb)
+
+	var gh: Node = gatehouse_scene.instantiate()
+	root.add_child(gh)
+	await step(2)
+	var ghlad := _d52_ladder(gh)
+	check("D52 gatehouse: a rest space with no fight (enemies %d, INV-137)" % get_nodes_in_group("enemies").size(),
+		ghlad != null and ghlad.space_id == "gatehouse" and get_nodes_in_group("enemies").is_empty()
+		and _d52_marker(_d52_markers(gh), "rest") != null)
+	await _d52_free(gh)
+
+	var ct: Node = court_scene.instantiate()
+	root.add_child(ct)
+	await step(2)
+	var ctlad := _d52_ladder(ct)
+	var ctford := _d52_marker(_d52_markers(ct), "exit", "ford.tscn")
+	check("D52 tank court: Taksh stands in it and the ford exit is gated on him and shut (gate %s, open %s, INV-137/142)" % [
+		ctford.gate if ctford != null else "none", str(ctlad.is_exit_open(ctford)) if ctlad != null and ctford != null else "?"],
+		ctlad != null and ctlad.space_id == "tank_court" and _d52_count_taksh(ct) == 1
+		and ctford != null and ctford.gate == "taksh" and not ctlad.is_exit_open(ctford))
+	await _d52_free(ct)
+
+	var fd: Node = ford_scene.instantiate()
+	root.add_child(fd)
+	await step(2)
+	var fdlad := _d52_ladder(fd)
+	check("D52 ford: Mahish, the toll shelter rest and the far bank (Mahish %d, INV-137)" % _d52_count_mahish(fd),
+		fdlad != null and fdlad.space_id == "ford" and _d52_count_mahish(fd) == 1
+		and _d52_marker(_d52_markers(fd), "rest") != null
+		and (_d52_marker(_d52_markers(fd), "rest") as LadderMarker).rest_id == "toll_shelter"
+		and _d52_marker(_d52_markers(fd), "farbank") != null)
+	await _d52_free(fd)
+
+	# -- B: the run state's terms ------------------------------------------------------
+	check("D52 state: a pristine run returns to the yard spawn, nothing cleared or defeated (deaths %d, INV-140/141)" % LadderState.deaths,
+		LadderState.return_scene == "res://scenes/main/main.tscn" and LadderState.return_spawn == Vector2(8, 8)
+		and LadderState.deaths == 0 and not LadderState.complete
+		and not LadderState.is_cleared("road_a") and not LadderState.boss_defeated("taksh")
+		and not LadderState.boss_defeated("mahish"))
+	LadderState.record_rest("res://scenes/levels/gatehouse.tscn", Vector2(8, 8), "gatehouse")
+	check("D52 state: a recorded rest moves the return point whole (scene %s, spawn %s, id %s, INV-139)" % [
+		LadderState.return_scene, str(LadderState.return_spawn), LadderState.return_rest_id],
+		LadderState.return_scene == "res://scenes/levels/gatehouse.tscn"
+		and LadderState.return_spawn == Vector2(8, 8) and LadderState.return_rest_id == "gatehouse")
+	LadderState.reset_run()
+
+	# -- C: the carry and the arrival ---------------------------------------------------
+	LadderState.record_carry(37.5, 1)
+	LadderState.pending_spawn = Vector2(3, 4)
+	LadderState.has_pending_spawn = true
+	var ra2: Node = road_a_scene.instantiate()
+	root.add_child(ra2)
+	await step(2)
+	var cp := ra2.get_node("Player") as Player
+	check("D52 carry: the arriving player keeps HP and flask exactly and starts at posture 0, Prana 0, on the arrival tile (hp %.1f, flask %d, plane %s, INV-138)" % [
+		cp.hp, cp.flask_charges, str(cp.plane)],
+		is_equal_approx(cp.hp, 37.5) and cp.flask_charges == 1 and cp.plane == Vector2(3, 4)
+		and cp.posture == 0.0 and cp.prana_charges == 0
+		and not LadderState.has_carry and not LadderState.has_pending_spawn)
+	await _d52_free(ra2)
+
+	# -- D: pack persistence --------------------------------------------------------------
+	LadderState.set_cleared("road_a")
+	var ra3: Node = road_a_scene.instantiate()
+	root.add_child(ra3)
+	await step(2)
+	check("D52 persistence: a cleared space starts empty (Sarans %d, INV-140)" % _d52_count_saran(ra3),
+		_d52_count_saran(ra3) == 0)
+	await _d52_free(ra3)
+	LadderState.reset_run()
+
+	var rb2: Node = road_b_scene.instantiate()
+	root.add_child(rb2)
+	await step(2)
+	var rp := rb2.get_node("Player") as Player
+	var s1 := rb2.get_node("Saran") as Saran
+	s1.hp = 10.0
+	s1.apply_posture(1000.0)
+	s1.take_strike(18.0, 0.0, rp, false)
+	await step(2)
+	check("D52 persistence: the first of the pair dying clears nothing (cleared %s, INV-140)" % str(LadderState.is_cleared("road_b")),
+		s1.dead and not LadderState.is_cleared("road_b"))
+	var s2 := rb2.get_node("Saran2") as Saran
+	s2.hp = 10.0
+	s2.apply_posture(1000.0)
+	s2.take_strike(18.0, 0.0, rp, false)
+	await step(2)
+	check("D52 persistence: the second death records the clearing (cleared %s, INV-140)" % str(LadderState.is_cleared("road_b")),
+		s2.dead and LadderState.is_cleared("road_b"))
+	await _d52_free(rb2)
+	LadderState.reset_run()
+
+	# -- H: the death return (before E: it needs a live Taksh) ------------------------------
+	LadderState.record_rest("res://scenes/levels/gatehouse.tscn", Vector2(8, 8), "gatehouse")
+	var ct2: Node = court_scene.instantiate()
+	root.add_child(ct2)
+	await step(2)
+	var ct2lad := _d52_ladder(ct2)
+	var captured_h: Array = []
+	ct2lad.travel_override = func(path: String) -> void: captured_h.append(path)
+	ct2lad.arm()
+	var hp2 := ct2.get_node("Player") as Player
+	var tk2 := ct2.get_node("Taksh") as Taksh
+	hp2.hp = 10.0
+	hp2.take_strike(18.0, 0.0, tk2, false)
+	var returned := await wait_until(func() -> bool: return captured_h.size() > 0, 150)
+	check("D52 death: an armed death returns to the last rest point after the delay, counted once, with no carry (target %s, deaths %d, arrival %s, INV-141)" % [
+		str(captured_h), LadderState.deaths, str(LadderState.pending_spawn)],
+		returned and captured_h == ["res://scenes/levels/gatehouse.tscn"] and LadderState.deaths == 1
+		and LadderState.has_pending_spawn and LadderState.pending_spawn == Vector2(8, 8)
+		and not LadderState.has_carry)
+	await _d52_free(ct2)
+	LadderState.reset_run()
+
+	# -- E: the recorded defeat and the water gate -------------------------------------------
+	var ct3: Node = court_scene.instantiate()
+	root.add_child(ct3)
+	await step(2)
+	var ct3lad := _d52_ladder(ct3)
+	var ct3ford := _d52_marker(_d52_markers(ct3), "exit", "ford.tscn")
+	var tk3 := ct3.get_node("Taksh") as Taksh
+	tk3.apply_posture(1000.0)
+	var ready1 := await wait_until(func() -> bool: return tk3.is_deathblow_ready(), 120)
+	tk3.execute_deathblow()
+	var back := await wait_until(func() -> bool: return tk3.pip_state == MultiPipEnemy.PipState.FIGHTING, 500)
+	check("D52 Taksh: the first deathblow spends a pip and the fight resumes (ready %s, back %s, pips %d, INV-140)" % [
+		str(ready1), str(back), tk3.pips_left],
+		ready1 and back and tk3.pips_left == 1 and not tk3.dead)
+	tk3.apply_posture(1000.0)
+	var ready2 := await wait_until(func() -> bool: return tk3.is_deathblow_ready(), 120)
+	tk3.execute_deathblow()
+	var gone := await wait_until(func() -> bool: return tk3.dead, 120)
+	await step(2)
+	check("D52 Taksh: the final deathblow kills, the defeat is recorded and the water gate opens (ready %s, dead %s, recorded %s, open %s, INV-140/142)" % [
+		str(ready2), str(gone), str(LadderState.taksh_defeated),
+		str(ct3lad.is_exit_open(ct3ford)) if ct3ford != null else "?"],
+		ready2 and gone and tk3.dead and LadderState.taksh_defeated
+		and ct3ford != null and ct3lad.is_exit_open(ct3ford))
+	await _d52_free(ct3)
+	var ct4: Node = court_scene.instantiate()
+	root.add_child(ct4)
+	await step(2)
+	check("D52 Taksh: a recorded defeat leaves the re-entered court empty (Taksh %d, INV-140)" % _d52_count_taksh(ct4),
+		_d52_count_taksh(ct4) == 0)
+	await _d52_free(ct4)
+	LadderState.reset_run()
+
+	# -- F: resting ----------------------------------------------------------------------------
+	var gh2: Node = gatehouse_scene.instantiate()
+	root.add_child(gh2)
+	await step(2)
+	var gh2lad := _d52_ladder(gh2)
+	gh2lad.arm()
+	var gp := gh2.get_node("Player") as Player
+	gp.hp = 40.0
+	gp.flask_charges = 0
+	gp.plane = Vector2(8, 8)
+	await step(3)
+	check("D52 rest: walk-over resting refills HP and flask and records the return point (hp %.0f, flask %d, return %s, INV-139)" % [
+		gp.hp, gp.flask_charges, LadderState.return_rest_id],
+		is_equal_approx(gp.hp, gp.max_hp) and gp.flask_charges == Cfg.FLASK_CHARGES
+		and LadderState.return_scene == "res://scenes/levels/gatehouse.tscn"
+		and LadderState.return_spawn == Vector2(8, 8) and LadderState.return_rest_id == "gatehouse")
+	await _d52_free(gh2)
+	LadderState.reset_run()
+
+	# -- G: travel inside a rung (no fade) -------------------------------------------------------
+	var ra4: Node = road_a_scene.instantiate()
+	root.add_child(ra4)
+	await step(2)
+	var ra4lad := _d52_ladder(ra4)
+	var captured_g: Array = []
+	ra4lad.travel_override = func(path: String) -> void: captured_g.append(path)
+	ra4lad.arm()
+	var tp := ra4.get_node("Player") as Player
+	tp.hp = 55.0
+	tp.flask_charges = 2
+	tp.plane = Vector2(15, 8)
+	await step(3)
+	check("D52 travel: walking out records the carry and the arrival and swaps at once inside a rung (target %s, carry %.0f/%d, arrival %s, INV-138)" % [
+		str(captured_g), LadderState.carry_hp, LadderState.carry_flask, str(LadderState.pending_spawn)],
+		captured_g == ["res://scenes/levels/road_b.tscn"] and LadderState.has_carry
+		and is_equal_approx(LadderState.carry_hp, 55.0) and LadderState.carry_flask == 2
+		and LadderState.pending_spawn == Vector2(2, 8))
+	await _d52_free(ra4)
+	LadderState.reset_run()
+
+	# -- I: travel across a rung boundary (the fade) ----------------------------------------------
+	var yard2: Node = MAIN_SCENE.instantiate()
+	root.add_child(yard2)
+	await step(2)
+	var y2lad := _d52_ladder(yard2)
+	var captured_i: Array = []
+	y2lad.travel_override = func(path: String) -> void: captured_i.append(path)
+	y2lad.arm()
+	var yp := yard2.get_node("Player") as Player
+	yp.plane = Vector2(15, 8)
+	await step(6)
+	var fading := y2lad._fade_alpha > 0.0 and captured_i.is_empty()
+	var crossed := await wait_until(func() -> bool: return captured_i.size() > 0, 90)
+	check("D52 travel: leaving the yard fades out before the swap (fading %s, INV-137)" % str(fading), fading)
+	check("D52 travel: the faded swap lands on the road (target %s, INV-137)" % str(captured_i),
+		crossed and captured_i == ["res://scenes/levels/road_a.tscn"])
+	await _d52_free(yard2)
+	LadderState.reset_run()
+
+	# -- J: the win state ----------------------------------------------------------------------------
+	var fd2: Node = ford_scene.instantiate()
+	root.add_child(fd2)
+	await step(2)
+	var fd2lad := _d52_ladder(fd2)
+	fd2lad.arm()
+	var fp2 := fd2.get_node("Player") as Player
+	fp2.plane = Vector2(15, 8)
+	await step(3)
+	check("D52 ford: the far bank is inert while Mahish stands (complete %s, card %s, INV-143)" % [
+		str(LadderState.complete), str(fd2lad.is_card_visible())],
+		not LadderState.complete and not fd2lad.is_card_visible())
+	await _d52_free(fd2)
+
+	LadderState.set_boss_defeated("mahish")
+	var fd3: Node = ford_scene.instantiate()
+	root.add_child(fd3)
+	await step(2)
+	var fd3lad := _d52_ladder(fd3)
+	check("D52 ford: a recorded Mahish defeat leaves the ford empty (Mahish %d, INV-143)" % _d52_count_mahish(fd3),
+		_d52_count_mahish(fd3) == 0)
+	fd3lad.arm()
+	var fp3 := fd3.get_node("Player") as Player
+	fp3.plane = Vector2(15, 8)
+	await step(3)
+	check("D52 ford: crossing the far bank shows the completion card and completes the ladder (card %s, complete %s, INV-143)" % [
+		str(fd3lad.is_card_visible()), str(LadderState.complete)],
+		fd3lad.is_card_visible() and LadderState.complete)
+	fd3lad.dismiss_card()
+	check("D52 ford: the card dismisses (card %s, INV-143)" % str(fd3lad.is_card_visible()),
+		not fd3lad.is_card_visible())
+	await _d52_free(fd3)
+
+	# -- teardown --------------------------------------------------------------------------------------
+	LadderState.reset_run()
+	await step(2)
+	check("D52 teardown: the tree is empty of combatants and the run state is pristine",
+		get_nodes_in_group("enemies").is_empty() and get_nodes_in_group("player").is_empty()
+		and LadderState.deaths == 0 and not LadderState.taksh_defeated and not LadderState.mahish_defeated)

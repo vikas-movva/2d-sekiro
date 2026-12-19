@@ -1,0 +1,61 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" uid="uid://cxyhgyhkbkj3q" path="res://scenes/levels/arena.tscn" id="1_arena"]
+[ext_resource type="PackedScene" uid="uid://d4n3wj8c713uo" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/saran.tscn" id="3_saran"]
+[ext_resource type="PackedScene" uid="uid://ddbp5k6asswxh" path="res://scenes/ui/combat_hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/levels/ladder_space.gd" id="5_ladder"]
+[ext_resource type="Script" path="res://scripts/levels/ladder_marker.gd" id="6_marker"]
+
+[node name="RoadB" type="Node2D"]
+y_sort_enabled = true
+
+[node name="Arena" parent="." instance=ExtResource("1_arena")]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+spawn_plane = Vector2(2, 8)
+
+[node name="Saran" parent="." instance=ExtResource("3_saran")]
+spawn_plane = Vector2(10, 6)
+
+[node name="Saran2" parent="." instance=ExtResource("3_saran")]
+spawn_plane = Vector2(11, 10)
+
+[node name="BackgroundLayer" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="Background" type="ColorRect" parent="BackgroundLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.07, 0.09, 1)
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="Ladder" type="Node2D" parent="."]
+script = ExtResource("5_ladder")
+space_id = "road_b"
+own_scene = "res://scenes/levels/road_b.tscn"
+pack_paths = Array[NodePath]([NodePath("../Saran"), NodePath("../Saran2")])
+
+[node name="ExitPrev" type="Node2D" parent="Ladder"]
+script = ExtResource("6_marker")
+kind = "exit"
+tile = Vector2(1, 8)
+target_scene = "res://scenes/levels/road_a.tscn"
+arrive_tile = Vector2(14, 8)
+
+[node name="RestPost" type="Node2D" parent="Ladder"]
+script = ExtResource("6_marker")
+kind = "rest"
+tile = Vector2(13, 12)
+rest_id = "road_post"
+
+[node name="ExitNext" type="Node2D" parent="Ladder"]
+script = ExtResource("6_marker")
+kind = "exit"
+tile = Vector2(15, 8)
+target_scene = "res://scenes/levels/gatehouse.tscn"
+arrive_tile = Vector2(2, 8)

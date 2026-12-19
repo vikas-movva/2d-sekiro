@@ -326,6 +326,16 @@ const HITSTOP_DEATHBLOW := 0.45
 const ARENA_MIN := Vector2(1, 1)
 const ARENA_MAX := Vector2(15, 15)
 
+## The ladder (D52): the connective numbers of the four-rung sequence, all
+## PROPOSAL from the ladder encounter flow design (its Sections 2 to 4).
+## The fade covers a layout swap at a rung boundary (0.4 s out, 0.4 s in in
+## the design); the rest and marker radii are the walk-over trigger sizes;
+## the death delay is the beat between the player's death and the return.
+const LADDER_FADE_TIME := 0.4
+const LADDER_REST_RADIUS := 1.2
+const LADDER_MARKER_RADIUS := 0.9
+const LADDER_DEATH_DELAY := 1.0
+
 ## Feel pass v2 (D12): presentation numbers, mirrored from the doc table like
 ## every combat number above, so each effect draws from what the logic checks.
 ## Camera shake per event tier: screen px amplitude and life in seconds. The

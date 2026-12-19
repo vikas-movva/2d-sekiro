@@ -1,9 +1,11 @@
-[gd_scene load_steps=5 format=3 uid="uid://chhyg208jvdwm"]
+[gd_scene load_steps=7 format=3 uid="uid://chhyg208jvdwm"]
 
 [ext_resource type="PackedScene" uid="uid://cxyhgyhkbkj3q" path="res://scenes/levels/arena.tscn" id="1_arena"]
 [ext_resource type="PackedScene" uid="uid://d4n3wj8c713uo" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" uid="uid://daqffomgdiaj7" path="res://scenes/enemies/training_dummy.tscn" id="3_dummy"]
 [ext_resource type="PackedScene" uid="uid://ddbp5k6asswxh" path="res://scenes/ui/combat_hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/levels/ladder_space.gd" id="5_ladder"]
+[ext_resource type="Script" path="res://scripts/levels/ladder_marker.gd" id="6_marker"]
 
 [node name="Main" type="Node2D"]
 y_sort_enabled = true
@@ -26,3 +28,23 @@ grow_vertical = 2
 color = Color(0.07, 0.07, 0.09, 1)
 
 [node name="HUD" parent="." instance=ExtResource("4_hud")]
+
+[node name="Ladder" type="Node2D" parent="."]
+script = ExtResource("5_ladder")
+space_id = "yard"
+own_scene = "res://scenes/main/main.tscn"
+
+[node name="RestPorch" type="Node2D" parent="Ladder"]
+script = ExtResource("6_marker")
+kind = "rest"
+tile = Vector2(5, 8)
+rest_id = "porch"
+
+[node name="ExitNext" type="Node2D" parent="Ladder"]
+script = ExtResource("6_marker")
+kind = "exit"
+tile = Vector2(15, 8)
+target_scene = "res://scenes/levels/road_a.tscn"
+arrive_tile = Vector2(2, 8)
+fade = true
+
