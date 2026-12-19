@@ -261,20 +261,23 @@ const DASH_ATTACK_WINDUP := 0.40
 ## posture decay pauses while the clock is COUNTING (a living player outside
 ## strike range), not only once pressure has flipped.
 
-## Feel pass v8 (D18): the dummy answers overcommit. Player attacks BLOCKED
-## by the dummy while it stands in guard (IDLE_GUARD / ADVANCE, phase 5
-## only) count up inside a sliding DUMMY_DEFLECT_WINDOW; at
-## DUMMY_DEFLECT_BLOCKS counted blocks the dummy is ARMED, and the next
-## player swing into its guard is DEFLECTED (the mirrored deflect: the
-## player pays the standard DEFLECT_POSTURE charge and recoils, below) and
-## answered by a riposte slash after a DUMMY_RIPOSTE_WINDUP windup. Blocks
-## taken mid-swing (WINDUP / STRIKE hyper-armor) and hits on an open dummy
-## never count, and the count dies with its window. D30: while a count is
-## live the dummy holds its guard (it starts no combo until the arm fires
-## or the window lapses), and an earned arm fires on a block in ANY
-## guarding state; mid-swing blocks still never count.
-const DUMMY_DEFLECT_BLOCKS := 3
-const DUMMY_DEFLECT_WINDOW := 2.5
+## Adaptation ladder (D45, all PROPOSAL): the dummy's answer to being fed
+## strikes. One counter climbs on resolved player strikes in phase 5 (a
+## blocked strike +ADAPT_BLOCKED_WEIGHT, counted in every guarding state; a
+## clean hit +ADAPT_CLEAN_WEIGHT) and decays 1 per ADAPT_DECAY_INTERVAL of
+## strike-quiet. At ADAPT_BLOCK_STAGE the block stage latches: guard
+## coverage extends into RECOVER and blocked strikes charge posture at
+## ADAPT_BRACED_RELIEF times the final scaled charge. At ADAPT_PARRY_STAGE
+## the parry stage latches: the shipped deflect and riposte go live, the
+## arm re-arming ADAPT_PARRY_REARM counter past its firing value. Stages
+## latch per duel; the ladder resets on respawn.
+const ADAPT_BLOCK_STAGE := 6
+const ADAPT_PARRY_STAGE := 14
+const ADAPT_CLEAN_WEIGHT := 2
+const ADAPT_BLOCKED_WEIGHT := 1
+const ADAPT_DECAY_INTERVAL := 3.0  # seconds of strike-quiet per counter point lost
+const ADAPT_PARRY_REARM := 4
+const ADAPT_BRACED_RELIEF := 0.5
 const DUMMY_RIPOSTE_WINDUP := 0.45
 ## Feel pass v9 (D19): the riposte's second form. When the deflect happens
 ## at or beyond DUMMY_RIPOSTE_STAB_RANGE the riposte is a stab (the combo C

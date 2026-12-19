@@ -115,7 +115,7 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			strike_resolved.emit("mikiri", attacker, self)
 			return "mikiri"
 		"block":
-			apply_posture((posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE)) * posture_scale())
+			apply_posture((posture_damage if posture_damage > 0.0 else (Cfg.BLOCK_POSTURE_HEAVY if is_heavy else Cfg.BLOCK_POSTURE)) * posture_scale() * _blocked_charge_factor())
 			apply_knockback(Cfg.BLOCK_PUSH, attacker.plane)
 			# Feel pass v3 (D13): a block is an impact now - 2-frame hitstop, its
 			# own 2 px shake tier kicked along the contact direction. The spark
@@ -314,6 +314,13 @@ func angle_to(other: Combatant) -> float:
 ## as a guard result (take_strike forces it to "none"), and since D25 a
 ## "thrust" never resolves through the guard either: the Player's guard
 ## answer to it is "none" at every guard age.
+## D45: the multiplier on the final scaled blocked-strike posture
+## charge. 1.0 in the base; the training dummy's braced guard (adaptation
+## stage 1 and above) returns Cfg.ADAPT_BRACED_RELIEF.
+func _blocked_charge_factor() -> float:
+	return 1.0
+
+
 func _resolve_guard(_attacker_bearing: float, _attacker: Combatant, _kind: String) -> String:
 	return "none"
 

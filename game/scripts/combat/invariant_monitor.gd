@@ -508,19 +508,19 @@ func _check_dummy(d: TrainingDummy) -> void:
 	elif d.no_resolution_time >= Cfg.PRESSURE_TIME and not d.pressure:
 		_violate("INV-19", subject, "pressure clock %.4f at/past %.4f with pressure disengaged" % [
 			d.no_resolution_time, Cfg.PRESSURE_TIME])
-	# The deflect bookkeeping: the count and its window are written
-	# together, and the arm exists only at a full count inside a live
-	# window (the lapse and the firing clear all three in one pass).
-	if d.guard_count < 0 or d.guard_count > Cfg.DUMMY_DEFLECT_BLOCKS:
-		_violate("INV-23", subject, "guard_count %d outside [0, %d]" % [d.guard_count, Cfg.DUMMY_DEFLECT_BLOCKS])
-	if d.guard_count_time < -EPS or d.guard_count_time > Cfg.DUMMY_DEFLECT_WINDOW + EPS:
-		_violate("INV-23", subject, "guard_count_time %.4f outside [0, %.4f]" % [
-			d.guard_count_time, Cfg.DUMMY_DEFLECT_WINDOW])
-	if d.deflect_armed and d.guard_count != Cfg.DUMMY_DEFLECT_BLOCKS:
-		_violate("INV-23", subject, "deflect armed at guard_count %d, not %d" % [
-			d.guard_count, Cfg.DUMMY_DEFLECT_BLOCKS])
-	if d.deflect_armed and d.guard_count_time <= 0.0:
-		_violate("INV-23", subject, "deflect armed with a lapsed window (%.4f)" % d.guard_count_time)
+	# The ladder bookkeeping (D45): the counter never goes negative, the
+	# stage is one of its three values, the decay clock sits inside its
+	# interval (the decay loop keeps it there at every tick end), and the
+	# parry arm exists only in the parry stage.
+	if d.adapt_count < 0:
+		_violate("INV-23", subject, "adapt_count %d is negative" % d.adapt_count)
+	if d.adapt_stage < 0 or d.adapt_stage > 2:
+		_violate("INV-23", subject, "adapt_stage %d outside [0, 2]" % d.adapt_stage)
+	if d.adapt_quiet_time < -EPS or d.adapt_quiet_time > Cfg.ADAPT_DECAY_INTERVAL + EPS:
+		_violate("INV-23", subject, "adapt_quiet_time %.4f outside [0, %.4f]" % [
+			d.adapt_quiet_time, Cfg.ADAPT_DECAY_INTERVAL])
+	if d.adapt_parry_armed and d.adapt_stage != 2:
+		_violate("INV-23", subject, "parry armed outside the parry stage (stage %d)" % d.adapt_stage)
 	if d.peril_cooldown < -EPS or d.peril_cooldown > Cfg.PERIL_COOLDOWN + EPS:
 		_violate("SM-dummy", subject, "peril_cooldown %.4f outside [0, %.4f]" % [d.peril_cooldown, Cfg.PERIL_COOLDOWN])
 	if d.punish_clock < -EPS:

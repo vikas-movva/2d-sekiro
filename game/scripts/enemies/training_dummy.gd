@@ -109,6 +109,14 @@ const P5_FLASK_LESSON := "YOU ARE HURT - drink the flask (Q / D-pad up) when the
 ## Dash-attack (D33): the third phase 5 lesson, in the same form - armed
 ## by the first dash-attack trigger in a run, shown once per run.
 const P5_DASH_LESSON := "IT DASHES TO CLOSE - deflect the swing that follows"
+## Adaptation ladder (D45): the fourth and fifth phase 5 lessons, in the
+## same form - armed by the ladder's stage entries (the block stage, then
+## the parry stage), shown once per run.
+const P5_ADAPT1_LESSON := "IT HAS YOUR MEASURE - IT GUARDS YOUR STRIKES NOW"
+const P5_ADAPT2_LESSON := "IT PARRIES - STOP FEEDING IT STRIKES"
+## Adaptation ladder (D45): how long the guard ring holds its full-gold
+## snap on a stage entry.
+const ADAPT_SNAP_TIME := 0.35
 const ARC_STEPS := 16
 const DEFAULT_WINDUP := 0.4            # only used if STRIKE/WINDUP is forced with no combo loaded
 # Feel pass v1: strike flash, a fading red wedge of the ACTUAL hitbox (range x
@@ -185,6 +193,10 @@ static var p5_flask_lesson_shown := false
 ## Dash-attack (D33): the dash lesson's shown latch, static like the two
 ## above so it survives respawns and the death-retry reload inside a run.
 static var p5_dash_lesson_shown := false
+## Adaptation ladder (D45): the two adaptation lessons' shown latches,
+## static like the three above.
+static var p5_adapt1_lesson_shown := false
+static var p5_adapt2_lesson_shown := false
 
 var phase := 1
 var phase_deflects := 0                # phase 1: player deflects of this dummy's strikes
@@ -199,6 +211,11 @@ var flask_lesson_armed := false
 ## dash-attack trigger (start_dash_attack), so the lesson appears before
 ## the player's first answer to the maneuver is judged.
 var dash_lesson_armed := false
+## Adaptation ladder (D45): the two adaptation lessons' arms - set on the
+## stage entries themselves (the block stage arms the first, the parry
+## stage the second).
+var adapt1_lesson_armed := false
+var adapt2_lesson_armed := false
 var combo: Array = []                  # Array of {"type", "windup", "gap", "heavy"}; one Cfg.DUMMY_COMBOS row
 var swing_index := 0
 var last_combo_index := 0              # start_combo(-1) never repeats this one
@@ -277,15 +294,21 @@ var dash_dir := Vector2.ZERO
 var dash_target := Vector2.ZERO
 var dash_ghosts_spawned := 0
 var was_in_dash_band := false         # one dash roll per entry into the band while advancing
-## Feel pass v8 (D18): the guard escalation. guard_count is the number of
-## player attacks this guard has BLOCKED inside the live window
-## (guard_count_time, sliding: each counted block refreshes it); at
-## Cfg.DUMMY_DEFLECT_BLOCKS the dummy is deflect_armed and the next player
-## swing into the guard is deflected and riposted. All three reset when the
-## window lapses, when the deflect fires, and on respawn.
-var guard_count := 0
-var guard_count_time := 0.0
-var deflect_armed := false
+## Adaptation ladder (D45): the dummy's answer to being fed strikes,
+## replacing the D18 counting arm whole. adapt_count climbs on resolved
+## player strikes in phase 5 (blocked +ADAPT_BLOCKED_WEIGHT in every
+## guarding state, clean hit +ADAPT_CLEAN_WEIGHT) and decays 1 per
+## ADAPT_DECAY_INTERVAL of strike-quiet (adapt_quiet_time). adapt_stage
+## latches per duel: 0 open, 1 block stage (braced coverage and relief),
+## 2 parry stage (the shipped deflect, adapt_parry_armed, re-arming when
+## the counter reaches adapt_rearm_at). adapt_snap_time is the stage-entry
+## ring snap. reset_adaptation() clears all of it; respawn calls it.
+var adapt_count := 0
+var adapt_stage := 0
+var adapt_parry_armed := false
+var adapt_rearm_at := 0
+var adapt_quiet_time := 0.0
+var adapt_snap_time := 0.0
 ## Feel pass v8 (D18): combo D's delayed hold accent fires once per delayed
 ## windup, at the moment the cocked pose settles into the hold.
 var delayed_cue_fired := false
@@ -538,13 +561,16 @@ func _tick_state(delta: float) -> void:
 	guard_flash_time = maxf(0.0, guard_flash_time - delta)
 	peril_cooldown = maxf(0.0, peril_cooldown - delta)
 	dash_cooldown = maxf(0.0, dash_cooldown - delta)  # D33: the dash-attack's own clock
-	# Feel pass v8 (D18): the deflect window is sliding - when it lapses the
-	# counted blocks and the arm die with it, so spaced attacks never arm it.
-	if guard_count_time > 0.0:
-		guard_count_time = maxf(0.0, guard_count_time - delta)
-		if guard_count_time <= 0.0:
-			guard_count = 0
-			deflect_armed = false
+	# Adaptation ladder (D45): the counter decays 1 per full
+	# ADAPT_DECAY_INTERVAL of strike-quiet (no resolved player strike);
+	# stages latch, so decay never un-enters one. The while keeps
+	# adapt_quiet_time inside [0, ADAPT_DECAY_INTERVAL) at every tick end.
+	adapt_quiet_time += delta
+	while adapt_quiet_time >= Cfg.ADAPT_DECAY_INTERVAL:
+		adapt_quiet_time -= Cfg.ADAPT_DECAY_INTERVAL
+		if adapt_count > 0:
+			adapt_count -= 1
+	adapt_snap_time = maxf(0.0, adapt_snap_time - delta)
 	match state:
 		State.IDLE_GUARD:
 			_face_player(delta)
@@ -775,14 +801,20 @@ func phase_prompt() -> String:
 					return P5_FLASK_LESSON
 				"dash":
 					return P5_DASH_LESSON
+				"adapt1":
+					return P5_ADAPT1_LESSON
+				"adapt2":
+					return P5_ADAPT2_LESSON
 			return "FULL MOVESET - the lesson is over, the duel is real"
 
 
 ## Feel pass v9 (D19): which phase 5 lesson is owed, if any: "guard" on
 ## first entry into phase 5, then "flask" once the flask lesson has armed
 ## and not yet shown. Dash-attack (D33): then "dash" once the dash lesson
-## has armed (the first dash-attack trigger) and not yet shown. Empty
-## when no lesson is owed.
+## has armed (the first dash-attack trigger) and not yet shown.
+## Adaptation ladder (D45): then "adapt1" and "adapt2" once the ladder's
+## stage entries have armed them (the block stage, then the parry stage)
+## and not yet shown. Empty when no lesson is owed.
 func phase5_lesson_id() -> String:
 	if phase < 5:
 		return ""
@@ -792,6 +824,10 @@ func phase5_lesson_id() -> String:
 		return "flask"
 	if dash_lesson_armed and not p5_dash_lesson_shown:
 		return "dash"
+	if adapt1_lesson_armed and not p5_adapt1_lesson_shown:
+		return "adapt1"
+	if adapt2_lesson_armed and not p5_adapt2_lesson_shown:
+		return "adapt2"
 	return ""
 
 
@@ -804,6 +840,10 @@ func mark_phase5_lesson(id: String) -> void:
 		p5_flask_lesson_shown = true
 	elif id == "dash":
 		p5_dash_lesson_shown = true
+	elif id == "adapt1":
+		p5_adapt1_lesson_shown = true
+	elif id == "adapt2":
+		p5_adapt2_lesson_shown = true
 
 
 ## Phase 1's only attack: combo A swing 1 alone (Cfg.DUMMY_TEACH_SLASH), so
@@ -873,16 +913,10 @@ func _tick_idle_guard() -> void:
 	var pattern_gap := Cfg.BLOCK_PUNISH_GAP if punishing else Cfg.DUMMY_PATTERN_GAP
 	if state_time < pattern_gap:
 		return
-	# D30: while a deflect count is live in phase 5, the dummy HOLDS its
-	# guard here instead of starting a combo or a perilous move. Leaving
-	# guard for the combo-plus-recover cycle (2.8 to 3.6 s away) always
-	# outlasted the 2.5 s counting window, so the D18 deflect could never
-	# arm in real play (QA spam investigation, 2026-12-17). The hold ends
-	# when the arm fires or the window lapses (the timer still decays
-	# every tick), so spaced attacks still never arm. The forced starters
-	# bypass this gate; phases 1 to 4 never reach it.
-	if phase >= 5 and guard_count > 0:
-		return
+	# Adaptation ladder (D45): the D30 guard hold is retired. The ladder
+	# counts in every guarding state, so the counter needs no hold to be
+	# reachable, and the decision point runs exactly as shipped in every
+	# stage (INV-52 as amended).
 	var player := _player()
 	if player == null:
 		return  # no living player: keep the guard up
@@ -1332,9 +1366,7 @@ func _respawn() -> void:
 	lunge_telegraph.visible = false
 	pressure = false  # feel pass v7: pressure and its clock never survive a respawn
 	no_resolution_time = 0.0
-	guard_count = 0  # feel pass v8: the deflect escalation never survives a respawn either
-	guard_count_time = 0.0
-	deflect_armed = false
+	reset_adaptation()  # D45: the ladder never survives a respawn either
 	knock_velocity = Vector2.ZERO  # feel pass v1: a shove never survives the respawn
 	var player := _player()
 	if player != null:
@@ -1355,36 +1387,78 @@ func _respawn() -> void:
 ## so player strikes cost posture (never HP) and never interrupt a combo.
 ## RECOVER / STAGGERED / DEAD are open: full damage. (Enemy strikes carry the
 ## kinds the PLAYER answers to; nothing guards the dummy against a kind.)
-## Feel pass v8 (D18): in phase 5 the standing guard (IDLE_GUARD / ADVANCE,
-## and the closing dash since D33) LEARNS. Each player attack it blocks counts inside the sliding window;
-## at Cfg.DUMMY_DEFLECT_BLOCKS counted blocks the dummy is armed, and the
-## next player swing into the guard resolves "deflect" instead: the
-## mirrored deflect, so Combatant charges the player the standard deflect
-## posture, shoves them, and the dummy ripostes out of the opening (see
-## _on_strike_resolved). Blocks taken mid-swing never count (the dummy is
-## committed, not reading), hits on an open dummy never count, and the
-## teaching phases never count: phases 1 to 4 keep the D16 contract.
-## D30: while a count is live the dummy holds its guard (see
-## _tick_idle_guard), and an earned arm fires on a block in ANY guarding
-## state - only the counting stays standing-guard only.
+## Adaptation ladder (D45): in phase 5 the guard LEARNS. Resolved player
+## strikes feed one counter (counted in _on_strike_resolved, where the
+## resolution kind is final): a blocked strike +1 in every guarding state,
+## a clean hit +2. At the block stage the coverage extends into RECOVER
+## (the braced guard, _guards_player_strike) and blocked strikes charge
+## posture at the braced relief (_blocked_charge_factor). At the parry
+## stage the mirrored deflect goes live under D30's firing rule: an armed
+## dummy deflects the next player swing it blocks in ANY guarding state,
+## the braced RECOVER included - Combatant charges the player the standard
+## deflect posture, shoves them, and the dummy ripostes out of the opening
+## (see _on_strike_resolved). The arm re-arms on the counter's +4 climb
+## past its firing value. The teaching phases never count, never
+## block-stage and never parry: phases 1 to 4 keep the D16 contract.
 func _resolve_guard(_attacker_bearing: float, attacker: Combatant, _kind: String) -> String:
-	if not is_guarding():
+	if not _guards_player_strike():
 		return "none"
-	if phase >= 5 and attacker != null and attacker.is_in_group("player"):
-		# D30: an earned arm fires on a block in ANY guarding state,
-		# mid-swing included - a state change cannot waste it. Counting
-		# below stays standing-guard only: mid-swing blocks never count.
-		if deflect_armed:
-			guard_count = 0
-			guard_count_time = 0.0
-			deflect_armed = false
-			return "deflect"
-		if state == State.IDLE_GUARD or state == State.ADVANCE or state == State.DASH:
-			guard_count += 1
-			guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
-			if guard_count >= Cfg.DUMMY_DEFLECT_BLOCKS:
-				deflect_armed = true
+	if phase >= 5 and attacker != null and attacker.is_in_group("player") \
+			and adapt_stage >= 2 and adapt_parry_armed:
+		adapt_parry_armed = false
+		adapt_rearm_at = adapt_count + Cfg.ADAPT_PARRY_REARM
+		return "deflect"
 	return "block"
+
+
+## Adaptation ladder (D45): does a player strike resolve against this
+## dummy's guard right now? is_guarding()'s states, plus RECOVER from the
+## block stage on (the braced coverage). is_guarding() itself is NOT
+## widened: posture decay, the block-punish read and every other consumer
+## keep their shipped meanings; the coverage is a strike-resolution rule.
+func _guards_player_strike() -> bool:
+	return is_guarding() or (adapt_stage >= 1 and state == State.RECOVER)
+
+
+## Adaptation ladder (D45): the braced-guard relief. From the block stage
+## on, a blocked player strike charges this dummy's posture at
+## ADAPT_BRACED_RELIEF times the final scaled charge (Combatant applies
+## the factor after posture_scale).
+func _blocked_charge_factor() -> float:
+	return Cfg.ADAPT_BRACED_RELIEF if adapt_stage >= 1 else 1.0
+
+
+## Adaptation ladder (D45): one counted feed. Every resolved player strike
+## zeroes the decay clock; a counted weight climbs the counter, enters the
+## stages as they are crossed (arming their lessons and the ring snap),
+## and re-arms the parry when the climb reaches adapt_rearm_at.
+func _adapt_feed(weight: int) -> void:
+	adapt_quiet_time = 0.0
+	if weight <= 0:
+		return
+	adapt_count += weight
+	if adapt_stage < 1 and adapt_count >= Cfg.ADAPT_BLOCK_STAGE:
+		adapt_stage = 1
+		adapt1_lesson_armed = true
+		adapt_snap_time = ADAPT_SNAP_TIME
+	if adapt_stage < 2 and adapt_count >= Cfg.ADAPT_PARRY_STAGE:
+		adapt_stage = 2
+		adapt_parry_armed = true
+		adapt2_lesson_armed = true
+		adapt_snap_time = ADAPT_SNAP_TIME
+	if adapt_stage >= 2 and not adapt_parry_armed and adapt_count >= adapt_rearm_at:
+		adapt_parry_armed = true
+
+
+## Adaptation ladder (D45): the ladder entire, cleared. Respawn calls it;
+## the player's death clears it through the retry reload (a fresh dummy).
+func reset_adaptation() -> void:
+	adapt_count = 0
+	adapt_stage = 0
+	adapt_parry_armed = false
+	adapt_rearm_at = 0
+	adapt_quiet_time = 0.0
+	adapt_snap_time = 0.0
 
 func is_guarding() -> bool:
 	match state:
@@ -1510,6 +1584,18 @@ func _on_died_sfx() -> void:
 ## body does NOT also flash white, so one outcome reads as one cue (deflect =
 ## white body + white bars + spark; block = the red ring + its own contact spark).
 func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant) -> void:
+	# Adaptation ladder (D45): the count is taken here, where the
+	# resolution kind is final (a sweep forced to "none" by take_strike
+	# can never masquerade as a block, and kit contact, which never routes
+	# through the guard, never counts). Phase 5 only, player strikes only:
+	# a block +ADAPT_BLOCKED_WEIGHT, a clean hit +ADAPT_CLEAN_WEIGHT; the
+	# deflected strike itself does not count (the parry consumes the
+	# moment, and the re-arm clock starts after it).
+	if phase >= 5 and not dead and attacker != null and attacker.is_in_group("player"):
+		if kind == "block":
+			_adapt_feed(Cfg.ADAPT_BLOCKED_WEIGHT)
+		elif kind == "hit":
+			_adapt_feed(Cfg.ADAPT_CLEAN_WEIGHT)
 	if kind == "deflect":
 		# Feel pass v8 (D18): THIS dummy deflected the player's swing (the
 		# only "deflect" this defender can produce is its own, from
@@ -1519,13 +1605,15 @@ func _on_strike_resolved(kind: String, attacker: Combatant, _defender: Combatant
 		_spawn_deflect_spark(attacker)
 		_start_riposte()
 		return
-	if kind == "block" and is_guarding():
+	if kind == "block" and _guards_player_strike():
 		guard_flash_time = Cfg.GUARD_FLASH_TIME
 		_update_guard_ring()
 		# Feel pass v3 (D13): the block contact spark - the deflect ring, 0.6
 		# scale and warm-white, at the blade midpoint, so steel-on-steel reads
-		# as contact instead of the sword passing through.
-		_spawn_block_spark(attacker)
+		# as contact instead of the sword passing through. D45: a braced
+		# block (stage 1 and above) spawns it duller and dimmer, so the
+		# relief reads as a different kind of block.
+		_spawn_block_spark(attacker, adapt_stage >= 1)
 
 
 ## Feel pass v8 (D18): the riposte - one light attack on a short windup,
@@ -1598,7 +1686,7 @@ class DashGhost extends Polygon2D:
 ## flash so it survives the dummy's presentation changes.
 ## D26: the authored block sheet at authored scale (the old tint / 0.6
 ## scale the ring needed no longer apply), same midpoint seat.
-func _spawn_block_spark(attacker: Combatant) -> void:
+func _spawn_block_spark(attacker: Combatant, braced := false) -> void:
 	var host := get_parent()
 	if host == null or attacker == null or not is_instance_valid(attacker):
 		return
@@ -1606,6 +1694,9 @@ func _spawn_block_spark(attacker: Combatant) -> void:
 	spark.name = "BlockSpark"
 	spark.track_a = self  # feel pass v10 (D20): rides the live midpoint
 	spark.track_b = attacker
+	if braced:
+		# D45: the braced block's duller, dimmer spark.
+		spark.modulate = Color(0.72, 0.68, 0.62, 0.85)
 	host.add_child(spark)
 	spark.global_position = (global_position + attacker.global_position) * 0.5
 
@@ -1769,6 +1860,9 @@ func _update_thrust_streak(delta: float) -> void:
 ## Feel pass v8 (D18): two more reads join, in priority order under the two
 ## above: the deflect escalation (pale gold, brightening per counted block,
 ## so the arm is visible before it fires) and the pressure BUILD-UP (the
+## D45 note: the escalation read is now the ladder's - the count glow
+## tracks the adaptation counter, a stage entry snaps the ring to full
+## gold, and the parry stage locks it at full in every state.
 ## ring kindles once the clock is half spent and blends toward the full
 ## pressure orange as the clock completes, so the flip gathers visibly
 ## instead of landing from nowhere; a banked clock under half is not yet
@@ -1782,10 +1876,25 @@ func _update_guard_ring() -> void:
 	elif pressure and not dead:
 		guard_ring.visible = true
 		guard_ring.default_color = PRESSURE_RING_COLOR
-	elif guard_count > 0 and phase >= 5 and not dead and is_guarding():
+	elif adapt_snap_time > 0.0 and phase >= 5 and not dead:
+		# D45: a stage entry snaps the ring to full gold briefly.
+		guard_ring.visible = true
+		var snap := DEFLECT_RING_COLOR
+		snap.a = 1.0
+		guard_ring.default_color = snap
+	elif adapt_stage >= 2 and phase >= 5 and not dead:
+		# D45: in the parry stage the glow locks at full and stays lit in
+		# every state - the parry is armed or one climb away, always.
+		guard_ring.visible = true
+		var locked := DEFLECT_RING_COLOR
+		locked.a = 1.0
+		guard_ring.default_color = locked
+	elif adapt_count > 0 and phase >= 5 and not dead and is_guarding():
+		# D45: the count glow remapped to the ladder counter, brightening
+		# monotonically across both climbs toward the parry threshold.
 		guard_ring.visible = true
 		var gold := DEFLECT_RING_COLOR
-		gold.a = clampf(0.35 + 0.2 * float(guard_count), 0.0, 1.0)
+		gold.a = clampf(0.4 + 0.6 * float(adapt_count) / float(Cfg.ADAPT_PARRY_STAGE), 0.0, 1.0)
 		guard_ring.default_color = gold
 	elif no_resolution_time >= Cfg.PRESSURE_TIME * 0.5 and not dead and state != State.STAGGERED:
 		guard_ring.visible = true
