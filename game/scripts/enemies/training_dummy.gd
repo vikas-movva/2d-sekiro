@@ -232,10 +232,13 @@ var streak_time_left := 0.0
 ## Moveset v1: what the current WINDUP / STRIKE is doing. "slash" / "stab" for
 ## combo swings, "sweep" / "lunge" for the perilous attacks (the latter two
 ## share peril_cooldown). swing_resolved gates the one mid-swing resolve;
-## lunge_angle is the thrust direction locked at windup end.
+## lunge_angle is the thrust direction locked at windup end; lunge_start
+## is where the dummy stood at that same lock (D42: the hit rectangle's
+## anchor).
 var attack_kind := "slash"
 var swing_resolved := false
 var lunge_angle := 0.0
+var lunge_start := Vector2.ZERO
 var peril_cooldown := 0.0
 var recover_time := Cfg.DUMMY_RECOVER_TIME  # RECOVER length; a Mikiri extends it
 var was_in_lunge_band := false         # one lunge roll per entry into the band while advancing
@@ -457,6 +460,7 @@ func _on_enter_state(next: State) -> void:
 			swing_trail.mirrored = trail_mirror
 			if attack_kind == "lunge":
 				lunge_angle = facing_angle  # the facing LOCKS at windup end
+				lunge_start = plane  # D42: the hit rectangle anchors where the dash begins
 			# Feel pass v2: the attacker-side whoosh at active-phase entry, by weight.
 			Sfx.play_from(get_tree(), _whoosh_cue())
 		State.WINDUP:
@@ -1075,8 +1079,9 @@ func _tick_strike(delta: float) -> void:
 		# contact, not only at dash end. The two bodies collide mid-dash and
 		# the collision separation can carry the player out of the dash-end
 		# test entirely (a hair of lunge tilt seeds it), which would whiff a
-		# correct Mikiri; the same range x arc test, watched on the way in,
-		# resolves the strike the moment a qualifying dash-in enters it.
+		# correct Mikiri; the same rectangle test (D42), watched on the
+		# way in, resolves the strike the moment a qualifying dash-in
+		# enters it.
 		# Every other case keeps the dash-end test untouched, so a dash
 		# away still escapes exactly as before.
 		if not swing_resolved and _lunge_contact_dash_in():
@@ -1098,7 +1103,9 @@ func _tick_strike(delta: float) -> void:
 		_advance_swing()
 
 ## D25: is the player dashing into this lunge's hit test right now (the
-## Mikiri entry)? The dash-end test's range x arc, plus the dash direction
+## Mikiri entry)? Inside the hit rectangle (D42) and within
+## LUNGE_HIT_RANGE of the dummy's live position (the blade-arrival
+## proximity the old sector's radius carried), plus the dash direction
 ## test of Player._resolve_dash (dot with the direction to the attacker
 ## above Cfg.MIKIRI_DASH_DOT). Watched per tick during the lunge's STRIKE
 ## so a qualifying dash-in resolves at first contact.
@@ -1109,9 +1116,25 @@ func _lunge_contact_dash_in() -> bool:
 	var to_player := p.plane - plane
 	if to_player.length() > Cfg.LUNGE_HIT_RANGE or to_player.length() < 0.001:
 		return false
-	if absf(angle_difference(lunge_angle, to_player.angle())) > Cfg.LUNGE_HIT_ARC_RAD:
+	if not _in_lunge_rect(p.plane):
 		return false
 	return p.dash_dir.dot(-to_player.normalized()) > Cfg.MIKIRI_DASH_DOT
+
+
+## D42: the lunge's hit rectangle, decomposed against a plane point:
+## x = distance along the locked direction from the lunge start,
+## y = signed distance to the side of it. A point is inside at
+## 0..LUNGE_HIT_LENGTH along and LUNGE_HIT_HALF_WIDTH to either side.
+func _lunge_rect_coords(point: Vector2) -> Vector2:
+	var rel := point - lunge_start
+	var dir := Vector2.from_angle(lunge_angle)
+	return Vector2(rel.dot(dir), rel.x * dir.y - rel.y * dir.x)
+
+
+func _in_lunge_rect(point: Vector2) -> bool:
+	var coords := _lunge_rect_coords(point)
+	return coords.x >= 0.0 and coords.x <= Cfg.LUNGE_HIT_LENGTH \
+		and absf(coords.y) <= Cfg.LUNGE_HIT_HALF_WIDTH
 
 
 func _resolve_now() -> void:
@@ -1138,7 +1161,7 @@ func _on_own_resolution(_kind: String, _attacker: Combatant, _defender: Combatan
 ## The hit test at the resolve moment. Slash / stab: the player inside the
 ## swing's range x arc (the stab reaches 1.9 tiles in a 12-degree cone). Sweep:
 ## every living combatant inside the ring, 360 degrees. Lunge: the player
-## within 0.9 tiles and 30 degrees of the locked thrust direction at dash end.
+## inside the charge rectangle (D42) at dash end.
 ## A "deflect" / "mikiri" result needs no follow-up here: the player's
 ## take_strike already applied the posture, shove and hitstop.
 func _resolve_swing() -> void:
@@ -1172,8 +1195,7 @@ func _resolve_swing() -> void:
 			var player := _player()
 			if player == null:
 				return
-			var to_player := player.plane - plane
-			if to_player.length() <= Cfg.LUNGE_HIT_RANGE and absf(angle_difference(lunge_angle, to_player.angle())) <= Cfg.LUNGE_HIT_ARC_RAD:
+			if _in_lunge_rect(player.plane):
 				player.take_strike(Cfg.LUNGE_DAMAGE, 0.0, self, true, "thrust")
 				_note_resolution()  # feel pass v8: contact (a Mikiri lands here too)
 		_:
@@ -1788,8 +1810,8 @@ func _whoosh_cue() -> String:
 
 ## Visual truth: a translucent red wedge of the real hitbox, drawn at the
 ## resolve moment. Slash / stab: the swing's range x arc around the facing.
-## Sweep: the full 1.1-tile ring. Lunge: the thrust's reach at dash end (0.9
-## tiles, 30 degrees around the locked direction).
+## Sweep: the full 1.1-tile ring. Lunge: the charge rectangle (D42),
+## anchored at the lunge start.
 func _show_strike_flash() -> void:
 	var pts := PackedVector2Array()
 	var half_span_deg := rad_to_deg(_swing_arc())
@@ -1798,9 +1820,7 @@ func _show_strike_flash() -> void:
 			pts = _arc_points(facing_angle, 180.0, Cfg.SWEEP_RADIUS * Cfg.TILE_PX)
 			pts.append_array(_arc_points(facing_angle, -180.0, STRIKE_FLASH_INNER))
 		"lunge":
-			half_span_deg = rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD)
-			pts = _arc_points(lunge_angle, half_span_deg, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX)
-			pts.append_array(_arc_points(lunge_angle, -half_span_deg, STRIKE_FLASH_INNER))
+			pts = _lunge_rect_points(Iso.to_screen(lunge_start - plane), lunge_angle, Cfg.LUNGE_HIT_LENGTH * Cfg.TILE_PX)
 		_:
 			pts = _arc_points(facing_angle, half_span_deg, _swing_range() * Cfg.TILE_PX)
 			pts.append_array(_arc_points(facing_angle, -half_span_deg, STRIKE_FLASH_INNER))
@@ -1885,9 +1905,10 @@ func _update_hitbox_telegraph() -> void:
 ## outer radius (f 1). Same geometry as _show_strike_flash, per kind:
 ## slash / stab are the swing's range x arc sector around the facing;
 ## the sweep is the full disc at SWEEP_RADIUS; the lunge is its hit
-## sector seated at the dash-end point - along the live facing through
-## the windup, and at the REMAINING dash distance along the locked angle
-## once the dash is running (the resolve tests exactly that point).
+## rectangle (D42) - anchored at the dummy along the live facing through
+## the windup, and at the recorded lunge start along the locked angle
+## once the dash is running (the resolve tests exactly that rectangle);
+## its fill grows along the path at the true width.
 func _hitbox_shape(f: float) -> PackedVector2Array:
 	match attack_kind:
 		"sweep":
@@ -1897,19 +1918,26 @@ func _hitbox_shape(f: float) -> PackedVector2Array:
 				disc.append(Vector2(cos(TAU * float(i) / float(SWEEP_RING_SEGMENTS)), sin(TAU * float(i) / float(SWEEP_RING_SEGMENTS))) * radius)
 			return disc
 		"lunge":
-			var centre := Vector2.ZERO
+			var anchor := Vector2.ZERO
 			var angle := facing_angle
 			if state == State.STRIKE:
 				angle = lunge_angle
-				var travelled := clampf(state_time / Cfg.LUNGE_DASH_TIME, 0.0, 1.0) * Cfg.LUNGE_DASH_DIST
-				centre = Iso.project_dir(lunge_angle) * (Cfg.LUNGE_DASH_DIST - travelled) * Cfg.TILE_PX
-			else:
-				centre = Iso.project_dir(facing_angle) * Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX
-			var outer := lerpf(STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX, f)
-			return _sector_points(centre, angle, Cfg.LUNGE_HIT_ARC_RAD, STRIKE_FLASH_INNER, outer)
+				anchor = Iso.to_screen(lunge_start - plane)
+			var length_px := lerpf(STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_LENGTH * Cfg.TILE_PX, f)
+			return _lunge_rect_points(anchor, angle, length_px)
 		_:
 			var outer2 := lerpf(STRIKE_FLASH_INNER, _swing_range() * Cfg.TILE_PX, f)
 			return _sector_points(Vector2.ZERO, facing_angle, _swing_arc(), STRIKE_FLASH_INNER, outer2)
+
+
+## D42: the lunge's hit rectangle as a polygon: from the anchor (local
+## px), along the angle for length_px, LUNGE_HIT_HALF_WIDTH to either
+## side. The same rectangle _in_lunge_rect tests in plane space.
+func _lunge_rect_points(anchor: Vector2, angle: float, length_px: float) -> PackedVector2Array:
+	var dir := Iso.project_dir(angle)
+	var side := Vector2(-dir.y, dir.x) * Cfg.LUNGE_HIT_HALF_WIDTH * Cfg.TILE_PX
+	var far := anchor + dir * length_px
+	return PackedVector2Array([anchor + side, far + side, far - side, anchor - side])
 
 
 ## A sector polygon: the inner-radius point at the centre angle, the arc

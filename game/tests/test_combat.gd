@@ -159,6 +159,7 @@ func _run() -> void:
 	await _run_d38_suite()
 	await _run_d40_suite()
 	await _run_d41_suite()
+	await _run_d42_suite()
 	_finish()
 
 
@@ -1217,7 +1218,7 @@ func _run_dummy_suite() -> void:
 	dummy.peril_cooldown = Cfg.PERIL_COOLDOWN  # no AI picks under the forced swings below
 	await step(2)
 	check("P10 Cfg mirrors the moveset v1 table: combo C = stab 0.62 (gap 0.20), stab 0.65 (gap 0.24), heavy slash 0.62 (D20 fairness floor: stabs at or above the taught lunge windup); A and B stay slashes (feel pass v3 windups); D17 adds combo D with its delayed second swing; D18 adds combo E with its quickened second swing", Cfg.DUMMY_COMBOS.size() == 5 and Cfg.DUMMY_COMBOS[2] == [{"type": "stab", "windup": 0.62, "gap": 0.20, "heavy": false}, {"type": "stab", "windup": 0.65, "gap": 0.24, "heavy": false}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[3] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[4] == [{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false}, {"type": "slash", "windup": 0.40, "gap": 0.22, "heavy": false, "quickened": true}, {"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true}] and Cfg.DUMMY_COMBOS[0][0]["type"] == "slash" and Cfg.DUMMY_COMBOS[1][1]["type"] == "slash")
-	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.45 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 / 30 deg / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12 / dash dot 0.5 (D25); cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.45 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and absf(rad_to_deg(Cfg.LUNGE_HIT_ARC_RAD) - 30.0) < 0.001 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.MIKIRI_DASH_DOT == 0.5 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
+	check("P10 Cfg moveset v1 numbers (stab 0.10 / 1.9 / 12 deg; sweep 0.65 / 0.16 / 1.45 / 22; lunge 0.62 / 2.2 / 0.22 / 0.9 reach / rect 3.1 x 1.2 (D42) / 30; mikiri 40 / 0.3 / +0.4 / hitstop 0.12 / dash dot 0.5 (D25); cooldown 3.5; picks 0.35 under 1.2, 0.45 in 1.8-3.4; resolve 45%) (feel pass v3)", Cfg.DUMMY_STAB_ACTIVE == 0.10 and Cfg.DUMMY_STAB_RANGE == 1.9 and absf(rad_to_deg(Cfg.DUMMY_STAB_ARC_RAD) - 12.0) < 0.001 and Cfg.SWEEP_WINDUP == 0.65 and Cfg.SWEEP_ACTIVE == 0.16 and Cfg.SWEEP_RADIUS == 1.45 and Cfg.SWEEP_DAMAGE == 22.0 and Cfg.LUNGE_WINDUP == 0.62 and Cfg.LUNGE_DASH_DIST == 2.2 and Cfg.LUNGE_DASH_TIME == 0.22 and Cfg.LUNGE_HIT_RANGE == 0.9 and Cfg.LUNGE_HIT_HALF_WIDTH == 0.6 and Cfg.LUNGE_HIT_LENGTH == 3.1 and Cfg.LUNGE_DAMAGE == 30.0 and Cfg.MIKIRI_POSTURE == 40.0 and Cfg.MIKIRI_SHOVE == 0.3 and Cfg.MIKIRI_EXTRA_RECOVER == 0.4 and Cfg.MIKIRI_DASH_DOT == 0.5 and Cfg.HITSTOP_MIKIRI == 0.12 and Cfg.PERIL_COOLDOWN == 3.5 and Cfg.SWEEP_PICK_RANGE == 1.2 and Cfg.SWEEP_PICK_CHANCE == 0.35 and Cfg.LUNGE_PICK_MIN == 1.8 and Cfg.LUNGE_PICK_MAX == 3.4 and Cfg.LUNGE_PICK_CHANCE == 0.45 and Cfg.STRIKE_RESOLVE_FRAC == 0.45)
 	# forced STRIKE resolves at 45% of the 0.12 s active phase (frame 4); the
 	# strike flash spawns at that moment
 	dummy.plane = Vector2(8.0, 12.0)
@@ -3862,8 +3863,9 @@ func _run_feel_v11_suite() -> void:
 	var lprog := dummy._windup_progress()
 	var ghost_far := _max_len(dummy.telegraph_ghost.polygon)
 	var fill_far := _max_len(dummy.telegraph_fill.polygon)
-	var fill_want := Cfg.LUNGE_DASH_DIST * Cfg.TILE_PX + lerpf(TrainingDummy.STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_RANGE * Cfg.TILE_PX, lprog)
-	check("D28 the lunge's telegraph seats its hit sector at the dash-end point (ghost far %.1f vs %.1f) and its fill grows from there (fill far %.1f vs %.1f at progress %.2f)" % [ghost_far, (Cfg.LUNGE_DASH_DIST + Cfg.LUNGE_HIT_RANGE) * Cfg.TILE_PX, fill_far, fill_want, lprog], dummy.telegraph_fill.visible and absf(ghost_far - (Cfg.LUNGE_DASH_DIST + Cfg.LUNGE_HIT_RANGE) * Cfg.TILE_PX) < 1.5 and absf(fill_far - fill_want) < 2.0)
+	var ghost_want := Vector2(Cfg.LUNGE_HIT_LENGTH * Cfg.TILE_PX, Cfg.LUNGE_HIT_HALF_WIDTH * Cfg.TILE_PX).length()
+	var fill_want := Vector2(lerpf(TrainingDummy.STRIKE_FLASH_INNER, Cfg.LUNGE_HIT_LENGTH * Cfg.TILE_PX, lprog), Cfg.LUNGE_HIT_HALF_WIDTH * Cfg.TILE_PX).length()
+	check("D28 the lunge's telegraph draws its hit rectangle along the path (ghost far corner %.1f vs %.1f) and its fill grows along it (fill far %.1f vs %.1f at progress %.2f) (D42: was the dash-end sector)" % [ghost_far, ghost_want, fill_far, fill_want, lprog], dummy.telegraph_fill.visible and absf(ghost_far - ghost_want) < 1.5 and absf(fill_far - fill_want) < 2.0)
 	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
 	await step(4)
 	check("D28 on the dash the coil is released (body and sword back at the origin)", dummy.body.position == Vector2.ZERO and dummy.sword.position == Vector2.ZERO)
@@ -7525,3 +7527,146 @@ func _run_d41_suite() -> void:
 	check("D41 the monitor records no violation across the block (found: %s)" % [str(mon.violations)], mon.violations.is_empty())
 	box.queue_free()
 	await step(3)
+# -- LUNGE RECTANGLE (D42) -----------------------------------------------------
+# The CEO's playtest direction: the lunge's hitbox was a line (the dash-end
+# sector, 0.9 tiles by 30 degrees); it is now a rectangle across the charge
+# path (3.1 long, 1.2 wide, anchored at the lunge start). The pins: the
+# lateral edge bracketed from both sides, a catch standing in the rectangle
+# past the dash end, the near-perpendicular dash-in Mikiri the 30-degree
+# arc whiffed, and the telegraph drawing the true rectangle. Placements
+# are offsets from the recorded lunge_start (the dummy drifts ~0.95 tiles
+# toward the player during the windup, so the anchor is read, not assumed);
+# the edge pair sits at 0.595 / 0.605 because an absolute coordinate at
+# exactly 0.6 quantizes a hair above the constant in float32.
+func _run_d42_suite() -> void:
+	print("-- lunge rectangle (D42) suite --")
+	events.clear()
+	sfx_log.clear()
+	arena = ARENA_SCENE.instantiate()  # its _physics_process is the only Hitstop.tick caller
+	root.add_child(arena)
+	player = PLAYER_SCENE.instantiate()
+	root.add_child(player)
+	dummy = DUMMY_SCENE.instantiate()
+	enemy = dummy
+	root.add_child(dummy)
+	hud = HUD_SCENE.instantiate()
+	root.add_child(hud)
+	player.strike_resolved.connect(_on_strike)
+	dummy.strike_resolved.connect(_on_strike)
+	Player.kill_streak = 0
+	Player.best_streak = 0
+	TrainingDummy.retry_phase = 0
+	player.plane = Vector2(8, 5)
+	dummy.plane = Vector2(8, 12)
+	await step(3)
+	player.toggle_lock_on()
+
+	check("D42 Cfg: the rectangle runs LUNGE_HIT_LENGTH = dash + reach (%.1f = %.1f + %.1f) at half-width %.1f" % [Cfg.LUNGE_HIT_LENGTH, Cfg.LUNGE_DASH_DIST, Cfg.LUNGE_HIT_RANGE, Cfg.LUNGE_HIT_HALF_WIDTH], Cfg.LUNGE_HIT_HALF_WIDTH == 0.6 and Cfg.LUNGE_HIT_LENGTH == Cfg.LUNGE_DASH_DIST + Cfg.LUNGE_HIT_RANGE and is_equal_approx(Cfg.LUNGE_HIT_LENGTH, 3.1))
+
+	# a lunge fixture: the dummy at (8, 12), the player dead ahead for the
+	# windup so the facing locks at angle 0; at STRIKE entry the player is
+	# teleported to lunge_start + offset and left standing (no input).
+	var run_lunge := func(offset: Vector2) -> void:
+		await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+		await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+		dummy.state = TrainingDummy.State.IDLE_GUARD
+		dummy.plane = Vector2(8, 12)
+		dummy.peril_cooldown = 0.0
+		dummy.posture = 0.0
+		dummy.knock_velocity = Vector2.ZERO
+		player.plane = dummy.plane + Vector2(3.0, 0.0)
+		player.hp = player.max_hp
+		player.posture = 0.0
+		player.knock_velocity = Vector2.ZERO
+		dummy.facing_angle = dummy.angle_to(player)
+		events.clear()
+		last_kind = ""
+		dummy.start_lunge()
+		await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+		player.plane = dummy.lunge_start + offset
+		await wait_until(func(): return dummy.swing_resolved, 60)
+
+	# -- the lateral edge, bracketed: a hair inside is caught -------------------
+	# offset (2.9, 0.595): past the dash end (along 2.9 of 3.1), 0.595 to
+	# the side. The old sector measured ~40 degrees from the dash-end
+	# point here and missed; the body never interferes (0.92 clearance).
+	await run_lunge.call(Vector2(2.9, 0.595))
+	check("D42 edge: a player standing a hair inside the 0.6 half-width past the dash end is caught (kind %s, hp %d -> %d)" % [last_kind, player.max_hp, player.hp], last_kind == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE)
+
+	# -- a hair outside the edge: safe ------------------------------------------
+	await run_lunge.call(Vector2(2.9, 0.605))
+	check("D42 outside: a hair outside the half-width (0.605) is safe: no strike event at all (kind %s, hp %d, events %d)" % [last_kind, player.hp, events.size()], last_kind == "" and events.is_empty() and player.hp == player.max_hp)
+
+	# -- standing in the rectangle past the dash end: caught ---------------------
+	await run_lunge.call(Vector2(2.9, 0.3))
+	check("D42 interior: a player standing in the rectangle past the dash end (along 2.9, 0.3 to the side) is caught (kind %s, hp %d)" % [last_kind, player.hp], last_kind == "hit" and player.hp == player.max_hp - Cfg.LUNGE_DAMAGE)
+
+	# -- the near-perpendicular dash-in: the Mikiri the arc whiffed ---------------
+	# The player waits south of the path, outside the rectangle (1.3 to
+	# the side), and dashes straight across it (north) into the dummy as
+	# it passes. At the contact tick the player sits ~75 degrees off the
+	# lunge line from the dummy's seat - far outside the old 30-degree
+	# arc - but inside the rectangle, within the watch's blade-arrival
+	# proximity, aimed at the attacker (dot ~0.9).
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+	await wait_until(func(): return player.dash_cooldown <= 0.0, 120)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8, 12)
+	dummy.peril_cooldown = 0.0
+	dummy.posture = 0.0
+	dummy.knock_velocity = Vector2.ZERO
+	player.plane = dummy.plane + Vector2(3.0, 0.0)
+	player.hp = player.max_hp
+	player.posture = 0.0
+	player.knock_velocity = Vector2.ZERO
+	dummy.facing_angle = dummy.angle_to(player)
+	events.clear()
+	last_kind = ""
+	dummy.start_lunge()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	player.plane = dummy.lunge_start + Vector2(1.45, 1.3)  # abeam the path, outside the rectangle
+	await step(4)  # the dummy closes along the path below the waiting player
+	Input.action_press("move_up")
+	player.press_dash()  # straight across the path, into the dummy
+	Input.action_release("move_up")
+	await wait_until(func(): return dummy.swing_resolved, 60)
+	check("D42 cross-path Mikiri: a dash-in across the rectangle counters (kind %s, player hp %d, dummy posture %.0f) - the 30-degree arc whiffed this" % [last_kind, player.hp, dummy.posture], last_kind == "mikiri" and player.hp == player.max_hp and is_equal_approx(dummy.posture, Cfg.MIKIRI_POSTURE))
+
+	# -- the telegraph draws the true rectangle ---------------------------------
+	await wait_until(func(): return player.state == Player.State.IDLE and not Hitstop.active(), 120)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+	dummy.state = TrainingDummy.State.IDLE_GUARD
+	dummy.plane = Vector2(8, 12)
+	dummy.peril_cooldown = 0.0
+	player.plane = dummy.plane + Vector2(3.0, 0.0)
+	player.hp = player.max_hp
+	dummy.facing_angle = dummy.angle_to(player)
+	dummy.start_lunge()
+	await wait_until(func(): return dummy.state == TrainingDummy.State.WINDUP and dummy._windup_progress() > 0.5, 60)
+	await step(1)
+	var g := dummy.telegraph_ghost.polygon
+	var gy_min := 1e9
+	var gy_max := -1e9
+	for p in g:
+		gy_min = minf(gy_min, p.y)
+		gy_max = maxf(gy_max, p.y)
+	check("D42 telegraph: the windup ghost is the rectangle at its true width (y span %.1f px vs %.1f = 2 x 0.6 tiles)" % [gy_max - gy_min, 2.0 * Cfg.LUNGE_HIT_HALF_WIDTH * Cfg.TILE_PX], dummy.telegraph_ghost.visible and absf((gy_max - gy_min) - 2.0 * Cfg.LUNGE_HIT_HALF_WIDTH * Cfg.TILE_PX) < 1.5)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.STRIKE, 60)
+	await step(3)
+	var gx_min := 1e9
+	for p in dummy.telegraph_ghost.polygon:
+		gx_min = minf(gx_min, p.x)
+	check("D42 telegraph: through the strike the ghost stays anchored at the lunge start, behind the travelling dummy (min x %.1f px)" % gx_min, dummy.telegraph_ghost.visible and gx_min < -16.0)
+	await wait_until(func(): return dummy.state == TrainingDummy.State.IDLE_GUARD, 300)
+
+	var sfx_out := get_first_node_in_group("sfx") as Sfx
+	if sfx_out != null:
+		sfx_out.stop_all()
+	player.queue_free()
+	dummy.queue_free()
+	hud.queue_free()
+	arena.queue_free()
+	await step(3)
+	check("D42 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
+
