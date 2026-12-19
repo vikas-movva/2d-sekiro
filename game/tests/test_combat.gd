@@ -153,6 +153,7 @@ func _run() -> void:
 	await _run_d32_suite()
 	await _run_d34_suite()
 	await _run_d35_suite()
+	await _run_d36_suite()
 	_finish()
 
 
@@ -6388,3 +6389,295 @@ func _d35_soak_segment(budget: int, _shared: Dictionary) -> Dictionary:
 	main.queue_free()
 	await step(3)
 	return result
+
+
+# -- SIMULTANEITY (D36) ---------------------------------------------------------
+# GAP-4: two resolutions due on the same tick. A probe swept the player's
+# press offset against combo A one tick at a time: at offset 25 both
+# resolves fall due on one tick (the tie), at 24 the dummy's falls due
+# one tick after the player's, at 26 one tick before. The block pins the
+# serialization the probe measured (decision D36): tree order decides,
+# the first resolution's hitstop slips the second by exactly the freeze
+# it bought, and a first resolution that changes the second fighter's
+# state cancels its pending swing outright. Fixtures seat the fighters
+# adjacent at (6, 8) and (7.3, 8), the player ahead of the dummy in the
+# tree, matching the shipped scene's order.
+
+func _run_d36_suite() -> void:
+	print("-- simultaneity (D36) suite --")
+	# The tie, run twice: identical inputs must produce the identical
+	# event sequence at the identical relative frames.
+	var tie1 := await _d36_tie_run(25, false)
+	var tie2 := await _d36_tie_run(25, false)
+	var seq1: Array = tie1["seq"]
+	var gap1 := int(seq1[1][2]) if seq1.size() == 2 else -1
+	check("D36 tie: both due-tick resolutions land, serialized - the block on the dummy first, then the hit on the player (seq %s)" % str(seq1),
+		seq1.size() == 2 and String(seq1[0][0]) == "dummy" and String(seq1[0][1]) == "block" and int(seq1[0][2]) == 0
+		and String(seq1[1][0]) == "player" and String(seq1[1][1]) == "hit")
+	check("D36 tie: the second resolution slips by exactly the block freeze, 2 ticks (gap %d)" % gap1, gap1 == 2)
+	check("D36 tie: the block cost the dummy no HP and the hit cost the player exactly one HP change (dummy hp %.0f, player hp %.0f, changes %d / %d)" % [
+		float(tie1["dhp"]), float(tie1["php"]), int(tie1["hp_d"]), int(tie1["hp_p"])],
+		float(tie1["dhp"]) == Cfg.DUMMY_MAX_HP and float(tie1["php"]) == 82.0
+		and int(tie1["hp_d"]) == 0 and int(tie1["hp_p"]) == 1)
+	check("D36 tie: the monitor stays clean through the tie (violations %s)" % str(tie1["viol"]),
+		(tie1["viol"] as Array).is_empty())
+	check("D36 determinism: the tie run twice produces the identical event sequence at identical relative frames (%s vs %s)" % [str(seq1), str(tie2["seq"])],
+		str(seq1) == str(tie2["seq"]))
+	# One tick of due-offset on either side of the tie.
+	var early := await _d36_tie_run(24, false)
+	var eseq: Array = early["seq"]
+	var egap := int(eseq[1][2]) if eseq.size() == 2 else -1
+	check("D36 bracket (dummy due one tick later): the same pair lands one tick further apart (gap %d)" % egap,
+		eseq.size() == 2 and String(eseq[0][1]) == "block" and String(eseq[1][1]) == "hit" and egap == 3)
+	var late := await _d36_tie_run(26, false)
+	var lseq: Array = late["seq"]
+	check("D36 bracket (dummy due one tick earlier): the dummy's hit lands first and the player's swing never resolves (seq %s)" % str(lseq),
+		lseq.size() == 1 and String(lseq[0][0]) == "player" and String(lseq[0][1]) == "hit")
+	# The tie-break follows tree order, not the player: with the dummy
+	# ahead in the tree at the production tie offset, its hit wins and
+	# the player's strike never resolves.
+	var flip := await _d36_tie_run(25, true)
+	var fseq: Array = flip["seq"]
+	check("D36 flipped tree order: the dummy's hit lands first and the player's strike never resolves (seq %s)" % str(fseq),
+		fseq.size() == 1 and String(fseq[0][0]) == "player" and String(fseq[0][1]) == "hit")
+	await _d36_break_run()
+	await _d36_deflect_run()
+	await _d36_mutual_run()
+	await _d36_deathblow_run()
+	await _d36_hp_death_run()
+
+
+func _d36_fixture(player_first: bool) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())
+	var pp := PLAYER_SCENE.instantiate() as Player
+	var dd := DUMMY_SCENE.instantiate() as TrainingDummy
+	if player_first:
+		box.add_child(pp)
+		box.add_child(dd)
+	else:
+		box.add_child(dd)
+		box.add_child(pp)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	pp.plane = Vector2(6.0, 8.0)
+	dd.plane = Vector2(7.3, 8.0)
+	var tap := {"events": [], "died_p": 0, "died_d": 0, "hp_p": 0, "hp_d": 0}
+	pp.strike_resolved.connect(func(kind: String, _a: Combatant, _d: Combatant) -> void:
+		(tap["events"] as Array).append([Engine.get_physics_frames(), "player", kind]))
+	dd.strike_resolved.connect(func(kind: String, _a: Combatant, _d: Combatant) -> void:
+		(tap["events"] as Array).append([Engine.get_physics_frames(), "dummy", kind]))
+	pp.died.connect(func() -> void: tap["died_p"] = int(tap["died_p"]) + 1)
+	dd.died.connect(func() -> void: tap["died_d"] = int(tap["died_d"]) + 1)
+	pp.hp_changed.connect(func(_h: float, _m: float) -> void: tap["hp_p"] = int(tap["hp_p"]) + 1)
+	dd.hp_changed.connect(func(_h: float, _m: float) -> void: tap["hp_d"] = int(tap["hp_d"]) + 1)
+	return {"box": box, "player": pp, "dummy": dd, "mon": mon, "tap": tap}
+
+
+func _d36_teardown(fx: Dictionary) -> void:
+	(fx["box"] as Node2D).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+## The tap's events within `span` frames of the first, as
+## [defender, kind, relative_frame] rows.
+func _d36_window(tap: Dictionary, span: int) -> Array:
+	var evs: Array = tap["events"]
+	var out: Array = []
+	if evs.is_empty():
+		return out
+	var f0 := int(evs[0][0])
+	for e in evs:
+		if int(e[0]) - f0 <= span:
+			out.append([e[1], e[2], int(e[0]) - f0])
+	return out
+
+
+## Combo A against a player swing pressed k ticks after the combo starts;
+## both fighters at full strength. `flipped` seats the dummy ahead of the
+## player in the tree.
+func _d36_tie_run(k: int, flipped: bool) -> Dictionary:
+	var fx := _d36_fixture(not flipped)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	await step(3)
+	pp.toggle_lock_on()
+	dd.start_combo(0)
+	await step(k)
+	pp.press_attack()
+	await step(45)  # long enough for the slipped hit; combo swing 2 lands ~55 ticks after swing 1 and stays outside
+	var tap: Dictionary = fx["tap"]
+	var rec := {
+		"seq": _d36_window(tap, 10),
+		"viol": (fx["mon"] as InvariantMonitor).violations.duplicate(),
+		"php": pp.hp, "dhp": dd.hp,
+		"hp_p": int(tap["hp_p"]), "hp_d": int(tap["hp_d"]),
+		"died_p": int(tap["died_p"]), "died_d": int(tap["died_d"]),
+	}
+	await _d36_teardown(fx)
+	return rec
+
+
+## The tie with the dummy a block from breaking: the block at the tie
+## tick breaks it, and the break abandons its pending strike outright.
+func _d36_break_run() -> void:
+	var fx := _d36_fixture(true)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	await step(3)
+	pp.toggle_lock_on()
+	dd.posture = dd.max_posture - 5.0
+	dd.start_combo(0)
+	await step(25)
+	pp.press_attack()
+	var broke := await wait_until(func() -> bool: return dd.state == TrainingDummy.State.STAGGERED, 40)
+	await step(150)
+	var tap: Dictionary = fx["tap"]
+	var on_player := 0
+	for e in tap["events"]:
+		if String(e[1]) == "player":
+			on_player += 1
+	check("D36 break at the tie: the block breaks the dummy (staggered %s) and its pending strike never resolves - no strike lands on the player across the stagger (events on the player %d, player hp %.0f)" % [
+		str(broke), on_player, pp.hp],
+		broke and on_player == 0 and pp.hp == pp.max_hp)
+	check("D36 break at the tie: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d36_teardown(fx)
+
+
+## The tie against the armed phase 5 dummy: the player's strike is
+## deflected at the tie tick, the dummy's pending swing is replaced by
+## its riposte, and the riposte's hit lands on its own schedule.
+func _d36_deflect_run() -> void:
+	var fx := _d36_fixture(true)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	await step(3)
+	pp.toggle_lock_on()
+	dd.phase = 5
+	# The armed state seated in the monitor's INV-23 terms (full count,
+	# live window); arming by play is D30's proven ground.
+	dd.guard_count = Cfg.DUMMY_DEFLECT_BLOCKS
+	dd.guard_count_time = Cfg.DUMMY_DEFLECT_WINDOW
+	dd.deflect_armed = true
+	dd.start_combo(0)
+	await step(25)
+	pp.press_attack()
+	var got := await wait_until(func() -> bool: return ((fx["tap"] as Dictionary)["events"] as Array).size() >= 2, 150)
+	var evs: Array = (fx["tap"] as Dictionary)["events"]
+	var dgap := -1
+	if evs.size() >= 2:
+		dgap = int(evs[1][0]) - int(evs[0][0])
+	check("D36 deflect at the tie: the player's strike is deflected and the dummy's pending swing never resolves - the next event is the riposte's hit, %d ticks later (events %s)" % [dgap, str(evs)],
+		got and evs.size() >= 2 and String(evs[0][1]) == "dummy" and String(evs[0][2]) == "deflect"
+		and String(evs[1][1]) == "player" and String(evs[1][2]) == "hit" and dgap == 37)
+	check("D36 deflect at the tie: the arm is consumed and the player paid the deflect charge (armed %s, count %d, player posture %.0f)" % [
+		str(dd.deflect_armed), dd.guard_count, pp.posture],
+		not dd.deflect_armed and dd.guard_count == 0 and is_equal_approx(pp.posture, Cfg.DEFLECT_POSTURE))
+	check("D36 deflect at the tie: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d36_teardown(fx)
+
+
+## The mutual-kill attempt: the player at lethal HP on the tie tick.
+## The dummy's guarding hyper-armor means the player's strike can only
+## block, and the dummy's slipped hit kills the player exactly once.
+func _d36_mutual_run() -> void:
+	var fx := _d36_fixture(true)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	await step(3)
+	pp.toggle_lock_on()
+	pp.hp = 10.0
+	dd.start_combo(0)
+	await step(25)
+	pp.press_attack()
+	await step(90)
+	var tap: Dictionary = fx["tap"]
+	var seq := _d36_window(tap, 10)
+	check("D36 mutual-kill attempt: no trade - the player's strike blocks, the slipped hit kills the player exactly once (seq %s, died %d, hp changes %d, dummy hp %.0f, dummy died %d)" % [
+		str(seq), int(tap["died_p"]), int(tap["hp_p"]), dd.hp, int(tap["died_d"])],
+		seq.size() == 2 and String(seq[0][1]) == "block" and String(seq[1][1]) == "hit" and int(seq[1][2]) == 2
+		and int(tap["died_p"]) == 1 and int(tap["hp_p"]) == 1 and int(tap["died_d"]) == 0
+		and dd.hp == dd.max_hp and pp.dead)
+	check("D36 mutual-kill attempt: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d36_teardown(fx)
+
+
+## Same fighter, two lethal paths, deathblow first: a staggered dummy
+## at 5 HP dies by the deathblow only - the swing's strike path never
+## runs, and died, hp_changed and the streak each move exactly once.
+func _d36_deathblow_run() -> void:
+	var fx := _d36_fixture(true)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	await step(3)
+	pp.toggle_lock_on()
+	dd.posture = dd.max_posture - 5.0
+	pp.press_attack()
+	var broke := await wait_until(func() -> bool: return dd.state == TrainingDummy.State.STAGGERED, 40)
+	await wait_until(func() -> bool: return pp.state == Player.State.IDLE, 60)
+	dd.hp = 5.0
+	var tap: Dictionary = fx["tap"]
+	(tap["events"] as Array).clear()
+	var streak0 := Player.kill_streak
+	pp.press_attack()
+	var dead := await wait_until(func() -> bool: return dd.state == TrainingDummy.State.DEAD, 60)
+	await step(5)
+	var on_dummy := 0
+	for e in tap["events"]:
+		if String(e[1]) == "dummy":
+			on_dummy += 1
+	check("D36 deathblow preempts the lethal strike: a staggered dummy at 5 HP dies by the deathblow only (broke %s, dead %s, died %d, hp changes %d, strike events on the dummy %d, streak %d -> %d)" % [
+		str(broke), str(dead), int(tap["died_d"]), int(tap["hp_d"]), on_dummy, streak0, Player.kill_streak],
+		broke and dead and int(tap["died_d"]) == 1 and int(tap["hp_d"]) == 1 and on_dummy == 0
+		and Player.kill_streak == streak0 + 1)
+	check("D36 deathblow preempts: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d36_teardown(fx)
+
+
+## Same fighter, two lethal paths, HP death first: a same-tick
+## deathblow call refuses, and a repeated lethal strike against the
+## corpse changes nothing (INV-3 under a repeated lethal resolution).
+func _d36_hp_death_run() -> void:
+	var fx := _d36_fixture(true)
+	var pp: Player = fx["player"]
+	var dd: TrainingDummy = fx["dummy"]
+	pp.plane = Vector2(2.0, 2.0)  # parked: the combo below whiffs whole
+	await step(3)
+	pp.toggle_lock_on()
+	dd.hp = 5.0
+	dd.start_combo(0)
+	var recovering := await wait_until(func() -> bool: return dd.state == TrainingDummy.State.RECOVER, 160)
+	# RECOVER is an open state (no guard): seat the player beside the
+	# dummy wherever its windup drift carried it, and strike.
+	pp.plane = dd.plane + Vector2(-1.3, 0.0)
+	var streak0 := Player.kill_streak
+	pp.press_attack()
+	var dead := await wait_until(func() -> bool: return dd.state == TrainingDummy.State.DEAD, 60)
+	var tap: Dictionary = fx["tap"]
+	var on_dummy: Array = []
+	for e in tap["events"]:
+		if String(e[1]) == "dummy":
+			on_dummy.append(e)
+	check("D36 HP death: the open-state strike kills exactly once (recovering %s, dead %s, died %d, hp changes %d, strike events %s, streak %d -> %d)" % [
+		str(recovering), str(dead), int(tap["died_d"]), int(tap["hp_d"]), str(on_dummy), streak0, Player.kill_streak],
+		recovering and dead and int(tap["died_d"]) == 1 and int(tap["hp_d"]) == 1
+		and on_dummy.size() == 1 and String(on_dummy[0][2]) == "hit" and Player.kill_streak == streak0 + 1)
+	# The race, issued against the death tick's end state with no
+	# physics step in between: the deathblow refuses (the dummy is
+	# dead), and a second lethal resolution against the corpse is a
+	# no-op for every INV-3 counter.
+	dd.execute_deathblow()
+	dd.take_strike(50.0, 0.0, pp, false, "slash")
+	check("D36 HP death first: the same-tick deathblow refuses and a repeated lethal strike on the corpse fires nothing twice (died %d, hp changes %d, state %s)" % [
+		int(tap["died_d"]), int(tap["hp_d"]), TrainingDummy.State.keys()[dd.state]],
+		int(tap["died_d"]) == 1 and int(tap["hp_d"]) == 1 and dd.state == TrainingDummy.State.DEAD)
+	await step(3)
+	check("D36 HP death first: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
+		(fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d36_teardown(fx)
