@@ -167,6 +167,15 @@ func abandon_korvai() -> bool:
 	return true
 
 
+## Ends the live korvai from outside (D51): a posture break or a pip
+## transition cancels the cycle mid-phrase, which the beat checks
+## alone would only catch at the next boundary. A no-op when nothing
+## is pending or active; a suspended korvai ends too.
+func end_korvai(reason: String) -> void:
+	if _korvai_active:
+		_end_korvai(reason)
+
+
 func korvai_used(phase: int) -> bool:
 	return bool(_korvai_used.get(phase, false))
 

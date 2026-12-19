@@ -683,3 +683,120 @@ const KORVAI_REPETITIONS := 3
 const KORVAI_REST_BEATS := 2
 const KORVAI_VARIATION_HIGH := "sweep"
 const KORVAI_VARIATION_LOW := "thrust"
+
+
+## -- Mahish, the Buffalo King (D51) -----------------------------------------
+## The final boss: three pips as data over one reservoir, on the D46
+## framework, the D50 scheduler and the D44 kit records. His tuning
+## sheet's numbers; PROPOSAL flags ride the cells the sheet leaves
+## open. Damage, guard and deflect prices are never restated here:
+## his strikes price off ENEMY_DAMAGE_LIGHT / HEAVY, a blocker of his
+## strikes pays BLOCK_POSTURE / BLOCK_POSTURE_HEAVY, a deflect of his
+## strikes charges him DEFLECT_POSTURE / DEFLECT_POSTURE_HEAVY, and a
+## block he takes charges him PLAYER_ATTACK_GUARD_POSTURE, all scaled
+## per D20, in every phase where the system in question lives.
+const MAHISH_MAX_HP := 300.0
+const MAHISH_MAX_POSTURE := 100.0
+## His decay row: slower than the dummy's 6 (a king holds his stance
+## longer), after the shipped pause. Phase 3 pauses it permanently
+## (the sheet's section 9.3 resolution, not the palette's triple rate).
+const MAHISH_POSTURE_DECAY := 4.0     # pause is DUMMY_POSTURE_PAUSE (1.4)
+## His tala: seven beats against the player's eight, realigning
+## every 56 beats (D50's arithmetic).
+const MAHISH_CYCLE_BEATS := 7
+const MAHISH_MOVE_SPEED := 5.0        # in and out of pressure, all phases
+## Rests counted in beats (x TALA_BEAT): 2 beats between phrases,
+## 1 in desperation, and one full extra cycle (7 beats) before each
+## of the fight's first two phrases.
+const MAHISH_REST_BEATS := 2
+const MAHISH_REST_BEATS_PHASE3 := 1
+const MAHISH_TEACHING_REST_BEATS := 7
+## The families, as rows on the shipped swing grammar (gaps ride the
+## source combos' rows). Horn: combo A's silhouette with the sheet's
+## cells (0.55 / 0.55 and the heavy hoof stamp at +0.05, PROPOSAL);
+## sword: combo B's shape with the sheet's cells (0.55 and the heavy
+## second at 0.60, PROPOSAL); delayed: combo D's rows verbatim, its
+## second swing flagged "delayed" (the sheet: the family whole,
+## nothing re-timed).
+const MAHISH_HORN_FAMILY: Array = [
+	{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
+	{"type": "slash", "windup": 0.55, "gap": 0.22, "heavy": false},
+	{"type": "slash", "windup": 0.60, "gap": 0.0, "heavy": true},
+]
+const MAHISH_SWORD_FAMILY: Array = [
+	{"type": "slash", "windup": 0.55, "gap": 0.30, "heavy": false},
+	{"type": "slash", "windup": 0.60, "gap": 0.0, "heavy": true},
+]
+const MAHISH_DELAYED_FAMILY: Array = [
+	{"type": "slash", "windup": 0.55, "gap": 0.25, "heavy": false},
+	{"type": "slash", "windup": 0.95, "gap": 0.22, "heavy": false, "delayed": true},
+	{"type": "slash", "windup": 0.62, "gap": 0.0, "heavy": true},
+]
+## Selection weights per phase (index = phase - 1): the families,
+## then the charge entry. Phase 1's charge weight is the sheet's 15;
+## phases 2 and 3 carry the pair as one entry at the table's
+## arithmetic remainder (100 minus the family sum), PROPOSAL.
+const MAHISH_WEIGHTS: Array[Dictionary] = [
+	{"horn": 35, "sword": 35, "delayed": 15, "charge": 15},
+	{"horn": 25, "sword": 30, "delayed": 15, "charge": 30},
+	{"horn": 30, "sword": 30, "delayed": 25, "charge": 15},
+]
+## One recover after any phrase (the shipped recover), and its
+## desperation form: 1.1 x 0.75 = 0.825, computed, as the sheet
+## states it. The phase 3 pattern gap is the same scaling on the
+## shipped gap: 0.8 x 0.75 = 0.6.
+const MAHISH_RECOVER := 1.1
+const MAHISH_DESPERATION_SCALE := 0.75
+const MAHISH_RECOVER_PHASE3 := MAHISH_RECOVER * MAHISH_DESPERATION_SCALE
+const MAHISH_PATTERN_GAP_PHASE3 := DUMMY_PATTERN_GAP * MAHISH_DESPERATION_SCALE
+## The sweep: the settled form with one parameter changed (radius,
+## PROPOSAL, the boss design's number); windup, active, damage and
+## the shared perilous cooldown are the shipped sweep's. The pick
+## range is the shipped pick grammar's.
+const MAHISH_SWEEP_RADIUS := 1.8      # PROPOSAL
+const MAHISH_SWEEP_PICK_RANGE := 1.2
+const MAHISH_SWEEP_PICK_CHANCE := 0.20   # PROPOSAL
+## The deflect arm (the standing system, phases 1 and 2): counted
+## blocks in a sliding window, the arm on the third; the riposte is
+## the shipped riposte windup in slash form. The range form steps up
+## to MAHISH_RIPOSTE_STEP_MAX tiles (PROPOSAL) at the D33 closure
+## speed before the same slash; its outer gate is the step plus the
+## slash's reach (PROPOSAL).
+const MAHISH_ARM_WINDOW := 2.5
+const MAHISH_ARM_BLOCKS := 3
+const MAHISH_RIPOSTE_RANGE := 4.9     # PROPOSAL
+const MAHISH_RIPOSTE_STEP_MAX := 3.0  # PROPOSAL
+## The charge pair (the sheet's Requirement 3: his own machinery,
+## not the kit's charge). One rectangle (the D42 construction at
+## boss width), one cast, one gate; the twins differ in class, tell
+## and answer only. The band brackets the D33 dash band so his two
+## closures partition distance.
+const MAHISH_CHARGE_WIDTH := 2.2
+const MAHISH_CHARGE_MIN_RANGE := 3.5  # PROPOSAL
+const MAHISH_CHARGE_MAX_RANGE := 9.0  # PROPOSAL
+const MAHISH_CHARGE_CAST := 1.2
+const MAHISH_CHARGE_CAST_TEACHING := 1.6
+const MAHISH_CHARGE_SPEED := 11.0     # PROPOSAL
+const MAHISH_DIP_DAMAGE := 30.0       # PROPOSAL (the boss design's number)
+const MAHISH_CHARGE_GATE := 5.0       # PROPOSAL
+const MAHISH_CHARGE_STOPPED_RECOVER := 1.1
+## The head-height tell as authored gather data (Requirement 11):
+## the head's offset from his shoulder line, set by
+## MAHISH_CHARGE_HEAD_SET_TIME into the cast and held to cast end.
+## The two positions straddle the line, so the read is a sign test.
+const MAHISH_CHARGE_HEAD_HIGH := 0.40    # PROPOSAL, tiles above the line
+const MAHISH_CHARGE_HEAD_DIP := -0.10    # PROPOSAL, tiles below the line
+const MAHISH_CHARGE_HEAD_SET_TIME := 0.3
+## The korvai abandonment trigger (PROPOSAL): past this range, after
+## at least one contact, he abandons the phrase to the scheduler's
+## suspension terms.
+const MAHISH_KORVAI_FLEE_RANGE := 3.4   # PROPOSAL
+## His kit records (game/data/move_kit.json): the shipped bloom and
+## ring themselves, per-owner teaching variants that differ only in
+## cast_time, and his pillar (the generic ford_pillar at radius 1.5,
+## PROPOSAL; the generic record's 1.2 is untouched).
+const MAHISH_BLOOM_ID := "ember_bloom"
+const MAHISH_BLOOM_TEACHING_ID := "ember_bloom_mahish_teaching"
+const MAHISH_RING_ID := "kolam_ring"
+const MAHISH_RING_TEACHING_ID := "kolam_ring_mahish_teaching"
+const MAHISH_PILLAR_ID := "ford_pillar_mahish"

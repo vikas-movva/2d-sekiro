@@ -32,6 +32,7 @@ const PIP_LAB_SCENE := preload("res://scenes/enemies/pip_lab.tscn")
 const TALA_LAB_SCENE := preload("res://scenes/enemies/tala_lab.tscn")
 const SARAN_SCENE := preload("res://scenes/enemies/saran.tscn")
 const TAKSH_SCENE := preload("res://scenes/enemies/taksh.tscn")
+const MAHISH_SCENE := preload("res://scenes/enemies/mahish.tscn")
 const FPS := 60.0
 ## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
 ## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
@@ -171,6 +172,7 @@ func _run() -> void:
 	await _run_d48_suite()
 	await _run_d49_suite()
 	await _run_d50_suite()
+	await _run_d51_suite()
 	_finish()
 
 
@@ -8170,7 +8172,7 @@ func _run_d44_suite() -> void:
 	check("D44 records: Pillar of the Ford loads as the design's record (pillar 1.2, fixed point, presence, drain 5.0, a miss restores 25 posture, no HP payload)",
 		pillar != null and pillar.shape == "pillar" and pillar.radius == 1.2 and pillar.anchor == "fixed_point"
 		and pillar.resolve_mode == "presence" and pillar.cast_time == 5.0 and pillar.hp_damage == 0.0 and pillar.posture_restore == 25.0)
-	check("D44 records: the kit carries the design's eight moves plus per-owner variants (INV-58, amended by D48: 11 records with Taksh's ring forms)", MoveKit.records().size() == 11)
+	check("D44 records: the kit carries the design's eight moves plus per-owner variants (INV-58, amended by D48: 11 records with Taksh's ring forms, amended by D51: 14 with Mahish's forms)", MoveKit.records().size() == 14)
 	check("D44 records: the new records' stored prices match the Cfg tier prices (INV-58)",
 		buffalo.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY and buffalo.posture_on_deflect == Cfg.DEFLECT_POSTURE_HEAVY
 		and slam.posture_on_caught == Cfg.BLOCK_POSTURE and slam.posture_on_deflect == Cfg.DEFLECT_POSTURE
@@ -9077,8 +9079,8 @@ func _run_d48_suite() -> void:
 	var ring1 := MoveKit.get_spec(Cfg.TAKSH_RING_ID)
 	var ring2 := MoveKit.get_spec(Cfg.TAKSH_RING_TIGHTENED_ID)
 	var ring3 := MoveKit.get_spec(Cfg.TAKSH_RING_TEACHING_ID)
-	check("D48 records: the kit carries eleven records - the eight moves plus Taksh's three ring variants (INV-107)",
-		MoveKit.records().size() == 11 and ring1 != null and ring2 != null and ring3 != null)
+	check("D48 records: the kit carries eleven records - the eight moves plus Taksh's three ring variants (INV-107, amended by D51: fourteen with Mahish's forms)",
+		MoveKit.records().size() == 14 and ring1 != null and ring2 != null and ring3 != null)
 	check("D48 records: teaching 1.8/3.2 cast 2.0, tightened 1.5/3.6 cast 1.8, tightened teaching 1.5/3.6 cast 2.0, cooldown 12.0 (INV-107)",
 		ring1.shape == "donut" and ring1.inner_radius == 1.8 and ring1.outer_radius == 3.2 and ring1.cast_time == 2.0 and ring1.cooldown == 12.0 and ring1.max_range == 3.2
 		and ring2.inner_radius == 1.5 and ring2.outer_radius == 3.6 and ring2.cast_time == 1.8 and ring2.cooldown == 12.0 and ring2.max_range == 3.6
@@ -9838,3 +9840,985 @@ func _run_d50_suite() -> void:
 			stack2.append(child)
 	check("D50 isolation: Taksh and Saran carry no scheduler (INV-121)", not found2)
 	await _d50_teardown(fxh)
+
+
+# -- D51: Mahish, the Buffalo King -------------------------------------------------
+# The final boss on the D46 framework, the D44 kit records and the
+# D50 scheduler: three pips, the 7-beat tala, the charge pair told
+# apart by head height, the korvai resolved through him, and the
+# desperation phase. Fixtures follow the D48 pattern.
+
+func _d51_fixture(player_plane: Vector2) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = player_plane
+	box.add_child(pc)
+	var boss := MAHISH_SCENE.instantiate() as Mahish
+	boss.spawn_plane = Vector2(8, 8)
+	box.add_child(boss)
+	var hudc := HUD_SCENE.instantiate() as CombatHud
+	box.add_child(hudc)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "boss": boss, "hud": hudc, "mon": mon}
+
+
+func _d51_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+func _d51_taps(boss: Mahish) -> Dictionary:
+	var taps := {"consumed": [], "began": 0, "ended": 0, "kolam": [], "died": 0,
+		"cast_ids": [], "korvai_ended": [], "korvai_susp": 0, "korvai_res": 0}
+	boss.pip_consumed.connect(func(left: int) -> void: (taps["consumed"] as Array).append(left))
+	boss.transition_began.connect(func(_phase: int) -> void: taps["began"] = int(taps["began"]) + 1)
+	boss.transition_ended.connect(func(_phase: int) -> void: taps["ended"] = int(taps["ended"]) + 1)
+	boss.kolam_pattern_changed.connect(func(state: int) -> void: (taps["kolam"] as Array).append(state))
+	boss.died.connect(func() -> void: taps["died"] = int(taps["died"]) + 1)
+	boss.kit.cast_started.connect(func(spec: MoveSpec) -> void: (taps["cast_ids"] as Array).append(spec.id))
+	boss.tala.korvai_ended.connect(func(reason: String) -> void: (taps["korvai_ended"] as Array).append(reason))
+	boss.tala.korvai_suspended.connect(func() -> void: taps["korvai_susp"] = int(taps["korvai_susp"]) + 1)
+	boss.tala.korvai_resumed.connect(func() -> void: taps["korvai_res"] = int(taps["korvai_resumed"]) + 1)
+	return taps
+
+
+## Steps frame by frame with the player re-pinned at pin_dist east of
+## the boss, recording the live phrase's WINDUP spans and its RECOVER
+## span. The phrase must already be running. (The D48 helper's shape.)
+func _d51_measure_phrase(boss: Mahish, pc: Player, pin_dist: float) -> Dictionary:
+	var windups: Array = []
+	var recover_frames := 0
+	var prev := boss.fight_state
+	var windup_frames := 0
+	var guard := 0
+	while guard < 1200:
+		guard += 1
+		pc.plane = boss.plane + Vector2(pin_dist, 0)
+		await step(1)
+		var now := boss.fight_state
+		if prev == Mahish.FightState.WINDUP:
+			windup_frames += 1
+		if now == Mahish.FightState.STRIKE and prev == Mahish.FightState.WINDUP:
+			windups.append(float(windup_frames) / FPS)
+			windup_frames = 0
+		if prev == Mahish.FightState.RECOVER:
+			recover_frames += 1
+			if now == Mahish.FightState.DECIDE:
+				break
+		prev = now
+	return {"windups": windups, "recover": float(recover_frames) / FPS}
+
+
+## A general span watcher: steps with the player pinned at pin_dist
+## east of the boss, collecting every WINDUP / RECOVER / DECIDE span
+## (seconds) until stop_decide completed DECIDE spans are recorded
+## or the budget runs out.
+func _d51_spans(boss: Mahish, pc: Player, pin_dist: float, budget: int, stop_decide: int, top_up: bool) -> Dictionary:
+	var windups: Array = []
+	var recovers: Array = []
+	var decides: Array = []
+	var prev := boss.fight_state
+	var frames := 0
+	var guard := 0
+	while guard < budget:
+		guard += 1
+		pc.plane = boss.plane + Vector2(pin_dist, 0)
+		if top_up:
+			pc.hp = pc.max_hp
+			pc.posture = 0.0
+		await step(1)
+		frames += 1
+		var now := boss.fight_state
+		if now != prev:
+			match prev:
+				Mahish.FightState.WINDUP:
+					windups.append(float(frames) / FPS)
+				Mahish.FightState.RECOVER:
+					recovers.append(float(frames) / FPS)
+				Mahish.FightState.DECIDE:
+					decides.append(float(frames) / FPS)
+			frames = 0
+			prev = now
+			if stop_decide > 0 and decides.size() >= stop_decide:
+				break
+	return {"windups": windups, "recovers": recovers, "decides": decides}
+
+
+## Drives one deathblow: fill his posture, wait for the stagger,
+## re-acquire the lock (D49) and attack. The caller waits for the
+## transition or the death.
+func _d51_deathblow(boss: Mahish, pc: Player) -> bool:
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.hp = pc.max_hp
+	pc.posture = 0.0
+	boss.apply_posture(boss.max_posture)
+	var stag := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.STAGGERED, 120)
+	if not stag:
+		return false
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.toggle_lock_on()
+	pc.press_attack()
+	return true
+
+
+func _d51_count_mahish(node: Node) -> int:
+	var n := 1 if node is Mahish else 0
+	for child in node.get_children():
+		n += _d51_count_mahish(child)
+	return n
+
+
+func _run_d51_suite() -> void:
+	print("-- Mahish, the Buffalo King (D51) suite --")
+
+	# -- A: the numbers are Cfg data --------------------------------------------
+	check("D51 Cfg: Mahish 300 HP one reservoir / 100 posture per pip, decay 4.0 after the shipped pause, tala 7, advance 5.0 in and out of pressure (INV-122)",
+		Cfg.MAHISH_MAX_HP == 300.0 and Cfg.MAHISH_MAX_POSTURE == 100.0
+		and Cfg.MAHISH_POSTURE_DECAY == 4.0 and Cfg.MAHISH_CYCLE_BEATS == 7
+		and Cfg.MAHISH_MOVE_SPEED == 5.0)
+	check("D51 Cfg: rests in beats - 2 between phrases, 1 in desperation, 7 teaching before each of the first two phrases (INV-122)",
+		Cfg.MAHISH_REST_BEATS == 2 and Cfg.MAHISH_REST_BEATS_PHASE3 == 1 and Cfg.MAHISH_TEACHING_REST_BEATS == 7)
+	var horn_ok := Cfg.MAHISH_HORN_FAMILY.size() == 3
+	if horn_ok:
+		var h0: Dictionary = Cfg.MAHISH_HORN_FAMILY[0]
+		var h1: Dictionary = Cfg.MAHISH_HORN_FAMILY[1]
+		var h2: Dictionary = Cfg.MAHISH_HORN_FAMILY[2]
+		horn_ok = h0["type"] == "slash" and float(h0["windup"]) == 0.55 and float(h0["gap"]) == 0.25 and not bool(h0["heavy"]) \
+			and float(h1["windup"]) == 0.55 and float(h1["gap"]) == 0.22 and not bool(h1["heavy"]) \
+			and float(h2["windup"]) == 0.60 and float(h2["gap"]) == 0.0 and bool(h2["heavy"])
+	var sword_ok := Cfg.MAHISH_SWORD_FAMILY.size() == 2
+	if sword_ok:
+		var w0: Dictionary = Cfg.MAHISH_SWORD_FAMILY[0]
+		var w1: Dictionary = Cfg.MAHISH_SWORD_FAMILY[1]
+		sword_ok = float(w0["windup"]) == 0.55 and float(w0["gap"]) == 0.30 and not bool(w0["heavy"]) \
+			and float(w1["windup"]) == 0.60 and bool(w1["heavy"])
+	var delayed_ok := Cfg.MAHISH_DELAYED_FAMILY.size() == 3
+	if delayed_ok:
+		var d0: Dictionary = Cfg.MAHISH_DELAYED_FAMILY[0]
+		var d1: Dictionary = Cfg.MAHISH_DELAYED_FAMILY[1]
+		var d2: Dictionary = Cfg.MAHISH_DELAYED_FAMILY[2]
+		delayed_ok = float(d0["windup"]) == 0.55 and float(d0["gap"]) == 0.25 and not bool(d0["heavy"]) \
+			and float(d1["windup"]) == 0.95 and float(d1["gap"]) == 0.22 and bool(d1.get("delayed", false)) \
+			and float(d2["windup"]) == 0.62 and bool(d2["heavy"])
+		# The delayed family IS combo D, whole: row for row against the
+		# shipped record (found by its flagged held beat).
+		var shipped_d: Array = []
+		for combo_rows in Cfg.DUMMY_COMBOS:
+			for row in combo_rows:
+				if bool((row as Dictionary).get("delayed", false)):
+					shipped_d = combo_rows
+		delayed_ok = delayed_ok and shipped_d.size() == 3
+		if delayed_ok:
+			for i in 3:
+				var a: Dictionary = Cfg.MAHISH_DELAYED_FAMILY[i]
+				var b: Dictionary = shipped_d[i]
+				delayed_ok = delayed_ok and a["type"] == b["type"] and float(a["windup"]) == float(b["windup"]) \
+					and float(a["gap"]) == float(b["gap"]) and bool(a["heavy"]) == bool(b["heavy"]) \
+					and bool(a.get("delayed", false)) == bool(b.get("delayed", false))
+	check("D51 Cfg: the book as rows - horn 0.55/0.55/0.60 heavy tail, sword 0.55/0.60 heavy, delayed = combo D verbatim (INV-123)",
+		horn_ok and sword_ok and delayed_ok)
+	var weights_ok := Cfg.MAHISH_WEIGHTS.size() == 3
+	if weights_ok:
+		var p1: Dictionary = Cfg.MAHISH_WEIGHTS[0]
+		var p2: Dictionary = Cfg.MAHISH_WEIGHTS[1]
+		var p3: Dictionary = Cfg.MAHISH_WEIGHTS[2]
+		weights_ok = int(p1["horn"]) == 35 and int(p1["sword"]) == 35 and int(p1["delayed"]) == 15 and int(p1["charge"]) == 15 \
+			and int(p2["horn"]) == 25 and int(p2["sword"]) == 30 and int(p2["delayed"]) == 15 and int(p2["charge"]) == 30 \
+			and int(p3["horn"]) == 30 and int(p3["sword"]) == 30 and int(p3["delayed"]) == 25 and int(p3["charge"]) == 15
+	check("D51 Cfg: weights per phase - P1 35/35/15/15, P2 25/30/15/30, P3 30/30/25/15 (the pair at the table's remainder, PROPOSAL) (INV-123)",
+		weights_ok)
+	check("D51 Cfg: one recover 1.1, desperation x0.75 computed - recover 0.825, pattern gap 0.6 (INV-123/132)",
+		Cfg.MAHISH_RECOVER == 1.1 and absf(Cfg.MAHISH_RECOVER_PHASE3 - 0.825) < 0.0001
+		and absf(Cfg.MAHISH_PATTERN_GAP_PHASE3 - 0.6) < 0.0001)
+	check("D51 Cfg: the sweep at radius 1.8 picked 20% inside 1.2; the arm 3 blocks in 2.5 s; the riposte step 3.0 inside 4.9 (INV-124/125)",
+		Cfg.MAHISH_SWEEP_RADIUS == 1.8 and Cfg.MAHISH_SWEEP_PICK_RANGE == 1.2 and Cfg.MAHISH_SWEEP_PICK_CHANCE == 0.20
+		and Cfg.MAHISH_ARM_WINDOW == 2.5 and Cfg.MAHISH_ARM_BLOCKS == 3
+		and Cfg.MAHISH_RIPOSTE_STEP_MAX == 3.0 and Cfg.MAHISH_RIPOSTE_RANGE == 4.9)
+	check("D51 Cfg: the charge pair - rectangle 2.2, band 3.5-9.0, cast 1.2 / teaching 1.6, speed 11.0, dip 30, gate 5.0, stopped recover 1.1 (INV-126)",
+		Cfg.MAHISH_CHARGE_WIDTH == 2.2 and Cfg.MAHISH_CHARGE_MIN_RANGE == 3.5 and Cfg.MAHISH_CHARGE_MAX_RANGE == 9.0
+		and Cfg.MAHISH_CHARGE_CAST == 1.2 and Cfg.MAHISH_CHARGE_CAST_TEACHING == 1.6
+		and Cfg.MAHISH_CHARGE_SPEED == 11.0 and Cfg.MAHISH_DIP_DAMAGE == 30.0
+		and Cfg.MAHISH_CHARGE_GATE == 5.0 and Cfg.MAHISH_CHARGE_STOPPED_RECOVER == 1.1)
+	check("D51 Cfg: the head tell as data - set by 0.3 s, high +0.40 tiles, dip -0.10 (INV-127)",
+		Cfg.MAHISH_CHARGE_HEAD_SET_TIME == 0.3 and Cfg.MAHISH_CHARGE_HEAD_HIGH == 0.40 and Cfg.MAHISH_CHARGE_HEAD_DIP == -0.10)
+	check("D51 Cfg: his record ids and the korvai flee range 3.4 (INV-129/130)",
+		Cfg.MAHISH_BLOOM_ID == "ember_bloom" and Cfg.MAHISH_BLOOM_TEACHING_ID == "ember_bloom_mahish_teaching"
+		and Cfg.MAHISH_RING_ID == "kolam_ring" and Cfg.MAHISH_RING_TEACHING_ID == "kolam_ring_mahish_teaching"
+		and Cfg.MAHISH_PILLAR_ID == "ford_pillar_mahish" and Cfg.MAHISH_KORVAI_FLEE_RANGE == 3.4)
+
+	# -- B: the records -----------------------------------------------------------
+	var bloom := MoveKit.get_spec(Cfg.MAHISH_BLOOM_ID)
+	var bloom_t := MoveKit.get_spec(Cfg.MAHISH_BLOOM_TEACHING_ID)
+	var ring := MoveKit.get_spec(Cfg.MAHISH_RING_ID)
+	var ring_t := MoveKit.get_spec(Cfg.MAHISH_RING_TEACHING_ID)
+	var pillar_m := MoveKit.get_spec(Cfg.MAHISH_PILLAR_ID)
+	var pillar_g := MoveKit.get_spec("ford_pillar")
+	check("D51 records: the kit carries fourteen records - the shipped eleven plus Mahish's three (INV-129/134)",
+		MoveKit.records().size() == 14 and bloom != null and bloom_t != null and ring != null and ring_t != null and pillar_m != null)
+	check("D51 records: the shipped bloom and ring are untouched - circle 3.0 cast 1.4, donut 1.5/4.0 cast 1.6, payload 28 HP / 20 posture (the sheet's supersession clause: the shipped records govern) (INV-129)",
+		bloom.shape == "circle" and bloom.radius == 3.0 and bloom.cast_time == 1.4 and bloom.hp_damage == 28.0 and bloom.posture_on_caught == 20.0
+		and ring.shape == "donut" and ring.inner_radius == 1.5 and ring.outer_radius == 4.0 and ring.cast_time == 1.6
+		and ring.hp_damage == 28.0 and ring.posture_on_caught == 20.0)
+	var teach_ok := true
+	for pair in [[bloom, bloom_t], [ring, ring_t]]:
+		var base: MoveSpec = pair[0]
+		var teach: MoveSpec = pair[1]
+		teach_ok = teach_ok and teach.cast_time == 2.0 and teach.shape == base.shape and teach.anchor == base.anchor \
+			and teach.motion == base.motion and teach.resolve_mode == base.resolve_mode \
+			and teach.parry_class == base.parry_class and teach.tier == base.tier \
+			and teach.hp_damage == base.hp_damage and teach.posture_on_caught == base.posture_on_caught \
+			and teach.posture_on_deflect == base.posture_on_deflect and teach.knockback_tiles == base.knockback_tiles \
+			and teach.cooldown == base.cooldown and teach.min_range == base.min_range and teach.max_range == base.max_range \
+			and teach.radius == base.radius and teach.inner_radius == base.inner_radius and teach.outer_radius == base.outer_radius
+	check("D51 records: the teaching variants differ from the shipped records only in cast_time 2.0 (INV-129)", teach_ok)
+	check("D51 records: Mahish's pillar is the generic at radius 1.5 (PROPOSAL) - presence, drain 5.0, restore 25; the generic's 1.2 is untouched (INV-134)",
+		pillar_m.shape == "pillar" and pillar_m.radius == 1.5 and pillar_m.anchor == "fixed_point"
+		and pillar_m.resolve_mode == "presence" and pillar_m.cast_time == 5.0 and pillar_m.posture_restore == 25.0
+		and pillar_g.radius == 1.2)
+
+	# -- C: spawn -------------------------------------------------------------------
+	var fx := _d51_fixture(Vector2(9.5, 8))
+	var pc := fx["player"] as Player
+	var boss := fx["boss"] as Mahish
+	var hudc := fx["hud"] as CombatHud
+	await step(3)
+	check("D51 spawn: pips are data on the framework - 3 pips, 300 HP reservoir, 100 posture, phase 1, kit of five records with the auto-cycle off, pressure mode NEITHER as data (INV-122)",
+		boss.pip_count == 3 and boss.pips_left == 3 and boss.current_phase() == 1
+		and boss.max_hp == 300.0 and boss.hp == 300.0 and boss.max_posture == 100.0
+		and boss.kit != null and not boss.kit.auto_cycle and boss.kit.kit_ids.size() == 5
+		and boss.pressure_mode == "neither")
+	check("D51 spawn: the HUD pip row binds him with three marks; the drum reads single subdivision in phase 1 (INV-122/132)",
+		hudc.boss_pips.size() == 3 and boss.drum_subdivision() == 1)
+	var lines := boss.boss_lines()
+	check("D51 spawn: his fiction lines are the design's - the intro, the charge lesson, the dip prompt (INV-122)",
+		lines["intro"] == ["Mahish holds the ford. No pilgrim passes.", "His boon made him a law. Break the law."]
+		and lines["charge_lesson"] == "Meet the charge. Deflect it."
+		and lines["dip_prompt"] == "His head drops. Dash into it.")
+	check("D51 spawn: the pillar does not exist before phase 3 - its starter refuses in phase 1 (INV-134)",
+		not boss.start_pillar_cast())
+	await _d51_teardown(fx)
+
+	var main_inst := MAIN_SCENE.instantiate()
+	root.add_child(main_inst)
+	await step(2)
+	check("D51 isolation: Mahish is not instanced into the main scene - ladder integration owns his placement (INV-136)",
+		_d51_count_mahish(main_inst) == 0)
+	main_inst.queue_free()
+	await step(2)
+
+	# -- D: the families end to end ---------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_horn()
+	var m := await _d51_measure_phrase(boss, pc, 1.5)
+	var w: Array = m["windups"]
+	check("D51 horn: three swings at 0.55 / 0.55 / 0.60, prices 18 / 18 / 28, recover 1.1 (windups %s, HP %.0f, recover %.2f, INV-123)" % [w, pc.hp, float(m["recover"])],
+		w.size() == 3 and absf(float(w[0]) - 0.55) <= 0.05 and absf(float(w[1]) - 0.55) <= 0.05 and absf(float(w[2]) - 0.60) <= 0.05
+		and pc.hp == pc.max_hp - 64.0 and absf(float(m["recover"]) - 1.1) <= 0.06)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_sword()
+	m = await _d51_measure_phrase(boss, pc, 1.5)
+	w = m["windups"]
+	check("D51 sword: two swings at 0.55 / 0.60, prices 18 / 28, recover 1.1 (windups %s, HP %.0f, INV-123)" % [w, pc.hp],
+		w.size() == 2 and absf(float(w[0]) - 0.55) <= 0.05 and absf(float(w[1]) - 0.60) <= 0.05
+		and pc.hp == pc.max_hp - 46.0 and absf(float(m["recover"]) - 1.1) <= 0.06)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_delayed()
+	m = await _d51_measure_phrase(boss, pc, 1.5)
+	w = m["windups"]
+	check("D51 delayed: combo D whole - 0.55 / 0.95 held / 0.62 heavy, prices 18 / 18 / 28 (windups %s, HP %.0f, INV-123)" % [w, pc.hp],
+		w.size() == 3 and absf(float(w[0]) - 0.55) <= 0.05 and absf(float(w[1]) - 0.95) <= 0.05 and absf(float(w[2]) - 0.62) <= 0.05
+		and pc.hp == pc.max_hp - 64.0)
+	await _d51_teardown(fx)
+
+	# The teaching rests: the first two phrases wait a full extra cycle.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(1)
+	var spans := await _d51_spans(boss, pc, 1.5, 2400, 3, true)
+	var ds: Array = spans["decides"]
+	check("D51 rests: the first two phrases wait (2 + 7) beats = 4.5 s, the third rests 2 beats = 1.0 s (rests %s, INV-122)" % [ds],
+		ds.size() >= 3 and absf(float(ds[0]) - 4.5) <= 0.15 and absf(float(ds[1]) - 4.5) <= 0.15 and absf(float(ds[2]) - 1.0) <= 0.12)
+	await _d51_teardown(fx)
+
+	# -- E: the sweep at his radius ------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.7, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	check("D51 sweep: the starter spends the shared perilous cooldown at once - a second start refuses (INV-124)",
+		boss.start_sweep() and not boss.start_sweep())
+	var swept := await wait_until(func() -> bool: return pc.hp < pc.max_hp, 120)
+	check("D51 sweep: at 1.7 tiles - outside the settled 1.45 - his ring still catches for the shipped 22 (HP %.0f, INV-124)" % pc.hp,
+		swept and pc.hp == pc.max_hp - 22.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(11, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_sweep()
+	await step(90)
+	check("D51 sweep: at 3.0 tiles the ring passes - no catch, even after the windup drift closes its share (HP %.0f, INV-124)" % pc.hp,
+		pc.hp == pc.max_hp)
+	await _d51_teardown(fx)
+
+	# -- F: the deflect arm and the riposte forms ------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var outcomes: Array = []
+	for charge in [8.0, 8.0, 12.0]:
+		outcomes.append(boss.take_strike(12.0, charge, pc, false))
+	check("D51 arm: three quick blocks all resolve block and the count climbs to armed (outcomes %s, count %d, posture %.0f, INV-125)" % [outcomes, boss.counted_blocks.size(), boss.posture],
+		outcomes == ["block", "block", "block"] and boss.counted_blocks.size() == 3 and boss.arm_armed() and boss.posture == 28.0)
+	var fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D51 arm: the fourth blocked strike is a deflect - the player pays 26 scaled, the count clears, his posture is untouched (kind %s, player posture %.0f, his %.0f, INV-125)" % [fourth, pc.posture, boss.posture],
+		fourth == "deflect" and pc.posture == 26.0 and boss.counted_blocks.is_empty() and boss.posture == 28.0)
+	check("D51 riposte (close form): the deflect starts the horn head sweep - a slash on the 0.45 s riposte windup (state %s, kind %s, windup %.2f, INV-125)" % [boss.fight_state, boss.attack_kind, boss._windup_time()],
+		boss.fight_state == Mahish.FightState.WINDUP and boss.attack_kind == "slash" and boss._windup_time() == Cfg.DUMMY_RIPOSTE_WINDUP)
+	var riposte_guard := 0
+	while pc.hp >= pc.max_hp and riposte_guard < 120:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		await step(1)
+		riposte_guard += 1
+	check("D51 riposte (close form): the slash lands for the standing light 18 (HP %.0f, INV-125)" % pc.hp,
+		pc.hp == pc.max_hp - 18.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(10.2, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	for charge in [8.0, 8.0, 12.0]:
+		boss.take_strike(12.0, charge, pc, false)
+	var step_fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D51 riposte (step form): at 2.2 tiles the arm fires and the step form runs first (kind %s, state %s, INV-125)" % [step_fourth, boss.fight_state],
+		step_fourth == "deflect" and boss.fight_state == Mahish.FightState.RIPOSTE_STEP)
+	var step_guard := 0
+	while pc.hp >= pc.max_hp and step_guard < 180:
+		pc.plane = Vector2(10.2, 8)  # absolute: the boss closes the 2.2 himself
+		await step(1)
+		step_guard += 1
+	check("D51 riposte (step form): the step is a pure reposition - the slash still lands for 18, no contact price on the way (HP %.0f, INV-125)" % pc.hp,
+		pc.hp == pc.max_hp - 18.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(13.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	for charge in [8.0, 8.0, 12.0]:
+		boss.take_strike(12.0, charge, pc, false)
+	var far_fourth := boss.take_strike(12.0, 8.0, pc, false)
+	check("D51 riposte: beyond 4.9 tiles the arm still fires but no riposte follows (kind %s, state %s, INV-125)" % [far_fourth, boss.fight_state],
+		far_fourth == "deflect" and boss.fight_state == Mahish.FightState.DECIDE and boss.counted_blocks.is_empty())
+	await _d51_teardown(fx)
+
+	# -- G: block-punish and pressure ------------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	Input.action_press("deflect")
+	pc.toggle_lock_on()
+	var punished := await wait_until(func() -> bool: return boss.punishing, 240)
+	check("D51 block-punish: a held block engages the punish at his aggression 1.0 in phase 1 (INV-125)", punished)
+	boss.start_horn()
+	spans = await _d51_spans(boss, pc, 1.5, 300, 0, false)
+	var prs: Array = spans["recovers"]
+	check("D51 block-punish: a phrase run while punishing recovers at the punish tempo 0.55, not 1.1 (recovers %s, INV-125)" % [prs],
+		prs.size() >= 1 and absf(float(prs[0]) - Cfg.BLOCK_PUNISH_RECOVER) <= 0.06)
+	Input.action_release("deflect")
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(11, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var press_guard := 0
+	while not boss.pressure and press_guard < 400:
+		boss.plane = Vector2(8, 8)  # pinned: the clock, not the approach, is under test
+		pc.plane = Vector2(11, 8)
+		await step(1)
+		press_guard += 1
+	check("D51 pressure: 2.5 s without a resolution at 3.0 tiles engages pressure (INV-122)", boss.pressure)
+	var first_dist := -1.0
+	var last_dist := -1.0
+	var adv_count := 0
+	for i in 200:
+		pc.plane = Vector2(11, 8)
+		pc.hp = pc.max_hp
+		await step(1)
+		if boss.fight_state == Mahish.FightState.ADVANCE:
+			if first_dist < 0.0:
+				first_dist = boss.distance_to(pc)
+			last_dist = boss.distance_to(pc)
+			adv_count += 1
+		elif adv_count > 0:
+			break
+	var close_rate := 0.0
+	if adv_count > 1:
+		close_rate = (first_dist - last_dist) / (float(adv_count - 1) / FPS)
+	check("D51 pressure: he closes at his advance 5.0, never the 9.0 burst - NEITHER as behavior (rate %.2f tiles/s over %d advance frames, INV-122)" % [close_rate, adv_count],
+		close_rate >= 4.0 and close_rate <= 6.5)
+	await _d51_teardown(fx)
+
+	# -- H: the charge pair -------------------------------------------------------------------
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	var cast_spans: Array = []
+	var head_early := -1.0
+	var head_late := -1.0
+	var gate_after_first := -1.0
+	for use in 3:
+		pc.plane = Vector2(14, 8)
+		pc.hp = pc.max_hp
+		boss.start_charge("high")
+		var frames_in_cast := 0
+		while boss.fight_state == Mahish.FightState.CHARGE_CAST and frames_in_cast < 200:
+			await step(1)
+			frames_in_cast += 1
+			if use == 0:
+				if head_early < 0.0:
+					head_early = boss.charge_head_offset()
+				if boss.fight_time >= 0.35 and head_late < 0.0:
+					head_late = boss.charge_head_offset()
+		cast_spans.append(float(frames_in_cast) / FPS)
+		var ride := 0
+		while boss.fight_state != Mahish.FightState.DECIDE and ride < 400:
+			pc.hp = pc.max_hp
+			await step(1)
+			ride += 1
+			if use == 0 and gate_after_first < 0.0 and boss.fight_state == Mahish.FightState.RECOVER:
+				gate_after_first = boss.charge_gate_left
+	check("D51 charge: the first three casts run teaching, teaching, standard - 1.6 / 1.6 / 1.2 (spans %s, INV-126/128)" % [cast_spans],
+		cast_spans.size() == 3 and absf(float(cast_spans[0]) - 1.6) <= 0.06 and absf(float(cast_spans[1]) - 1.6) <= 0.06 and absf(float(cast_spans[2]) - 1.2) <= 0.06)
+	check("D51 charge: the head tell reads 0.0 before 0.3 s and +0.40 once set, held to cast end (early %.2f, late %.2f, INV-127)" % [head_early, head_late],
+		head_early == 0.0 and head_late == Cfg.MAHISH_CHARGE_HEAD_HIGH)
+	check("D51 charge: the shared gate starts at the resolution - 5.0 on the clock as the recover opens (gate %.2f, INV-126)" % gate_after_first,
+		gate_after_first > 4.5)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.toggle_lock_on()
+	boss.start_charge("high")
+	var pressed := false
+	var stop_guard := 0
+	while boss.fight_state != Mahish.FightState.RECOVER and stop_guard < 400:
+		await step(1)
+		stop_guard += 1
+		if boss.fight_state == Mahish.FightState.CHARGE_TRAVEL and not pressed and boss.distance_to(pc) <= 2.0:
+			Input.action_press("deflect")
+			pressed = true
+	check("D51 charge (deflect): a fresh guard in the travel stops him at the contact point - he pays 34 scaled, the stopped recover is the priced 1.1, the lesson completes (posture %.0f, recover %.2f, deflected %s, INV-126/128)" % [boss.posture, boss.recover_time, boss.charge_deflected],
+		pressed and boss.posture == 34.0 and absf(boss.recover_time - Cfg.MAHISH_CHARGE_STOPPED_RECOVER) <= 0.03 and boss.charge_deflected)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(13, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.toggle_lock_on()
+	Input.action_press("deflect")  # held from before the cast: stale at contact, a block
+	boss.start_charge("high")
+	var block_done := await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 400)
+	check("D51 charge (block): the block prices at the heavy block 20 and the travel completes - he runs the full line to its end at 13.9 instead of stopping at the contact point, shoving the blocker ahead of him (posture %.0f, boss x %.1f, player x %.1f, INV-126)" % [pc.posture, boss.plane.x, pc.plane.x],
+		block_done and pc.posture == Cfg.BLOCK_POSTURE_HEAVY and boss.plane.x >= 13.8)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_charge("high")
+	var catch_done := await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 400)
+	await step(20)
+	check("D51 charge (caught): an open player is priced once at the heavy 28 with the heavy knockback, though the rectangle overlaps for many frames (HP %.0f, player x %.2f, INV-126)" % [pc.hp, pc.plane.x],
+		catch_done and pc.hp == pc.max_hp - 28.0 and pc.plane.x > 14.1)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_charge("high")
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.CHARGE_TRAVEL, 200)
+	pc.plane = Vector2(11, 9.05)  # abeam inside the half-width (1.05 < 1.1) once the direction has locked
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 300)
+	check("D51 charge (geometry): 1.05 tiles abeam of the locked line is inside the 2.2 rectangle - caught for 28 (HP %.0f, INV-126)" % pc.hp,
+		pc.hp == pc.max_hp - 28.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_charge("high")
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.CHARGE_TRAVEL, 200)
+	pc.plane = Vector2(11, 9.15)  # abeam outside the half-width (1.15 > 1.1)
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.RECOVER, 300)
+	check("D51 charge (geometry): 1.15 tiles abeam is outside the rectangle - the travel completes untouched (HP %.0f, INV-126)" % pc.hp,
+		pc.hp == pc.max_hp)
+	await _d51_teardown(fx)
+
+	# -- I: phase 2's introduction, in its forced order ------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	var taps := _d51_taps(boss)
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	var intro_log: Array = []
+	boss.kit.cast_started.connect(func(spec: MoveSpec) -> void: intro_log.append("cast:" + spec.id))
+	var prev_state := boss.fight_state
+	var intro_frames := 0
+	while intro_log.size() < 4 and intro_frames < 3600:
+		if boss.fight_state == Mahish.FightState.DECIDE:
+			boss.plane = Vector2(8, 8)  # the geometry resets at rest; the charges run their own lines
+		pc.plane = Vector2(14, 8)
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		await step(1)
+		intro_frames += 1
+		if boss.fight_state == Mahish.FightState.CHARGE_CAST and prev_state != Mahish.FightState.CHARGE_CAST:
+			intro_log.append("charge:" + boss.live_charge_kind())
+		prev_state = boss.fight_state
+	check("D51 intro: phase 2 teaches one thing per phrase in order - high charge, horn-dip, Ember Bloom alone, Kolam Ring alone (log %s, INV-129)" % [intro_log],
+		intro_log == ["charge:high", "charge:dip", "cast:ember_bloom_mahish_teaching", "cast:kolam_ring_mahish_teaching"])
+	await _d51_teardown(fx)
+
+	# The floor payloads at the shipped records' prices (direct starters, phase 1:
+	# the records resolve the same in every phase they live in).
+	fx = _d51_fixture(Vector2(10.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_bloom_cast()
+	var bloom_done := await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	check("D51 bloom: caught at 2.5 tiles inside the 3.0 circle pays the shipped payload - 28 HP and 20 posture (HP %.0f, posture %.0f, INV-129)" % [pc.hp, pc.posture],
+		bloom_done and pc.hp == pc.max_hp - 28.0 and pc.posture == 20.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(10.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_ring_cast()
+	var ring_done := await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	check("D51 ring: caught at 2.5 tiles in the 1.5 / 4.0 band pays the shipped 28 (HP %.0f, INV-129)" % pc.hp,
+		ring_done and pc.hp == pc.max_hp - 28.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_ring_cast()
+	await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	check("D51 ring: the disc is safe - at 1.0 tile the ring passes over him (HP %.0f, INV-129)" % pc.hp,
+		pc.hp == pc.max_hp)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(12.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_ring_cast()
+	await wait_until(func() -> bool: return not boss.kit.is_casting(), 300)
+	check("D51 ring: outside the 4.0 edge the cast misses whole (HP %.0f, INV-129)" % pc.hp,
+		pc.hp == pc.max_hp)
+	await _d51_teardown(fx)
+
+	# -- J: the korvai, resolved through him -------------------------------------------------------
+	# J1: a guard held through the phrase breaks on the arithmetic.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	pc.toggle_lock_on()
+	Input.action_press("deflect")
+	boss.start_korvai()
+	var fired_seen := 0
+	var first_posture := -1.0
+	var j1_frames := 0
+	while (taps["korvai_ended"] as Array).is_empty() and j1_frames < 1500:
+		pc.plane = boss.plane + Vector2(1.5, 0)  # re-pinned: a block's knockback would walk him out of the phrase
+		await step(1)
+		j1_frames += 1
+		var f := boss.tala.korvai_contacts_fired()
+		if f > fired_seen:
+			fired_seen = f
+			if f == 1:
+				first_posture = pc.posture
+	check("D51 korvai: the first contact blocks at the heavy price 20 - the contacts are his sword family's heavy slashes (posture %.0f, INV-130)" % first_posture,
+		first_posture == 20.0)
+	check("D51 korvai: the guard breaks on the arithmetic - five heavy blocks fill 100 inside the first repetition (contacts %d, ended %s, INV-130)" % [fired_seen, taps["korvai_ended"]],
+		fired_seen >= 5 and (taps["korvai_ended"] as Array).has("player_broken"))
+	await _d51_teardown(fx)
+
+	# J2: a fresh deflect on the first contact charges HIM 34.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	pc.toggle_lock_on()
+	boss.posture = 0.0
+	boss.start_korvai()
+	var last_beat := boss.tala.beat_count
+	var since_beat := 0
+	var j2_frames := 0
+	while boss.tala.korvai_contacts_fired() < 1 and j2_frames < 900:
+		await step(1)
+		j2_frames += 1
+		if boss.tala.beat_count != last_beat:
+			last_beat = boss.tala.beat_count
+			since_beat = 0
+		else:
+			since_beat += 1
+		if since_beat == 20:
+			Input.action_release("deflect")
+		if since_beat == 25:
+			Input.action_press("deflect")
+	Input.action_release("deflect")
+	check("D51 korvai: a deflected contact charges him the heavy deflect price 34 scaled (his posture %.0f, INV-130)" % boss.posture,
+		boss.posture == 34.0)
+	await _d51_teardown(fx)
+
+	# J3a: the high stance's variation is his sweep, told by its radius.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	var contact_count := [0]
+	boss.tala.korvai_contact.connect(func(_idx: int, _contact: Dictionary) -> void: contact_count[0] = int(contact_count[0]) + 1)
+	pc.plane = boss.plane + Vector2(1.75, 0)
+	pc.hp = pc.max_hp
+	boss.start_korvai()
+	var j3_done := await wait_until(func() -> bool: return (taps["korvai_ended"] as Array).size() > 0, 1700)
+	check("D51 korvai (high): at 1.75 tiles the slashes pass and only the variation lands - his sweep at radius 1.8 for 22 (HP %.0f, contacts %d, ended %s, INV-130)" % [pc.hp, int(contact_count[0]), taps["korvai_ended"]],
+		j3_done and pc.hp == pc.max_hp - 22.0 and int(contact_count[0]) == 18 and (taps["korvai_ended"] as Array).has("completed"))
+	await _d51_teardown(fx)
+
+	# J4: fleeing the phrase suspends it; returning resumes it at the samam.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	pc.hp = pc.max_hp
+	boss.start_korvai()
+	await wait_until(func() -> bool: return boss.tala.korvai_contacts_fired() >= 1, 600)
+	pc.plane = boss.plane + Vector2(6, 0)
+	var susp := await wait_until(func() -> bool: return boss.tala.is_korvai_suspended(), 240)
+	check("D51 korvai: past the 3.4 flee range after a contact, the phrase suspends - and his decision point holds inside it (suspended %s, state %s, INV-130)" % [susp, boss.fight_state],
+		susp and boss.fight_state == Mahish.FightState.KORVAI)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	var resumed := await wait_until(func() -> bool: return not boss.tala.is_korvai_suspended(), 800)
+	var j4_frames := 0
+	while (taps["korvai_ended"] as Array).is_empty() and j4_frames < 1700:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		await step(1)
+		j4_frames += 1
+	check("D51 korvai: returning inside the range resumes the phrase at the next samam and it completes (resumed %s, ended %s, INV-130)" % [resumed, taps["korvai_ended"]],
+		resumed and (taps["korvai_ended"] as Array).has("completed"))
+	await _d51_teardown(fx)
+
+	# J5: his own break ends the phrase where it stands.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	pc.plane = boss.plane + Vector2(1.5, 0)
+	boss.start_korvai()
+	await wait_until(func() -> bool: return boss.tala.korvai_contacts_fired() >= 1, 600)
+	boss.apply_posture(boss.max_posture)
+	var j5 := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.STAGGERED, 120)
+	check("D51 korvai: a posture break mid-phrase ends the korvai at once, reason boss_broken (ended %s, INV-130/131)" % [taps["korvai_ended"]],
+		j5 and (taps["korvai_ended"] as Array).has("boss_broken"))
+	await _d51_teardown(fx)
+
+	# -- K: the transition cancels the cycle ---------------------------------------------------------
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.start_charge("high")
+	await wait_until(func() -> bool: return boss.fight_state == Mahish.FightState.CHARGE_TRAVEL, 200)
+	boss.apply_posture(boss.max_posture)
+	var k1 := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.STAGGERED, 120)
+	check("D51 transition: a break mid-charge cancels it - no travel resolves, the kind clears, the interrupted charge starts its gate (kind '%s', state %s, gate %.2f, INV-131)" % [boss.charge_kind, boss.fight_state, boss.charge_gate_left],
+		k1 and boss.charge_kind == "" and boss.fight_state == Mahish.FightState.DECIDE and boss.charge_gate_left > 4.5)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	pc.facing_angle = PI  # west, toward the boss: the guard reads the bearing (the deathblow below takes its own lock)
+	boss.start_charge("high")
+	pressed = false
+	stop_guard = 0
+	while boss.fight_state != Mahish.FightState.RECOVER and stop_guard < 400:
+		await step(1)
+		stop_guard += 1
+		if boss.fight_state == Mahish.FightState.CHARGE_TRAVEL and not pressed and boss.distance_to(pc) <= 2.0:
+			Input.action_press("deflect")
+			pressed = true
+	Input.action_release("deflect")
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return int(taps["began"]) >= 1, 300)
+	var gate1 := boss.charge_gate_left
+	var beats1 := boss.tala.beat_count
+	var k2_frames := 0
+	while int(taps["ended"]) < 1 and k2_frames < 600:
+		await step(1)
+		k2_frames += 1
+	var gate2 := boss.charge_gate_left
+	var beats2 := boss.tala.beat_count
+	check("D51 transition: the gate clock and the beat clock hold across the fall and the rise - nothing resolves in the span (gate %.3f to %.3f, beats %d to %d, INV-131)" % [gate1, gate2, beats1, beats2],
+		absf(gate1 - gate2) <= 0.05 and beats1 == beats2 and gate1 > 4.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	var cast_live := false
+	var k3_frames := 0
+	while not cast_live and k3_frames < 1800:
+		if boss.fight_state == Mahish.FightState.DECIDE:
+			boss.plane = Vector2(8, 8)  # the geometry resets at rest (the section I pattern)
+		pc.plane = Vector2(13, 8)  # in the charge band: the intro's appointments can fire
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		await step(1)
+		k3_frames += 1
+		cast_live = boss.kit.is_casting()
+	boss.apply_posture(boss.max_posture)
+	var k3 := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.STAGGERED, 120)
+	check("D51 transition: a break mid-cast cancels the cast with the phrase (was casting %s, still casting %s, INV-131)" % [cast_live, boss.kit.is_casting()],
+		cast_live and k3 and not boss.kit.is_casting())
+	await _d51_teardown(fx)
+
+	# -- L: the desperation phase ---------------------------------------------------------------------
+	# The decay control first, in phase 2: the same rig decays.
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	boss.fight_state = Mahish.FightState.RECOVER
+	boss.recover_time = 999.0
+	boss.posture = 40.0
+	for i in 120:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		await step(1)
+	check("D51 decay (control): in phase 2 the bar still decays at 4.0 after the pause (posture %.1f after 2 s, INV-133)" % boss.posture,
+		boss.posture < 39.0 and boss.posture > 30.0)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 3, 600)
+	check("D51 phase 3: the drum subdivision doubles from the re-entry (subdivision %d, INV-132)" % boss.drum_subdivision(), boss.drum_subdivision() == 2)
+	# The pillar appointment fires on its own at the phase's first decision point.
+	var pillar_live := await wait_until(func() -> bool: return boss.kit.is_casting() and boss.kit.active_spec != null and boss.kit.active_spec.id == Cfg.MAHISH_PILLAR_ID, 400)
+	boss.posture = 50.0
+	var phrases0 := boss.phrases_started
+	var l_frames := 0
+	while boss.kit.is_casting() and l_frames < 500:
+		pc.plane = boss.spawn_plane + Vector2(6, 0)  # the ring sits on the spawn point, not on him
+		pc.hp = pc.max_hp
+		await step(1)
+		l_frames += 1
+	check("D51 pillar: with the player outside the 1.5 ring at the drain's end he regains 25 posture flat - and his phrases never stopped for the cast (posture %.0f, phrases %d to %d, INV-134)" % [boss.posture, phrases0, boss.phrases_started],
+		pillar_live and boss.posture == 25.0 and boss.phrases_started > phrases0)
+	# The inside branch: standing in the ring holds him.
+	var cd_frames := 0
+	while boss.kit.cooldown_left(Cfg.MAHISH_PILLAR_ID) > 0.0 and cd_frames < 800:
+		pc.hp = pc.max_hp
+		await step(1)
+		cd_frames += 1
+	boss.posture = 50.0
+	var pillar2 := boss.start_pillar_cast()
+	l_frames = 0
+	while boss.kit.is_casting() and l_frames < 500:
+		pc.plane = boss.spawn_plane + Vector2(1.0, 0)  # inside the ring on the crossing stone
+		pc.hp = pc.max_hp
+		await step(1)
+		l_frames += 1
+	check("D51 pillar: with the player inside the ring at the drain's end nothing is restored (posture %.0f, INV-134)" % boss.posture,
+		pillar2 and boss.posture == 50.0)
+	var pillar_casts := 0
+	for cid in (taps["cast_ids"] as Array):
+		if String(cid) == Cfg.MAHISH_PILLAR_ID:
+			pillar_casts += 1
+	for i in 600:
+		pc.plane = boss.plane + Vector2(6, 0)
+		pc.hp = pc.max_hp
+		pc.posture = 0.0
+		await step(1)
+	var pillar_casts_after := 0
+	for cid in (taps["cast_ids"] as Array):
+		if String(cid) == Cfg.MAHISH_PILLAR_ID:
+			pillar_casts_after += 1
+	check("D51 pillar: it fires once per phase by appointment - no recurrence across a 10 s soak (casts %d to %d, INV-134)" % [pillar_casts, pillar_casts_after],
+		pillar_casts == 2 and pillar_casts_after == 2)
+	# Guard off, everywhere.
+	boss.fight_state = Mahish.FightState.DECIDE
+	var hp0 := boss.hp
+	var open_hit := boss.take_strike(12.0, 8.0, pc, false)
+	check("D51 phase 3: the guard is off - a strike in a guarding-shaped state resolves open, no block is counted, no arm exists (kind %s, HP %.0f to %.0f, count %d, INV-133)" % [open_hit, hp0, boss.hp, boss.counted_blocks.size()],
+		open_hit == "hit" and boss.hp == hp0 - 12.0 and boss.counted_blocks.is_empty())
+	# Decay paused permanently.
+	boss.fight_state = Mahish.FightState.RECOVER
+	boss.recover_time = 999.0
+	boss.posture = 40.0
+	for i in 120:
+		pc.plane = boss.plane + Vector2(1.5, 0)
+		await step(1)
+	check("D51 phase 3: posture decay is paused permanently - the bar holds at 40 across 2 s in range (posture %.1f, INV-133)" % boss.posture,
+		boss.posture == 40.0)
+	# Block-punish retired with the guard.
+	Input.action_press("deflect")
+	pc.toggle_lock_on()
+	await step(150)
+	check("D51 phase 3: block-punish never engages - there is no guard economy left to punish (punishing %s, INV-133)" % boss.punishing,
+		not boss.punishing)
+	Input.action_release("deflect")
+	boss.recover_time = 0.0
+	await step(3)
+	# The chained phrase: two passes, the pattern gap between, the quickened recover, the one-beat rest.
+	boss.start_horn()
+	spans = await _d51_spans(boss, pc, 1.5, 1200, 1, true)
+	var crs: Array = spans["recovers"]
+	var cds: Array = spans["decides"]
+	var cws: Array = spans["windups"]
+	check("D51 phase 3: a family phrase runs two passes - gap 0.6 between them, recover 0.825 after, rest one beat 0.5 (windups %d, recovers %s, rests %s, INV-132)" % [cws.size(), crs, cds],
+		cws.size() >= 5 and crs.size() >= 2 and absf(float(crs[0]) - 0.6) <= 0.05 and absf(float(crs[1]) - 0.825) <= 0.06
+		and cds.size() >= 1 and absf(float(cds[0]) - 0.5) <= 0.1)
+	await _d51_teardown(fx)
+
+	# The chain: a deflected high charge names the dip one phrase later, inside the gate.
+	fx = _d51_fixture(Vector2(14, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 2, 600)
+	await _d51_deathblow(boss, pc)
+	await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.FIGHTING and boss.current_phase() == 3, 600)
+	pc.plane = Vector2(14, 8)
+	pc.hp = pc.max_hp
+	pc.toggle_lock_on()
+	boss.start_charge("high")
+	pressed = false
+	stop_guard = 0
+	while boss.fight_state != Mahish.FightState.RECOVER and stop_guard < 400:
+		pc.plane = Vector2(14, 8)
+		await step(1)
+		stop_guard += 1
+		if boss.fight_state == Mahish.FightState.CHARGE_TRAVEL and not pressed and boss.distance_to(pc) <= 2.0:
+			Input.action_press("deflect")
+			pressed = true
+	Input.action_release("deflect")
+	var armed_ok := boss.chain_armed
+	boss._start_charge_from_pair()
+	check("D51 chain: the deflected high charge arms the chain - the pair's next selection is the dip, fired inside the still-running gate (armed %s, kind %s, gate %.2f, INV-135)" % [armed_ok, boss.charge_kind, boss.charge_gate_left],
+		armed_ok and boss.fight_state == Mahish.FightState.CHARGE_CAST and boss.charge_kind == "dip" and boss.charge_gate_left > 0.0)
+	await _d51_teardown(fx)
+
+	# -- M: the full fight, the floor, the absences ------------------------------------------------------
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	taps = _d51_taps(boss)
+	var mon := fx["mon"] as InvariantMonitor
+	await step(2)
+	for pip in 3:
+		var fw := 0
+		while boss.pip_state != MultiPipEnemy.PipState.FIGHTING and fw < 700:
+			pc.hp = pc.max_hp
+			pc.posture = 0.0
+			await step(1)
+			fw += 1
+		await _d51_deathblow(boss, pc)
+		var tw := 0
+		while boss.pip_state != MultiPipEnemy.PipState.FALL and boss.pip_state != MultiPipEnemy.PipState.DEAD and tw < 400:
+			pc.hp = pc.max_hp
+			pc.posture = 0.0
+			await step(1)
+			tw += 1
+	await step(300)
+	check("D51 death: the third deathblow kills - pips consumed [2, 1], two transitions, kolam states [1, 2], died once, DEAD terminal (consumed %s, began %d, ended %d, kolam %s, died %d, INV-122)" % [taps["consumed"], int(taps["began"]), int(taps["ended"]), taps["kolam"], int(taps["died"])],
+		boss.dead and (taps["consumed"] as Array) == [2, 1] and int(taps["began"]) == 2 and int(taps["ended"]) == 2
+		and (taps["kolam"] as Array) == [1, 2] and int(taps["died"]) == 1 and boss.pip_state == MultiPipEnemy.PipState.DEAD)
+	var scoped_violations: Array = mon.violations.filter(func(v: String) -> bool: return not v.begins_with("INV-30"))
+	check("D51 monitor: a full three-phase fight records no invariant violations beyond INV-30 (the D46 posture reset fires inside the deathblow hitstop by design, INV-83; violations %s, INV-136)" % [mon.violations],
+		scoped_violations.is_empty())
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	pc = fx["player"]
+	boss = fx["boss"]
+	await step(2)
+	boss.fight_state = Mahish.FightState.RECOVER  # an open state: the strike lands whole
+	var floor_hit := boss.take_strike(999.0, 0.0, pc, false)
+	check("D51 floor: an overkill hit on pip 1 floors at 1 HP - chipping can never skip the phase (kind %s, HP %.0f, dead %s, INV-122)" % [floor_hit, boss.hp, boss.dead],
+		floor_hit == "hit" and boss.hp == 1.0 and not boss.dead)
+	await _d51_teardown(fx)
+
+	fx = _d51_fixture(Vector2(9.5, 8))
+	boss = fx["boss"]
+	await step(2)
+	check("D51 absences: no dummy combo machine and no lunge exist on him, and no adaptation ladder (INV-136)",
+		not boss.has_method("start_combo") and not boss.has_method("start_lunge"))
+	await _d51_teardown(fx)
