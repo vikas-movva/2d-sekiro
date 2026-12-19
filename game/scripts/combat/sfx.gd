@@ -2,9 +2,12 @@ class_name Sfx
 extends Node
 ## Combat sound. Two sources, one interface (feel pass v1; hybrid since D27):
 ## cues without a CEO-approved sample are synthesized once at _ready into
-## 16-bit mono AudioStreamWAVs (22050 Hz), while the approved ElevenLabs
-## takes (SAMPLED below) load from assets/audio/samples/ and play from file.
-## All samples are free-plan generations: personal playtest use only (D27).
+## 16-bit mono AudioStreamWAVs (22050 Hz), while the approved sampled
+## takes (SAMPLED below) load from assets/audio/samples/ and play from
+## file. The ElevenLabs takes are free-plan generations: personal
+## playtest use only (D27). D56: the deflect and block pools are the
+## recorded Sonniss GDC takes the fresh-critic gate passed at 9.5 (the
+## recorded pair); they replace the ElevenLabs deflect takes outright.
 ## D40: the mix lives here too - CUE_GAIN_DB sets each voice's volume_db
 ## as it plays, and a deflect or block play ducks the whoosh family so
 ## the contact sound never stacks with the swing at full volume.
@@ -26,13 +29,16 @@ const PLAYERS_PER_CUE := 2
 ## primary; D40: the warm deflect take C is the block, and the deflect
 ## pool is A and B alone), so the pool, not the file name, says what a
 ## cue is. stagger_b.wav (the block's D27 take) is played by no cue now;
-## the file stays in the samples folder for the Audio department.
+## the file stays in the samples folder for the Audio department. D56:
+## the deflect and block pools are the recorded takes (deflect_rec_a-e,
+## block_rec_a-c); deflect_a.wav, deflect_b.wav and deflect_c.wav are
+## played by no cue now and stay on disk the same way.
 const SAMPLE_DIR := "res://assets/audio/samples/"
 const SAMPLED := {
-	"deflect": ["deflect_a.wav", "deflect_b.wav"],
+	"deflect": ["deflect_rec_a.wav", "deflect_rec_b.wav", "deflect_rec_c.wav", "deflect_rec_d.wav", "deflect_rec_e.wav"],
 	"deathblow": ["deathblow.wav"],
 	"stagger": ["perilous_warn.wav"],
-	"block": ["deflect_c.wav"],
+	"block": ["block_rec_a.wav", "block_rec_b.wav", "block_rec_c.wav"],
 	"hit": ["block.wav", "hit.wav"],
 	"whoosh_light": ["whoosh_light.wav"],
 	"whoosh_heavy": ["whoosh_heavy.wav"],

@@ -1,0 +1,460 @@
+{
+ "char": "katha",
+ "scale": 0.1466,
+ "clips": {
+  "idle": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "guard_hold": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_stance.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   }
+  },
+  "block_hit": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_block.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_stance.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   }
+  },
+  "deflect": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_deflect.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_stance.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   }
+  },
+  "teach_slash": {
+   "s": {
+    "frames": [
+     {
+      "file": "teach_windup.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "teach_strike.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "teach_recover.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_stance.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     550,
+     120,
+     1100,
+     800
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      550
+     ]
+    }
+   }
+  },
+  "struck": {
+   "s": {
+    "frames": [
+     {
+      "file": "struck_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_settle_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     150,
+     210,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "flash": [
+      0
+     ]
+    }
+   }
+  },
+  "struck_heavy": {
+   "s": {
+    "frames": [
+     {
+      "file": "struck_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_settle_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     150,
+     250,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "flash": [
+      0
+     ]
+    }
+   }
+  },
+  "stagger": {
+   "s": {
+    "frames": [
+     {
+      "file": "stagger_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "stagger_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     320,
+     320
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "break_settle": {
+   "s": {
+    "frames": [
+     {
+      "file": "break_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "break_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     380,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "window_open": [
+      0
+     ]
+    }
+   }
+  },
+  "deathblow_ready": {
+   "s": {
+    "frames": [
+     {
+      "file": "deathblow_ready_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_ready_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     750,
+     750
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "break_recover": {
+   "s": {
+    "frames": [
+     {
+      "file": "deathblow_ready_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "break_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_stance.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     300,
+     400
+    ],
+    "loop": "once_return",
+    "events": {}
+   }
+  },
+  "deathblow": {
+   "s": {
+    "frames": [
+     {
+      "file": "defeat_struck.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "defeat_bursting.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "defeat_collapsing.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "defeat_broken.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     350,
+     220,
+     300,
+     900
+    ],
+    "loop": "once",
+    "events": {
+     "burst": [
+      350
+     ]
+    }
+   }
+  },
+  "idle_hold": {
+   "se": {
+    "frames": [
+     {
+      "file": "idle_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "idle_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "idle_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "idle_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   }
+  }
+ },
+ "reactions": {
+  "block": "block_hit",
+  "deflect": "deflect",
+  "hit": "struck"
+ },
+ "reaction_states": [
+  "guard_hold",
+  "idle"
+ ],
+ "suppress_nodes": [
+  "DroppedSword"
+ ],
+ "suppress_vars": [],
+ "event_fx": {
+  "burst": [
+   "fx/fx_straw_burst.png",
+   "fx/fx_cord_snap.png"
+  ]
+ },
+ "margin": 34
+}

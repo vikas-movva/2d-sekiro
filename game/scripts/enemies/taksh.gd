@@ -238,11 +238,54 @@ func _ready() -> void:
 	super._ready()
 	_enter_fight(FightState.DECIDE)
 	_update_visuals(0.0)
+	# D56: the sprite visual (an AnimationTree state machine over
+	# AnimationPlayer clips, Godot's built-in systems) replaces the
+	# code-drawn body; Body and Sword stay as the flash and geometry
+	# source and the visual hides them (the coil ring too).
+	var visual := CharacterVisual.attach(self, "res://assets/sprites/taksh/visual_data.json")
+	move_child(visual, 2)
 
 
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
 @onready var dropped_sword: Line2D = $DroppedSword
+
+
+## D56: the visual state CharacterVisual drives the AnimationTree to.
+## Taksh has no animation package: his clips were sequenced from the
+## set's frames at the set's own preview timings (visual_data.json).
+func _visual_state() -> String:
+	match pip_state:
+		PipState.STAGGERED:
+			return "break"
+		PipState.FALL:
+			return "fall"
+		PipState.RISE:
+			return "rise"
+		PipState.DEAD:
+			return "death"
+	if kit.is_casting():
+		return "cast"
+	match fight_state:
+		FightState.ADVANCE:
+			return "walk"
+		FightState.WINDUP, FightState.STRIKE, FightState.RECOVER:
+			match attack_kind:
+				"stab":
+					return "thrust"
+				"lash":
+					return "lash"
+				"sweep":
+					return "sweep"
+				_:
+					return "slash"
+		_:
+			if is_guarding():
+				return "guard"
+			var oct := CharacterVisual.octant_of(facing_angle)
+			if oct in ["e", "se", "ne", "n"]:
+				return "idle_hold_" + oct
+			return "idle2" if current_phase() >= 2 else "idle"
 
 
 func _physics_process(delta: float) -> void:

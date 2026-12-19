@@ -1,0 +1,886 @@
+{
+ "char": "mahish",
+ "scale": 0.1466,
+ "clips": {
+  "idle": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     240,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "idle2": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle2_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle2_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle2_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle2_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     240,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "idle3": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle3_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle3_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle3_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle3_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     300,
+     300,
+     300
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "walk": {
+   "s": {
+    "frames": [
+     {
+      "file": "walk_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     150,
+     150,
+     150,
+     150,
+     150,
+     150
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "guard": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     400
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "block": {
+   "s": {
+    "frames": [
+     {
+      "file": "block_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "deflect": {
+   "s": {
+    "frames": [
+     {
+      "file": "deflect_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "horn": {
+   "s": {
+    "frames": [
+     {
+      "file": "horn_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "horn_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "horn_strike2_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "hoof_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "hoof_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     330,
+     120,
+     130,
+     360,
+     200
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "sword": {
+   "s": {
+    "frames": [
+     {
+      "file": "sword_windup_s.png",
+      "w": 512,
+      "h": 519,
+      "baseline_y": 485
+     },
+     {
+      "file": "sword_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     330,
+     120,
+     220
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "sword_heavy": {
+   "s": {
+    "frames": [
+     {
+      "file": "sword_windup_s.png",
+      "w": 512,
+      "h": 519,
+      "baseline_y": 485
+     },
+     {
+      "file": "sword_heavy_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     330,
+     120,
+     220
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "delayed": {
+   "s": {
+    "frames": [
+     {
+      "file": "delayed_cock_s.png",
+      "w": 512,
+      "h": 527,
+      "baseline_y": 493
+     },
+     {
+      "file": "delayed_heavy_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "delayed_release_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1140,
+     120,
+     240
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "sweep": {
+   "s": {
+    "frames": [
+     {
+      "file": "sweep_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "sweep_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     390,
+     220
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "riposte": {
+   "s": {
+    "frames": [
+     {
+      "file": "riposte_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "dash_gather": {
+   "s": {
+    "frames": [
+     {
+      "file": "dash_gather_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "dash_travel": {
+   "s": {
+    "frames": [
+     {
+      "file": "dash_travel_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "dash_followup": {
+   "s": {
+    "frames": [
+     {
+      "file": "dash_followup_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_followup_strike_s.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     160
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "charge_cast_high": {
+   "s": {
+    "frames": [
+     {
+      "file": "charge_cast_high_s.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     }
+    ],
+    "durations_ms": [
+     850
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "charge_cast_dip": {
+   "s": {
+    "frames": [
+     {
+      "file": "charge_cast_dip_s.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     }
+    ],
+    "durations_ms": [
+     850
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "charge_travel_high": {
+   "s": {
+    "frames": [
+     {
+      "file": "charge_travel_high_s.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     }
+    ],
+    "durations_ms": [
+     500
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "charge_travel_dip": {
+   "s": {
+    "frames": [
+     {
+      "file": "charge_travel_dip_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     500
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "cast_bloom": {
+   "s": {
+    "frames": [
+     {
+      "file": "bloom_cast_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     570
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "cast_ring": {
+   "s": {
+    "frames": [
+     {
+      "file": "ring_cast_s.png",
+      "w": 512,
+      "h": 534,
+      "baseline_y": 500
+     }
+    ],
+    "durations_ms": [
+     660
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "cast_pillar": {
+   "s": {
+    "frames": [
+     {
+      "file": "pillar_cast_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     800
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "korvai_stance": {
+   "s": {
+    "frames": [
+     {
+      "file": "korvai_stance_high_s.png",
+      "w": 512,
+      "h": 536,
+      "baseline_y": 502
+     }
+    ],
+    "durations_ms": [
+     700
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "korvai_work": {
+   "s": {
+    "frames": [
+     {
+      "file": "korvai_stance_low_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "korvai_step_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "korvai_stance_low_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     700,
+     500,
+     260
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "struck": {
+   "s": {
+    "frames": [
+     {
+      "file": "struck_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     280
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "stagger": {
+   "s": {
+    "frames": [
+     {
+      "file": "stagger_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "stagger_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     280,
+     280
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "break": {
+   "s": {
+    "frames": [
+     {
+      "file": "break_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "break_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     450,
+     450
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "fall1": {
+   "s": {
+    "frames": [
+     {
+      "file": "transition1_fall_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "rise1": {
+   "s": {
+    "frames": [
+     {
+      "file": "transition1_rise_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "transition1_risen_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     700,
+     900
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "fall2": {
+   "s": {
+    "frames": [
+     {
+      "file": "transition2_fall_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "rise2": {
+   "s": {
+    "frames": [
+     {
+      "file": "transition2_rise_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "transition2_risen_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     700,
+     900
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "death": {
+   "s": {
+    "frames": [
+     {
+      "file": "death_s_0.png",
+      "w": 512,
+      "h": 555,
+      "baseline_y": 521
+     },
+     {
+      "file": "death_s_1.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     500,
+     1100
+    ],
+    "loop": "once",
+    "events": {}
+   }
+  },
+  "idle_hold_e": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     400
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "idle_hold_se": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     400
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "idle_hold_ne": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     400
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "idle_hold_n": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     400
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  }
+ },
+ "reactions": {
+  "block": "block",
+  "deflect": "deflect",
+  "hit": "struck"
+ },
+ "reaction_states": [
+  "idle",
+  "idle2",
+  "idle3",
+  "walk",
+  "guard"
+ ],
+ "suppress_nodes": [
+  "DroppedSword"
+ ],
+ "suppress_vars": [
+  "head",
+  "crown"
+ ],
+ "margin": 34
+}

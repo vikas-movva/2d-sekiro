@@ -172,6 +172,10 @@ var state: State = State.IDLE_GUARD:
 		entry_sword_offset = sword_offset
 		_on_enter_state(next)
 var state_time := 0.0
+## D56: the sprite visual (CharacterVisual) and the package it loads;
+## Saran points the path at his own package before super._ready().
+var visual: CharacterVisual
+var visual_data_path := "res://assets/sprites/katha/visual_data.json"
 ## Feel pass v6 (D16): the teaching phase (1 to 5). Public on purpose: the
 ## HUD reads it for the prompt, the suite sets it to reach a phase directly
 ## (5 restores the pre-D16 full-moveset AI), and _advance_phase() is the only
@@ -478,6 +482,33 @@ func _ready() -> void:
 	super._ready()
 	_enter(State.IDLE_GUARD)
 	_update_visuals(0.0)
+	# D56: the sprite visual (an AnimationTree state machine over
+	# AnimationPlayer clips, Godot's built-in systems) replaces the
+	# code-drawn body; Body and Sword stay as the flash and geometry
+	# source and the visual hides them.
+	visual = CharacterVisual.attach(self, visual_data_path)
+	move_child(visual, 3)
+
+
+## D56: the visual state CharacterVisual drives the AnimationTree to.
+## Katha's package has one attack clip (the teaching slash), so every
+## sword phrase wears it; ADVANCE and DASH have no frames in the package
+## (named gaps in its manifest) and hold the guard stance. Saran
+## overrides this with his own manifest's states.
+func _visual_state() -> String:
+	match state:
+		State.WINDUP, State.STRIKE, State.RECOVER:
+			return "teach_slash"
+		State.STAGGERED:
+			return "break_settle" if state_time < 2.1 else "deathblow_ready"
+		State.DEAD:
+			return "deathblow"
+		State.IDLE_GUARD:
+			var p := _player()
+			return "idle" if p == null or distance_to(p) > Cfg.DUMMY_AGGRO_RANGE else "guard_hold"
+		_:
+			return "guard_hold"
+
 
 func _physics_process(delta: float) -> void:
 	if Hitstop.active():
@@ -1307,6 +1338,8 @@ func _exit_stagger() -> void:
 		unbroken.emit()
 	posture_changed.emit(posture, max_posture, broken)
 	_enter(State.IDLE_GUARD)
+	if visual != null:
+		visual.play_once("break_recover")  # D56: the authored recovery out of the break
 
 ## Idempotent: a corpse never re-enters DEAD (that would restart the respawn
 ## timer). Called for deathblows and, through _on_hit, for HP deaths.

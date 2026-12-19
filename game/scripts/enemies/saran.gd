@@ -17,6 +17,7 @@ var selection_weights: Dictionary = {}
 
 func _ready() -> void:
 	teaches = false  # never the HUD's teaching dummy
+	visual_data_path = "res://assets/sprites/saran/visual_data.json"  # D56: his own package, not Katha's
 	super._ready()
 	# The phase is pinned at 1 (see _advance_phase): the retry-phase
 	# record the dummy's _ready may have applied is not Saran's.
@@ -120,3 +121,31 @@ func _tick_idle_guard() -> void:
 		_start_teach_slash()
 		return
 	start_sweep()
+
+
+## D56: Saran's visual states, in his own manifest's names. The chain
+## clips are chosen by the loaded combo's length and the teach slash by
+## its single row. The break follows the art: the blade stays planted in
+## the slack hand, so the code's dropped-sword prop behaviour is disabled
+## for him (the visual suppresses the prop; see the D56 decisions entry).
+func _visual_state() -> String:
+	match state:
+		State.WINDUP, State.STRIKE, State.RECOVER:
+			if attack_kind == "sweep":
+				return "sweep"
+			if combo.size() >= 3:
+				return "slash_chain_a"
+			if combo.size() == 2:
+				return "slash_chain_b"
+			return "slash"
+		State.DASH:
+			return "dash_attack"
+		State.ADVANCE:
+			return "walk"
+		State.STAGGERED:
+			return "break"
+		State.DEAD:
+			return "death"
+		_:
+			var p := _player()
+			return "guard" if p != null and distance_to(p) <= Cfg.DUMMY_AGGRO_RANGE else "idle"

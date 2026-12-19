@@ -207,6 +207,33 @@ func _ready() -> void:
 	cam.zoom = Vector2.ONE * Cfg.CAMERA_ZOOM
 	super._ready()
 	cam.reset_smoothing()  # feel pass v1: no glide-in from the origin on spawn
+	# D56: the sprite visual (an AnimationTree state machine over
+	# AnimationPlayer clips, Godot's built-in systems) replaces the
+	# code-drawn body. Body and Sword stay as the flash and geometry
+	# source; the visual hides them.
+	var visual := CharacterVisual.attach(self, "res://assets/sprites/player/visual_data.json")
+	move_child(visual, 2)
+
+
+## D56: the visual state CharacterVisual drives the AnimationTree to for
+## the combat state the player is in. Reactions (deflect, block, mikiri)
+## ride strike_resolved through the visual's own reaction channel.
+func _visual_state() -> String:
+	match state:
+		State.ATTACK:
+			return "slash" + str(swing + 1)
+		State.GUARD:
+			return "block_hold" if guard_age > Cfg.DEFLECT_WINDOW else "guard"
+		State.DASH:
+			return "dash"
+		State.HITSTUN, State.STAGGERED, State.RECOIL, State.DEAD:
+			return "struck"
+		State.DEATHBLOW_EXEC:
+			return "deathblow"
+		State.DRINK:
+			return "flask"
+		_:
+			return "walk" if _move_input() != Vector2.ZERO else "idle"
 
 
 func _physics_process(delta: float) -> void:

@@ -187,6 +187,7 @@ func _run() -> void:
 	await _run_d53_suite()
 	await _run_d54_suite()
 	await _run_d55_suite()
+	await _run_d56_suite()
 	_finish()
 
 
@@ -2274,11 +2275,11 @@ func _run_feel_v3_suite() -> void:
 	sfx_log.clear()
 
 	# -- D27: sampled cues (the CEO-approved ElevenLabs takes) ----------------
-	check("D27 the sampled pools are the CEO's map, loaded in play order (D40 remap: the deflect pool is the bright takes A and B alone, and the warm take C is the block): deathblow; stagger = the reassigned perilous-warning take; block = deflect take C; hit = the batch 2 block take (primary) then the batch 2 hit take; both whooshes sampled", \
-		sfx.variants("deflect").size() == 2 and sfx.variants("deflect")[0].resource_path.ends_with("deflect_a.wav") and sfx.variants("deflect")[1].resource_path.ends_with("deflect_b.wav") \
+	check("D27 the sampled pools are the CEO's map, loaded in play order (D40 remap; D56 supersedes the deflect and block pools with the recorded takes: five deflect, three block): deathblow; stagger = the reassigned perilous-warning take; hit = the batch 2 block take (primary) then the batch 2 hit take; both whooshes sampled", \
+		sfx.variants("deflect").size() == 5 and sfx.variants("deflect")[0].resource_path.ends_with("deflect_rec_a.wav") and sfx.variants("deflect")[1].resource_path.ends_with("deflect_rec_b.wav") and sfx.variants("deflect")[2].resource_path.ends_with("deflect_rec_c.wav") and sfx.variants("deflect")[3].resource_path.ends_with("deflect_rec_d.wav") and sfx.variants("deflect")[4].resource_path.ends_with("deflect_rec_e.wav") \
 		and sfx.variants("deathblow").size() == 1 and sfx.variants("deathblow")[0].resource_path.ends_with("deathblow.wav") \
 		and sfx.variants("stagger").size() == 1 and sfx.variants("stagger")[0].resource_path.ends_with("perilous_warn.wav") \
-		and sfx.variants("block").size() == 1 and sfx.variants("block")[0].resource_path.ends_with("deflect_c.wav") \
+		and sfx.variants("block").size() == 3 and sfx.variants("block")[0].resource_path.ends_with("block_rec_a.wav") and sfx.variants("block")[1].resource_path.ends_with("block_rec_b.wav") and sfx.variants("block")[2].resource_path.ends_with("block_rec_c.wav") \
 		and sfx.variants("hit").size() == 2 and sfx.variants("hit")[0].resource_path.ends_with("block.wav") and sfx.variants("hit")[1].resource_path.ends_with("hit.wav") \
 		and sfx.variants("whoosh_light").size() == 1 and sfx.variants("whoosh_light")[0].resource_path.ends_with("whoosh_light.wav") \
 		and sfx.variants("whoosh_heavy").size() == 1 and sfx.variants("whoosh_heavy")[0].resource_path.ends_with("whoosh_heavy.wav"))
@@ -2290,7 +2291,7 @@ func _run_feel_v3_suite() -> void:
 	sfx.play("deflect", 1.0)
 	var rr_d2: int = sfx.last_variant("deflect")
 	sfx.play("deflect", 1.0)
-	check("D27 the deflect pool deals round-robin (four plays dealt %d %d %d %d; D40: the pool is two takes)" % [rr_d0, rr_d1, rr_d2, sfx.last_variant("deflect")], rr_d1 == (rr_d0 + 1) % 2 and rr_d2 == rr_d0 and sfx.last_variant("deflect") == rr_d1)
+	check("D27 the deflect pool deals round-robin (four plays dealt %d %d %d %d; D56: the pool is five recorded takes)" % [rr_d0, rr_d1, rr_d2, sfx.last_variant("deflect")], rr_d1 == (rr_d0 + 1) % 5 and rr_d2 == (rr_d0 + 2) % 5 and sfx.last_variant("deflect") == (rr_d0 + 3) % 5)
 	sfx.play("hit")
 	var rr_h0: int = sfx.last_variant("hit")
 	sfx.play("hit")
@@ -7421,8 +7422,10 @@ func _run_d40_suite() -> void:
 	var lv_block := _cue_level_db(sfx, "block")
 	var lv_heavy := _cue_level_db(sfx, "whoosh_heavy")
 	var lv_light := _cue_level_db(sfx, "whoosh_light")
-	check("D40 levels: the sampled order lands as designed (deathblow %.1f > stagger %.1f > deflect %.1f..%.1f > hit %.1f > block %.1f > whoosh_heavy %.1f > whoosh_light %.1f dB, INV-68)" % [lv_deathblow, lv_stagger, lv_deflect_lo, lv_deflect_hi, lv_hit, lv_block, lv_heavy, lv_light],
-		lv_deathblow > lv_stagger and lv_stagger > lv_deflect_hi and lv_deflect_lo > lv_hit and lv_hit > lv_block and lv_block > lv_heavy and lv_heavy > lv_light)
+	check("D40 levels: the unchanged sampled cues keep the designed order (deathblow %.1f > stagger %.1f > hit %.1f > whoosh_heavy %.1f > whoosh_light %.1f dB, INV-68)" % [lv_deathblow, lv_stagger, lv_hit, lv_heavy, lv_light],
+		lv_deathblow > lv_stagger and lv_stagger > lv_hit and lv_hit > lv_heavy and lv_heavy > lv_light)
+	check("D56 levels: the recorded takes land where they measure at the kept D40 gains - under the hit pool, the block under the heavy whoosh (deflect %.1f..%.1f, block %.1f dB; the recorded pair is quieter than the ElevenLabs takes it replaced, INV-68 as amended by D56, INV-155)" % [lv_deflect_lo, lv_deflect_hi, lv_block],
+		lv_deflect_hi < lv_hit and lv_deflect_lo > lv_heavy and lv_deflect_lo > -24.0 and lv_block < lv_heavy and lv_block > -28.0)
 
 	# -- C: the duck at the funnel ----------------------------------------------
 	sfx.play("whoosh_light")
@@ -11672,3 +11675,182 @@ func _run_d55_suite() -> void:
 	# the legal set, which at charge range holds the charge alone.
 	# The term stands in _draw_phrase as the review specifies; the
 	# finding is recorded in the D55 decisions entry.
+
+
+func _d56_duel_fixture() -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(9.0, 8)
+	box.add_child(pc)
+	var dummy := DUMMY_SCENE.instantiate() as TrainingDummy
+	dummy.spawn_plane = Vector2(8, 8)
+	box.add_child(dummy)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "dummy": dummy, "mon": mon}
+
+
+func _run_d56_suite() -> void:
+	print("-- sprite and recorded-audio integration (D56) suite --")
+
+	# -- the recorded pools are the deflect and block pools (INV-155) ------------
+	check("D56 audio: the deflect pool is the five recorded takes in order (INV-155)",
+		Sfx.SAMPLED["deflect"] == ["deflect_rec_a.wav", "deflect_rec_b.wav", "deflect_rec_c.wav", "deflect_rec_d.wav", "deflect_rec_e.wav"])
+	check("D56 audio: the block pool is the three recorded takes in order (INV-155)",
+		Sfx.SAMPLED["block"] == ["block_rec_a.wav", "block_rec_b.wav", "block_rec_c.wav"])
+	var pooled: Array = []
+	for cue in Sfx.SAMPLED:
+		pooled.append_array(Sfx.SAMPLED[cue])
+	check("D56 audio: the ElevenLabs deflect takes are played by no cue now, and the hit pool keeps block.wav (INV-155)",
+		not pooled.has("deflect_a.wav") and not pooled.has("deflect_b.wav") and not pooled.has("deflect_c.wav")
+		and Sfx.SAMPLED["hit"] == ["block.wav", "hit.wav"] and Sfx.SAMPLED["stagger"] == ["perilous_warn.wav"])
+	var rec_load := true
+	for fname in ["deflect_rec_a.wav", "deflect_rec_b.wav", "deflect_rec_c.wav", "deflect_rec_d.wav", "deflect_rec_e.wav", "block_rec_a.wav", "block_rec_b.wav", "block_rec_c.wav"]:
+		rec_load = rec_load and load(Sfx.SAMPLE_DIR + fname) is AudioStreamWAV
+	check("D56 audio: every recorded take loads as an AudioStreamWAV (INV-155)", rec_load)
+	check("D56 audio: the D40 mix is untouched - deflect -2 dB, block -1 dB, duck -24 dB for 0.18 s (INV-155)",
+		Sfx.CUE_GAIN_DB["deflect"] == -2.0 and Sfx.CUE_GAIN_DB["block"] == -1.0
+		and Sfx.WHOOSH_DUCK_DB == -24.0 and Sfx.WHOOSH_DUCK_SECONDS == 0.18)
+
+	# -- Mahish's data carries the gate-passed fix frames (INV-156) --------------
+	var mdata: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/mahish/visual_data.json"))
+	var charge_frames: Array = mdata["clips"]["charge_cast_high"]["s"]["frames"]
+	check("D56 Mahish data: the charge cast resolves to the fix pass's re-celled frame (576 tall, baseline 542) (INV-156)",
+		charge_frames.size() == 1 and int(charge_frames[0]["h"]) == 576 and int(charge_frames[0]["baseline_y"]) == 542)
+
+	# -- the duel fixture: player and Katha ---------------------------------------
+	var fx := _d56_duel_fixture()
+	var pc := fx["player"] as Player
+	var dummy := fx["dummy"] as TrainingDummy
+	await step(3)
+	var pvis := pc.get_node("Visual") as CharacterVisual
+	var kvis := dummy.get_node("Visual") as CharacterVisual
+	check("D56 player: the visual is attached, the placeholder body and sword are hidden, and the tree stands at idle (INV-156)",
+		pvis != null and not pc.body.visible and not pc.sword.visible and pvis.current_state() == "idle")
+	check("D56 Katha: the visual is attached, the placeholder body is hidden, and the tree stands at guard_hold inside aggro range (INV-156)",
+		kvis != null and not dummy.body.visible and kvis.current_state() == "guard_hold")
+	var pres := true
+	for st in ["idle", "walk", "guard", "block_hold", "block_hit", "deflect", "slash1", "slash2", "slash3", "mikiri", "dash", "flask", "deathblow", "struck"]:
+		pres = pres and pvis.resolves(st, "s")
+	for st in ["slash1", "walk", "deflect", "flask"]:
+		for oct in ["e", "n", "ne", "w"]:
+			pres = pres and pvis.resolves(st, oct)
+	check("D56 player: every ladder visual state resolves to a real clip (INV-156)", pres)
+	var kres := true
+	for st in ["idle", "guard_hold", "block_hit", "deflect", "teach_slash", "struck", "struck_heavy", "stagger", "break_settle", "deathblow_ready", "break_recover", "deathblow"]:
+		kres = kres and kvis.resolves(st, "s")
+	check("D56 Katha: every ladder visual state resolves to a real clip (INV-156)", kres)
+	pc.press_attack()
+	var saw_slash := await wait_until(func() -> bool: return pvis.current_state() == "slash1", 30)
+	check("D56 player: an attack travels the tree to slash1 (INV-156)", saw_slash)
+	await wait_until(func() -> bool: return pc.state == Player.State.IDLE, 90)
+	Input.action_press("deflect")
+	pc.press_guard()
+	var saw_guard := await wait_until(func() -> bool: return pvis.current_state() == "guard", 30)
+	var saw_hold := await wait_until(func() -> bool: return pvis.current_state() == "block_hold", 60)
+	Input.action_release("deflect")
+	check("D56 player: a held guard shows the deflect-window pose, then the block hold past the window (INV-156)", saw_guard and saw_hold)
+	pc.hp = 40.0
+	pc.press_heal()
+	var saw_flask := await wait_until(func() -> bool: return pvis.current_state() == "flask", 30)
+	check("D56 player: the drink travels the tree to flask (INV-156)", saw_flask)
+	await wait_until(func() -> bool: return pc.state == Player.State.IDLE, 120)
+	var combo_started := false
+	for i in 120:
+		if dummy.start_combo(0):
+			combo_started = true
+			break
+		await step(1)
+	var saw_teach := await wait_until(func() -> bool: return kvis.current_state() == "teach_slash", 30)
+	check("D56 Katha: a combo travels her tree to teach_slash (INV-156)", combo_started and saw_teach)
+	# the break, and the deathblow with its method-track burst event
+	var burst: Array = [false]
+	kvis.visual_event.connect(func(ev: String) -> void: burst[0] = burst[0] or ev == "burst")
+	dummy.apply_posture(dummy.max_posture)
+	var saw_break := await wait_until(func() -> bool: return dummy.state == TrainingDummy.State.STAGGERED, 60)
+	await step(3)
+	check("D56 Katha: the break wears the settle, and the dropped-sword prop stays hidden (INV-156/157)",
+		saw_break and kvis.current_state() in ["break_settle", "deathblow_ready"] and not dummy.dropped_sword.visible)
+	pc.plane = dummy.plane + Vector2(1.0, 0)
+	pc.toggle_lock_on()
+	pc.press_attack()
+	var saw_exec := await wait_until(func() -> bool: return pc.state == Player.State.DEATHBLOW_EXEC, 90)
+	var saw_burst := await wait_until(func() -> bool: return burst[0], 600)
+	check("D56 Katha: the deathblow wears her death clip and its burst event frame fires on the method track (INV-156)",
+		saw_exec and saw_burst and kvis.current_state() == "deathblow")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+	# -- Saran ----------------------------------------------------------------------
+	var sfx2 := _d47_fixture(1)
+	var spc := sfx2["player"] as Player
+	var mob := sfx2["mob"] as Saran
+	await step(3)
+	var svis := mob.get_node("Visual") as CharacterVisual
+	check("D56 Saran: the visual is attached and stands at guard inside aggro range (INV-156)",
+		svis != null and svis.current_state() == "guard")
+	var sres := true
+	for st in ["idle", "walk", "guard", "block_hold", "block", "slash", "slash_chain_a", "slash_chain_b", "sweep", "dash_attack", "struck", "stagger", "break", "death"]:
+		sres = sres and svis.resolves(st, "s")
+	check("D56 Saran: every ladder visual state resolves to a real clip (INV-156)", sres)
+	var s_combo := false
+	for i in 120:
+		if mob.start_combo(0):
+			s_combo = true
+			break
+		await step(1)
+	var saw_chain := await wait_until(func() -> bool: return svis.current_state() == "slash_chain_a", 30)
+	check("D56 Saran: combo A travels his tree to slash_chain_a (INV-156)", s_combo and saw_chain)
+	await wait_until(func() -> bool: return mob.state == TrainingDummy.State.IDLE_GUARD, 300)
+	var s_sweep := false
+	for i in 120:
+		if mob.start_sweep():
+			s_sweep = true
+			break
+		await step(1)
+	var saw_sweep := await wait_until(func() -> bool: return svis.current_state() == "sweep", 30)
+	check("D56 Saran: the sweep travels his tree to sweep (INV-156)", s_sweep and saw_sweep)
+	await wait_until(func() -> bool: return mob.state == TrainingDummy.State.IDLE_GUARD, 300)
+	mob.apply_posture(mob.max_posture)
+	var saw_sbreak := await wait_until(func() -> bool: return mob.state == TrainingDummy.State.STAGGERED, 60)
+	await step(3)
+	check("D56 Saran: his break follows the art - the break clip wears it and the dropped-sword prop never shows (INV-157)",
+		saw_sbreak and svis.current_state() == "break" and not mob.dropped_sword.visible)
+	await _d47_teardown(sfx2)
+
+	# -- Taksh ----------------------------------------------------------------------
+	var tfx := _d48_fixture(Vector2(9.5, 8))
+	var tboss := tfx["boss"] as Taksh
+	await step(3)
+	var tvis := tboss.get_node("Visual") as CharacterVisual
+	check("D56 Taksh: the visual is attached and stands at a DECIDE state (INV-156)",
+		tvis != null and tvis.current_state() in ["idle", "guard"])
+	var tres := true
+	for st in ["idle", "idle2", "walk", "guard", "block", "deflect", "thrust", "slash", "lash", "sweep", "cast", "struck", "stagger", "break", "fall", "rise", "death", "idle_hold_e", "idle_hold_se", "idle_hold_ne", "idle_hold_n"]:
+		tres = tres and tvis.resolves(st, "s")
+	check("D56 Taksh: every ladder visual state resolves to a real clip (INV-156)", tres)
+	tboss.apply_posture(tboss.max_posture)
+	var saw_tbreak := await wait_until(func() -> bool: return tvis.current_state() == "break", 120)
+	check("D56 Taksh: the posture break travels his tree to break (INV-156)",
+		saw_tbreak and tboss.pip_state == MultiPipEnemy.PipState.STAGGERED)
+	await _d48_teardown(tfx)
+
+	# -- Mahish ---------------------------------------------------------------------
+	var mfx := _d51_fixture(Vector2(9.5, 8))
+	var mboss := mfx["boss"] as Mahish
+	await step(3)
+	var mvis := mboss.get_node("Visual") as CharacterVisual
+	check("D56 Mahish: the visual is attached, his code-drawn head is hidden, and the tree stands at a DECIDE state (INV-156)",
+		mvis != null and not mboss.head.visible and mvis.current_state() in ["idle", "guard"])
+	var mres := true
+	for st in ["idle", "idle2", "idle3", "walk", "guard", "block", "deflect", "horn", "sword", "sword_heavy", "delayed", "sweep", "riposte", "dash_gather", "dash_travel", "dash_followup", "charge_cast_high", "charge_cast_dip", "charge_travel_high", "charge_travel_dip", "cast_bloom", "cast_ring", "cast_pillar", "korvai_stance", "korvai_work", "struck", "stagger", "break", "fall1", "rise1", "fall2", "rise2", "death", "idle_hold_e", "idle_hold_se", "idle_hold_ne", "idle_hold_n"]:
+		mres = mres and mvis.resolves(st, "s")
+	check("D56 Mahish: every ladder visual state resolves to a real clip (INV-156)", mres)
+	mboss.apply_posture(mboss.max_posture)
+	var saw_mbreak := await wait_until(func() -> bool: return mvis.current_state() == "break", 120)
+	check("D56 Mahish: the posture break travels his tree to break (INV-156)",
+		saw_mbreak and mboss.pip_state == MultiPipEnemy.PipState.STAGGERED)
+	await _d51_teardown(mfx)

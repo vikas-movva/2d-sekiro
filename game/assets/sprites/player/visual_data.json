@@ -1,0 +1,3848 @@
+{
+ "char": "player",
+ "scale": 0.1466,
+ "clips": {
+  "idle": {
+   "s": {
+    "frames": [
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "idle_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "idle_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "idle_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "idle_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "idle_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "idle_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "idle_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     240,
+     240,
+     400,
+     240
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "walk": {
+   "s": {
+    "frames": [
+     {
+      "file": "walk_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_s_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "walk_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_se_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_se_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_se_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_se_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "walk_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_e_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_e_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_e_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_e_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "walk_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_ne_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_ne_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_ne_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_ne_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "walk_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_n_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_n_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_n_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_n_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "walk_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_nw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_nw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_nw_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_nw_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "walk_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_w_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_w_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_w_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_w_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "walk_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_sw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_sw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_sw_4.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "walk_sw_5.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     100,
+     100,
+     100,
+     100,
+     100,
+     100
+    ],
+    "loop": "loop",
+    "events": {}
+   }
+  },
+  "dash": {
+   "s": {
+    "frames": [
+     {
+      "file": "dash_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "dash_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_se_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "dash_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_e_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "dash_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_ne_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "dash_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_n_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "dash_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_nw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "dash_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_w_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "dash_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "dash_sw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     50,
+     60,
+     80
+    ],
+    "loop": "once",
+    "events": {
+     "iframe_end": [
+      50
+     ]
+    }
+   }
+  },
+  "guard": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "guard_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "guard_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "guard_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "guard_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "guard_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "guard_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "guard_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   }
+  },
+  "deflect": {
+   "s": {
+    "frames": [
+     {
+      "file": "guard_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "guard_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "guard_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "guard_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_ne.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "block_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "guard_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_n.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "block_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "guard_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_nw.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "block_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "guard_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "guard_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deflect_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "guard_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     430,
+     150,
+     260,
+     400
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      430
+     ]
+    }
+   }
+  },
+  "block_hold": {
+   "s": {
+    "frames": [
+     {
+      "file": "block_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "block_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "block_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "block_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "block_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "block_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "block_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "block_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     1000
+    ],
+    "loop": "hold",
+    "events": {}
+   }
+  },
+  "block_hit": {
+   "s": {
+    "frames": [
+     {
+      "file": "block_hit_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "block_hit_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "block_hit_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "block_hit_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "block_hit_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "block_hit_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "block_hit_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "block_hit_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "block_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     90,
+     240
+    ],
+    "loop": "once_return",
+    "events": {
+     "contact": [
+      0
+     ]
+    }
+   }
+  },
+  "slash1": {
+   "s": {
+    "frames": [
+     {
+      "file": "slash_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "slash_windup_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "slash_windup_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_e.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "slash_windup_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_ne.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash_recover_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "slash_windup_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "slash_windup_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_nw.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash_recover_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "slash_windup_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_w.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "slash_windup_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_strike_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash_recover_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     210,
+     95,
+     330,
+     620
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      210
+     ],
+     "trail_spawn": [
+      210
+     ]
+    }
+   }
+  },
+  "slash2": {
+   "s": {
+    "frames": [
+     {
+      "file": "slash2_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_s.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "slash2_windup_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "slash2_windup_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_e.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "slash2_windup_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_ne.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash2_recover_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "slash2_windup_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "slash2_windup_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_nw.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash2_recover_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "slash2_windup_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_w.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "slash2_windup_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_strike_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash2_recover_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     85,
+     300,
+     520
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      180
+     ],
+     "trail_spawn": [
+      180
+     ]
+    }
+   }
+  },
+  "slash3": {
+   "s": {
+    "frames": [
+     {
+      "file": "slash3_windup_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_s.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "slash3_windup_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_se.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "slash3_windup_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_e.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_e.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "slash3_windup_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_ne.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash3_recover_ne.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "slash3_windup_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_n.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "slash3_windup_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_nw.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "slash3_recover_nw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "slash3_windup_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_w.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_w.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "slash3_windup_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_strike_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "slash3_recover_sw.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     300,
+     110,
+     420,
+     700
+    ],
+    "loop": "once",
+    "events": {
+     "active": [
+      300
+     ],
+     "trail_spawn": [
+      300
+     ]
+    }
+   }
+  },
+  "mikiri": {
+   "s": {
+    "frames": [
+     {
+      "file": "mikiri_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "mikiri_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "mikiri_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "mikiri_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "mikiri_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "mikiri_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "mikiri_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "mikiri_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "mikiri_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "idle_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     120,
+     140,
+     380
+    ],
+    "loop": "once",
+    "events": {
+     "stamp": [
+      0
+     ],
+     "counter": [
+      120
+     ]
+    }
+   }
+  },
+  "struck": {
+   "s": {
+    "frames": [
+     {
+      "file": "struck_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "struck_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "struck_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "struck_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "struck_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "struck_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "struck_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "struck_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "struck_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     110,
+     320
+    ],
+    "loop": "once_return",
+    "events": {}
+   }
+  },
+  "flask": {
+   "s": {
+    "frames": [
+     {
+      "file": "flask_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_s_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "flask_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_se_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_se_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "flask_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_e_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_e_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_e_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "flask_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_ne_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_ne_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_ne_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "flask_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_n_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_n_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "flask_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_nw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_nw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_nw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "flask_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_w_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_w_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_w_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "flask_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_sw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "flask_sw_3.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     250,
+     300,
+     750,
+     250
+    ],
+    "loop": "once",
+    "events": {
+     "heal": [
+      550
+     ]
+    }
+   }
+  },
+  "deathblow": {
+   "s": {
+    "frames": [
+     {
+      "file": "deathblow_s_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_s_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_s_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "se": {
+    "frames": [
+     {
+      "file": "deathblow_se_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_se_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_se_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "e": {
+    "frames": [
+     {
+      "file": "deathblow_e_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_e_1.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_e_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "ne": {
+    "frames": [
+     {
+      "file": "deathblow_ne_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_ne_1.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "deathblow_ne_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "n": {
+    "frames": [
+     {
+      "file": "deathblow_n_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_n_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_n_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "nw": {
+    "frames": [
+     {
+      "file": "deathblow_nw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_nw_1.png",
+      "w": 512,
+      "h": 576,
+      "baseline_y": 542
+     },
+     {
+      "file": "deathblow_nw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "w": {
+    "frames": [
+     {
+      "file": "deathblow_w_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_w_1.png",
+      "w": 640,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_w_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   },
+   "sw": {
+    "frames": [
+     {
+      "file": "deathblow_sw_0.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_sw_1.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     },
+     {
+      "file": "deathblow_sw_2.png",
+      "w": 512,
+      "h": 512,
+      "baseline_y": 478
+     }
+    ],
+    "durations_ms": [
+     180,
+     200,
+     560
+    ],
+    "loop": "once",
+    "events": {
+     "plunge": [
+      180
+     ]
+    }
+   }
+  }
+ },
+ "reactions": {
+  "deflect": "deflect",
+  "block": "block_hit",
+  "mikiri": "mikiri"
+ },
+ "reaction_states": [
+  "idle",
+  "walk",
+  "guard",
+  "block_hold"
+ ],
+ "suppress_nodes": [],
+ "suppress_vars": [],
+ "margin": 34
+}

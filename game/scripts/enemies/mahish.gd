@@ -170,6 +170,8 @@ var riposte_step_traveled := 0.0
 ## length is fixed at cast start (the teaching rule reads the use
 ## counts); the travel locks its anchor and direction at cast end
 ## and resolves at most once.
+var _vis_fall := 1
+## D56: the pip transition the current FALL/RISE wears (fall1/rise1, fall2/rise2).
 var charge_kind := ""
 var charge_cast_time := 0.0
 var charge_anchor := Vector2.ZERO
@@ -354,11 +356,86 @@ func _ready() -> void:
 	super._ready()
 	_enter_fight(FightState.DECIDE)
 	_update_visuals(0.0)
+	# D56: the sprite visual (an AnimationTree state machine over
+	# AnimationPlayer clips, Godot's built-in systems) replaces the
+	# code-drawn body; Body and Sword stay as the flash and geometry
+	# source and the visual hides them (his code-drawn head and crown
+	# too: the frames carry them now).
+	var visual := CharacterVisual.attach(self, "res://assets/sprites/mahish/visual_data.json")
+	move_child(visual, 2)
 
 
 @onready var body: Polygon2D = $Body
 @onready var sword: Line2D = $Sword
 @onready var dropped_sword: Line2D = $DroppedSword
+
+
+## D56: the visual state CharacterVisual drives the AnimationTree to.
+## Mahish's clips were sequenced from the set's frames (the gate-passed
+## fix pass's frames where they supersede) at the set's preview timings;
+## his frames resolve through visual_data.json, so corrected frames drop
+## in without code changes.
+func _visual_state() -> String:
+	match pip_state:
+		PipState.STAGGERED:
+			return "break"
+		PipState.FALL:
+			_vis_fall = clampi(current_phase(), 1, 2)
+			return "fall" + str(_vis_fall)
+		PipState.RISE:
+			return "rise" + str(_vis_fall)
+		PipState.DEAD:
+			return "death"
+	if fight_state == FightState.KORVAI:
+		return "korvai_stance" if current_phase() == 2 and tala != null and tala.korvai_in_count_in() else "korvai_work"
+	if kit.is_casting():
+		match kit.active_spec.id:
+			Cfg.MAHISH_BLOOM_ID, Cfg.MAHISH_BLOOM_TEACHING_ID:
+				return "cast_bloom"
+			Cfg.MAHISH_RING_ID, Cfg.MAHISH_RING_TEACHING_ID:
+				return "cast_ring"
+			Cfg.MAHISH_PILLAR_ID:
+				return "cast_pillar"
+	match fight_state:
+		FightState.ADVANCE:
+			return "walk"
+		FightState.WINDUP, FightState.STRIKE, FightState.RECOVER:
+			match phrase_family:
+				"horn":
+					return "horn"
+				"delayed":
+					return "delayed"
+				"sweep":
+					return "sweep"
+				"dash":
+					return "dash_followup"
+				"riposte":
+					return "riposte"
+				_:
+					return "sword"
+		FightState.DASH_GATHER:
+			return "dash_gather"
+		FightState.DASH_TRAVEL:
+			return "dash_travel"
+		FightState.RIPOSTE_STEP:
+			return "riposte"
+		FightState.CHARGE_CAST:
+			return "charge_cast_" + charge_kind
+		FightState.CHARGE_TRAVEL:
+			return "charge_travel_" + charge_kind
+		_:
+			if is_guarding():
+				return "guard"
+			var oct := CharacterVisual.octant_of(facing_angle)
+			if oct in ["e", "se", "ne", "n"]:
+				return "idle_hold_" + oct
+			match current_phase():
+				2:
+					return "idle2"
+				3:
+					return "idle3"
+				_:
+					return "idle"
 
 
 func _physics_process(delta: float) -> void:
