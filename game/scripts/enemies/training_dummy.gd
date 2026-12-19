@@ -284,11 +284,27 @@ var _punish_clear_time := 0.0
 ## shared Cfg timings: the effective cooldown is Cfg.DASH_ATTACK_COOLDOWN
 ## / aggression and the effective selection roll is Cfg.DASH_ATTACK_ROLL
 ## * aggression (clamped to 1.0); 1.0 is the standard dummy, 0 disables
-## the dash for this enemy outright (and restores its pressure burst),
+## the dash for this enemy outright (and, in DASH pressure mode,
+## restores its pressure burst),
 ## 2.0 halves the cooldown. dash_dir and dash_target are locked at dash
 ## start: the travel runs at the player's position at dash start and
 ## stops 2.2 tiles short of it, and never tracks or curves after.
 @export var dash_attack_aggression := 1.0
+## Pressure mode (D47): what pressure does to the advance, per enemy
+## (the roster tuning sheet, Requirement 5). DASH is the shipped D33
+## behavior: the burst belongs to an enemy whose dash-attack is
+## disabled by its parameter. BURST keeps the 9.0 burst under pressure
+## regardless of the dash dial; NEITHER never bursts, so an archetype
+## can have the dash off and the burst off at once.
+enum PressureMode { DASH, BURST, NEITHER }
+@export var pressure_mode := PressureMode.DASH
+## The pattern gap as per-enemy data (D47, Requirement 2): the tempo
+## between decision points. Defaults to the shipped dummy value, so
+## Katha's tempo is unchanged; a trash mob tier sets its own.
+@export var pattern_gap := Cfg.DUMMY_PATTERN_GAP
+## Only a teaching enemy binds as the HUD's teach dummy (D47); trash
+## mobs clear this so the HUD never teaches off them.
+var teaches := true
 var dash_cooldown := 0.0
 var dash_dir := Vector2.ZERO
 var dash_target := Vector2.ZERO
@@ -713,6 +729,18 @@ func _try_dash_attack() -> bool:
 		return false
 	return start_dash_attack()
 
+## The pressure burst is the pressure mode's call (D47). DASH keeps
+## the D33 coupling (the burst is the consolation for a disabled
+## dash); BURST and NEITHER answer directly.
+func _pressure_burst_active() -> bool:
+	match pressure_mode:
+		PressureMode.BURST:
+			return true
+		PressureMode.NEITHER:
+			return false
+		_:
+			return dash_attack_aggression <= 0.0
+
 # -- teaching phases (feel pass v6, D16) ----------------------------------------
 
 ## The player's strike_resolved carries this dummy's teaching answers
@@ -910,8 +938,9 @@ func _swing_arc() -> float:
 func _tick_idle_guard() -> void:
 	# D29: while punishing, the pattern gap shrinks to BLOCK_PUNISH_GAP; the
 	# decision itself still happens only here, at the normal decision point.
-	var pattern_gap := Cfg.BLOCK_PUNISH_GAP if punishing else Cfg.DUMMY_PATTERN_GAP
-	if state_time < pattern_gap:
+	# D47: the normal gap is per-enemy data (the pattern_gap export).
+	var gap_now := Cfg.BLOCK_PUNISH_GAP if punishing else pattern_gap
+	if state_time < gap_now:
 		return
 	# Adaptation ladder (D45): the D30 guard hold is retired. The ladder
 	# counts in every guarding state, so the counter needs no hold to be
@@ -1015,11 +1044,11 @@ func _tick_advance(delta: float) -> void:
 	if dist > 0.001:
 		# Feel pass v7 (D17): pressure turns the advance into a burst at
 		# PRESSURE_ADVANCE_SPEED; every other movement number is untouched.
-		# Dash-attack (D33): the burst now belongs only to an enemy whose
-		# dash is disabled by its parameter. A dash-enabled enemy keeps
-		# the walk under pressure and closes with the dash instead.
+		# Dash-attack (D33): the burst belonged to an enemy whose dash is
+		# disabled by its parameter. D47: the burst is the pressure mode's
+		# call (_pressure_burst_active); DASH keeps the D33 rule exactly.
 		var speed := Cfg.DUMMY_MOVE_SPEED
-		if pressure and dash_attack_aggression <= 0.0:
+		if pressure and _pressure_burst_active():
 			speed = Cfg.PRESSURE_ADVANCE_SPEED
 		plane += (player.plane - plane) / dist * speed * delta
 		plane = plane.clamp(Cfg.ARENA_MIN, Cfg.ARENA_MAX)

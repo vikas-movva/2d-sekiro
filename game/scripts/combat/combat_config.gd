@@ -503,6 +503,27 @@ const DUMMY_RECOVER_TIME := 1.1
 const DUMMY_AGGRO_RANGE := 14.0
 const DUMMY_STRIKE_ACTIVE := 0.12
 const DUMMY_RESPAWN_TIME := 2.0
+
+## -- Trash mobs: Saran, the Ford Guard (D47) --------------------------------
+## The roster's standard enemy. Stats and book per the trash mob design;
+## the tier tables are the roster tuning sheet's (PROPOSAL). Damage and
+## HP never scale with tier; tempo and aggression dials do.
+const SARAN_MAX_HP := 36.0            # three open hits (12 each) kill
+const SARAN_MAX_POSTURE := 60.0       # blocked swings at 8/8/12 break on the seventh
+## Base aggression dials; the tier factor composes on top (base x factor).
+const SARAN_BLOCK_PUNISH_AGGRESSION := 1.0   # effective delay 1.00/0.75/0.60 s by tier
+const SARAN_DASH_ATTACK_AGGRESSION := 1.0    # effective cooldown 5.0/4.0/3.1 s by tier
+## Encounter tiers (index = tier - 1): 1 Road, 2 Approach, 3 Court.
+const ENCOUNTER_TIER_PATTERN_GAP: Array[float] = [0.8, 0.6, 0.45]
+const ENCOUNTER_TIER_PUNISH_FACTOR: Array[float] = [0.75, 1.0, 1.25]
+const ENCOUNTER_TIER_DASH_FACTOR: Array[float] = [0.8, 1.0, 1.3]
+## Saran's phrase weights per tier (a zero weight removes the phrase).
+## The sweep joins at tiers 2 and 3 at the settled numbers.
+const SARAN_SELECTION_WEIGHTS: Array[Dictionary] = [
+	{"combo_a": 45, "combo_b": 35, "teach": 20, "sweep": 0},
+	{"combo_a": 40, "combo_b": 35, "teach": 10, "sweep": 15},
+	{"combo_a": 40, "combo_b": 35, "teach": 5, "sweep": 20},
+]
 ## Feel pass v1: the dummy creeps toward the player during windup (tiles per s)
 ## so its strike reaches, but never drifts closer than WINDUP_DRIFT_MIN_DIST.
 const DUMMY_WINDUP_DRIFT := 1.5

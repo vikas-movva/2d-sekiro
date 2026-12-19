@@ -245,13 +245,15 @@ func _bind_all() -> void:
 			_bind_boss_pips(mpe)
 	# Feel pass v6 (D16): the teaching prompt reads the first live training
 	# dummy (the stub enemies of the test suites are not TrainingDummies and
-	# never bind). Rebinds when a bound dummy has been freed and a new one
-	# spawns, like the player binding above.
+	# never bind). D47: only a teaching dummy binds (td.teaches); a trash
+	# mob earlier in the group is skipped, never taught off. Rebinds when
+	# a bound dummy has been freed and a new one spawns, like the player
+	# binding above.
 	if teach_dummy == null or not is_instance_valid(teach_dummy):
 		teach_dummy = null
 		for node in get_tree().get_nodes_in_group("enemies"):
 			var td := node as TrainingDummy
-			if td != null:
+			if td != null and td.teaches:
 				teach_dummy = td
 				td.phase_changed.connect(_on_teach_phase_changed)
 				break

@@ -29,6 +29,7 @@ const ARENA_SCENE := preload("res://scenes/levels/arena.tscn")
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
 const KIT_LAB_SCENE := preload("res://scenes/enemies/kit_lab.tscn")
 const PIP_LAB_SCENE := preload("res://scenes/enemies/pip_lab.tscn")
+const SARAN_SCENE := preload("res://scenes/enemies/saran.tscn")
 const FPS := 60.0
 ## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
 ## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
@@ -164,6 +165,7 @@ func _run() -> void:
 	await _run_d44_suite()
 	await _run_d46_suite()
 	await _run_d45_suite()
+	await _run_d47_suite()
 	_finish()
 
 
@@ -8693,3 +8695,266 @@ func _run_d46_suite() -> void:
 	check("D46 isolation: the shipped scene has no multi-pip enemy - the dummy's teaching fight is untouched", not pip_found)
 	main.queue_free()
 	await step(3)
+
+
+# -- D47: Saran, the Ford Guard ---------------------------------------------------
+# The first trash mob: the dummy's machine at the roster's parameters,
+# proven in fixtures composed like the shipped arena (the ladder
+# integration pass sequences him into the run). Tier as a spawn
+# parameter, the weighted book, the three-way pressure mode on the
+# shared machine, no arm and no ladder, and a death that stays dead.
+
+func _d47_fixture(tier_value: int) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(9.0, 8)  # 1.0 tiles from the mob: inside strike and sweep range
+	box.add_child(pc)
+	var mob := SARAN_SCENE.instantiate() as Saran
+	mob.spawn_plane = Vector2(8, 8)
+	mob.tier = tier_value
+	box.add_child(mob)
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "mob": mob, "mon": mon}
+
+
+func _d47_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+func _run_d47_suite() -> void:
+	# -- A: the numbers are Cfg data ------------------------------------------
+	check("D47 Cfg mirrors the roster numbers: Saran 36 HP / 60 posture (PROPOSAL), base aggression dials 1.0",
+		Cfg.SARAN_MAX_HP == 36.0 and Cfg.SARAN_MAX_POSTURE == 60.0
+		and Cfg.SARAN_BLOCK_PUNISH_AGGRESSION == 1.0 and Cfg.SARAN_DASH_ATTACK_AGGRESSION == 1.0)
+	check("D47 tier tables (PROPOSAL): gaps 0.8/0.6/0.45, punish x0.75/1.0/1.25, dash x0.8/1.0/1.3",
+		Cfg.ENCOUNTER_TIER_PATTERN_GAP.size() == 3 and Cfg.ENCOUNTER_TIER_PATTERN_GAP[0] == 0.8
+		and Cfg.ENCOUNTER_TIER_PATTERN_GAP[1] == 0.6 and Cfg.ENCOUNTER_TIER_PATTERN_GAP[2] == 0.45
+		and Cfg.ENCOUNTER_TIER_PUNISH_FACTOR[0] == 0.75 and Cfg.ENCOUNTER_TIER_PUNISH_FACTOR[1] == 1.0
+		and Cfg.ENCOUNTER_TIER_PUNISH_FACTOR[2] == 1.25 and Cfg.ENCOUNTER_TIER_DASH_FACTOR[0] == 0.8
+		and Cfg.ENCOUNTER_TIER_DASH_FACTOR[1] == 1.0 and Cfg.ENCOUNTER_TIER_DASH_FACTOR[2] == 1.3)
+	var weights_ok := true
+	for row in Cfg.SARAN_SELECTION_WEIGHTS:
+		var sum := 0
+		for key in row:
+			sum += int(row[key])
+		weights_ok = weights_ok and sum == 100
+	check("D47 Saran's book weights sum to 100 per tier, the sweep absent at Road and present above it (INV-96)",
+		weights_ok and int(Cfg.SARAN_SELECTION_WEIGHTS[0]["sweep"]) == 0
+		and int(Cfg.SARAN_SELECTION_WEIGHTS[1]["sweep"]) == 15
+		and int(Cfg.SARAN_SELECTION_WEIGHTS[2]["sweep"]) == 20
+		and int(Cfg.SARAN_SELECTION_WEIGHTS[2]["teach"]) == 5)
+
+	# -- B: the tier is a spawn parameter --------------------------------------
+	var expected := [
+		[0.8, 0.75, 0.8],
+		[0.6, 1.0, 1.0],
+		[0.45, 1.25, 1.3],
+	]
+	for tier_value in [1, 2, 3]:
+		var fx := _d47_fixture(tier_value)
+		var mob := fx["mob"] as Saran
+		await step(2)
+		var e: Array = expected[tier_value - 1]
+		check("D47 tier %d at spawn: 36 HP / 60 posture, gap %.2f, punish %.2f, dash %.2f, DASH mode, no teaching (INV-95)" % [tier_value, e[0], e[1], e[2]],
+			mob.max_hp == 36.0 and mob.hp == 36.0 and mob.max_posture == 60.0
+			and is_equal_approx(mob.pattern_gap, float(e[0]))
+			and is_equal_approx(mob.block_punish_aggression, float(e[1]))
+			and is_equal_approx(mob.dash_attack_aggression, float(e[2]))
+			and mob.pressure_mode == TrainingDummy.PressureMode.DASH
+			and not mob.teaches and mob.phase == 1)
+		await _d47_teardown(fx)
+
+	# -- C: the Road book is A, B, and the teach slash only --------------------
+	var fx := _d47_fixture(1)
+	var pc := fx["player"] as Player
+	var mob := fx["mob"] as Saran
+	await step(2)
+	seed(20261219)
+	var seen := {}
+	var kinds := {}
+	for i in 90:
+		mob.state = TrainingDummy.State.IDLE_GUARD
+		mob.state_time = mob.pattern_gap
+		await step(1)
+		if mob.state == TrainingDummy.State.WINDUP:
+			if mob.combo == Cfg.DUMMY_COMBOS[0]:
+				seen["a"] = true
+			elif mob.combo == Cfg.DUMMY_COMBOS[1]:
+				seen["b"] = true
+			elif mob.combo == Cfg.DUMMY_TEACH_SLASH:
+				seen["teach"] = true
+			else:
+				seen["other"] = true
+			kinds[mob.attack_kind] = true
+	check("D47 Road draw: combos A and B and the teach slash all appear, nothing else (seen %s, INV-96)" % [seen.keys()],
+		seen.has("a") and seen.has("b") and seen.has("teach") and not seen.has("other"))
+	check("D47 Road draw: no sweep and no lunge is ever thrown, the player standing inside sweep range throughout (kinds %s, INV-96)" % [kinds.keys()],
+		not kinds.has("sweep") and not kinds.has("lunge"))
+	await _d47_teardown(fx)
+
+	# -- D: the sweep joins at Approach -----------------------------------------
+	fx = _d47_fixture(2)
+	pc = fx["player"]
+	mob = fx["mob"]
+	await step(2)
+	seed(20261220)
+	var saw_sweep := false
+	var saw_combo := false
+	for i in 120:
+		mob.state = TrainingDummy.State.IDLE_GUARD
+		mob.state_time = mob.pattern_gap
+		mob.peril_cooldown = 0.0
+		await step(1)
+		if mob.state == TrainingDummy.State.WINDUP:
+			if mob.attack_kind == "sweep":
+				saw_sweep = true
+			else:
+				saw_combo = true
+		if saw_sweep and saw_combo:
+			break
+	check("D47 Approach draw: the sweep joins the book alongside the combos (sweep %s, combo %s, INV-96)" % [saw_sweep, saw_combo],
+		saw_sweep and saw_combo)
+	await _d47_teardown(fx)
+
+	# -- E: plain blocks at standard prices, no arm, no ladder ------------------
+	fx = _d47_fixture(1)
+	pc = fx["player"]
+	mob = fx["mob"]
+	await step(2)
+	var charges := [8.0, 8.0, 12.0, 8.0, 8.0, 12.0, 8.0]
+	var outcomes: Array = []
+	var posture_after_six := -1.0
+	for i in charges.size():
+		outcomes.append(mob.take_strike(12.0, charges[i], pc, false))
+		if i == 5:
+			posture_after_six = mob.posture
+	check("D47 every guarded strike resolves block, never a deflect (outcomes %s, INV-97)" % [outcomes],
+		outcomes.count("block") == charges.size())
+	check("D47 blocks cost posture, never HP: 56 after six swings, the seventh breaks (posture %.1f then broken %s, INV-97)" % [posture_after_six, mob.broken],
+		posture_after_six == 56.0 and mob.broken and mob.hp == mob.max_hp)
+	check("D47 the phase stays 1 and the ladder never climbs: no parry arm, no braced relief (phase %d, stage %d, count %d, INV-97)" % [mob.phase, mob.adapt_stage, mob.adapt_count],
+		mob.phase == 1 and not mob.adapt_parry_armed and mob.adapt_stage == 0 and mob.adapt_count == 0)
+	await _d47_teardown(fx)
+
+	# -- F: the HP path ----------------------------------------------------------
+	fx = _d47_fixture(1)
+	pc = fx["player"]
+	mob = fx["mob"]
+	await step(2)
+	var died_n := [0]
+	mob.died.connect(func() -> void: died_n[0] += 1)
+	mob.state = TrainingDummy.State.RECOVER  # an open state: strikes land
+	var r1 := mob.take_strike(12.0, 0.0, pc, false)
+	var hp1 := mob.hp
+	var r2 := mob.take_strike(12.0, 0.0, pc, false)
+	var hp2 := mob.hp
+	var r3 := mob.take_strike(12.0, 0.0, pc, false)
+	check("D47 three open hits kill: 36 to 24 to 12 to dead (outcomes %s/%s/%s, HP %.0f/%.0f, INV-95)" % [r1, r2, r3, hp1, hp2],
+		r1 == "hit" and r2 == "hit" and r3 == "hit" and hp1 == 24.0 and hp2 == 12.0 and mob.dead)
+	check("D47 the death fires died exactly once (count %d)" % int(died_n[0]), int(died_n[0]) == 1)
+	await _d47_teardown(fx)
+
+	# -- G: the posture path, and a death that stays dead -------------------------
+	fx = _d47_fixture(1)
+	mob = fx["mob"]
+	await step(2)
+	mob.apply_posture(Cfg.SARAN_MAX_POSTURE)
+	var ready := mob.is_deathblow_ready()
+	mob.execute_deathblow()
+	await step(200)  # well past DUMMY_RESPAWN_TIME (2.0 s)
+	check("D47 a full posture bar breaks him and opens the deathblow (ready %s, dead %s)" % [ready, mob.dead],
+		ready and mob.dead)
+	check("D47 a dead Saran never respawns and never speaks a lesson (dead %s, state %s, prompt empty %s, INV-99)" % [mob.dead, mob.state, mob.phase_prompt() == ""],
+		mob.dead and mob.state == TrainingDummy.State.DEAD and mob.phase_prompt() == "")
+	await _d47_teardown(fx)
+
+	# -- H: the three-way pressure mode on the shared machine ---------------------
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())
+	var pc2 := PLAYER_SCENE.instantiate() as Player
+	pc2.spawn_plane = Vector2(12, 8)
+	box.add_child(pc2)
+	var dum := DUMMY_SCENE.instantiate() as TrainingDummy
+	dum.spawn_plane = Vector2(3, 8)
+	box.add_child(dum)
+	box.add_child(InvariantMonitor.new())
+	await step(2)
+	check("D47 the dummy ships the DASH pressure mode and the shipped pattern gap (mode %s, gap %.2f, INV-98)" % [dum.pressure_mode, dum.pattern_gap],
+		dum.pressure_mode == TrainingDummy.PressureMode.DASH and dum.pattern_gap == Cfg.DUMMY_PATTERN_GAP)
+	dum.pressure_mode = TrainingDummy.PressureMode.NEITHER
+	dum.dash_attack_aggression = 0.0
+	dum.pressure = true
+	dum.state = TrainingDummy.State.ADVANCE
+	var from := dum.plane
+	await step(30)
+	var speed_neither := from.distance_to(dum.plane) / (30.0 / FPS)
+	check("D47 NEITHER: with the dash disabled the advance still walks at 5.0 under pressure, no burst (measured %.1f tiles/s, INV-98)" % speed_neither,
+		absf(speed_neither - Cfg.DUMMY_MOVE_SPEED) < 0.6)
+	dum.pressure_mode = TrainingDummy.PressureMode.BURST
+	dum.dash_attack_aggression = 1.0
+	dum.pressure = true
+	dum.plane = Vector2(3, 8)
+	dum.state = TrainingDummy.State.ADVANCE
+	from = dum.plane
+	await step(30)
+	var speed_burst := from.distance_to(dum.plane) / (30.0 / FPS)
+	check("D47 BURST: with the dash enabled the advance still bursts at 9.0 under pressure (measured %.1f tiles/s, INV-98)" % speed_burst,
+		absf(speed_burst - Cfg.PRESSURE_ADVANCE_SPEED) < 0.6)
+	box.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+	# -- I: the dash-attack from spawn, at the tier's aggression -------------------
+	fx = _d47_fixture(1)
+	pc = fx["player"]
+	mob = fx["mob"]
+	await step(2)
+	pc.plane = mob.plane + Vector2(5, 0)
+	mob.dash_cooldown = 0.0
+	var started := mob.start_dash_attack()
+	check("D47 a started dash runs the tier 1 cooldown: 4.0 / 0.8 = 5.0 s (started %s, cooldown %.2f, INV-101)" % [started, mob.dash_cooldown],
+		started and is_equal_approx(mob.dash_cooldown, 5.0))
+	await wait_until(func() -> bool: return mob.state == TrainingDummy.State.IDLE_GUARD, 300)
+	seed(20261221)
+	var dashed := false
+	for attempt in 40:
+		mob.plane = Vector2(8, 8)
+		pc.plane = Vector2(13, 8)
+		mob.state = TrainingDummy.State.IDLE_GUARD
+		mob.state_time = mob.pattern_gap
+		mob.dash_cooldown = 0.0
+		await step(1)
+		if mob.state == TrainingDummy.State.DASH:
+			dashed = true
+			break
+	check("D47 the AI chooses the dash at band distance from spawn, no phase gate (dashed %s, INV-101)" % dashed, dashed)
+	await _d47_teardown(fx)
+
+	# -- J: the HUD never teaches off a trash mob ----------------------------------
+	var box2 := Node2D.new()
+	root.add_child(box2)
+	box2.add_child(ARENA_SCENE.instantiate())
+	var pc3 := PLAYER_SCENE.instantiate() as Player
+	pc3.spawn_plane = Vector2(9.5, 8)
+	box2.add_child(pc3)
+	var mob2 := SARAN_SCENE.instantiate() as Saran
+	mob2.spawn_plane = Vector2(8, 8)
+	box2.add_child(mob2)  # Saran enters the group ahead of the dummy
+	var dum2 := DUMMY_SCENE.instantiate() as TrainingDummy
+	dum2.spawn_plane = Vector2(8, 12)
+	box2.add_child(dum2)
+	var hudc := HUD_SCENE.instantiate() as CombatHud
+	box2.add_child(hudc)
+	await step(3)
+	check("D47 the HUD binds the teaching dummy, not the Saran standing ahead of it in the group (INV-100)",
+		hudc.teach_dummy == dum2)
+	box2.queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0

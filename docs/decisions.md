@@ -356,6 +356,75 @@ Source: the CEO's Sakura Solutions candidate of 2026-12-19 (an enemy adaptation 
 - Retired with the arm: Cfg.DUMMY_DEFLECT_BLOCKS and Cfg.DUMMY_DEFLECT_WINDOW, the guard_count / guard_count_time / deflect_armed fields, and the sliding-window lapse. Fixtures that seated the old arm by fiat (the D32/D36 tie fixtures, the D30 reachability block) are amended in place to seat the parry stage (stage 2, counter at the threshold, arm live), keeping their intent; the D18 spam fixture now feeds real swings up the ladder (14 blocks, the 15th deflected); the D30 mid-swing fixture's expectation flips by design (a mid-swing block now counts +1, Candidate A); the D30 hold fixture now pins the hold's retirement and the decay that replaced the lapse. The same pass amends, in place and for the same reason (their premises were the old arm's behavior): the D19 riposte helper (each call now resets the ladder first: the re-arm is memory the old arm did not have, and the helper's contract is a deflect produced from neutral); the D32 and D35 soak policies (their attack press is paced to one swing per 50 ticks and their guard press is timed to the windup's last 0.06 s: the D30-era policies are exactly the masher the ladder exists to kill, and a press at windup entry only ever blocks, so the soaks had stopped exercising deaths, breaks and deflects at all); the D33 kite check (six re-seated 10 s kites instead of one 60 s kite: a probe showed a single band entry can lock the dummy into ADVANCE for a whole horizon, making the old form a lottery on the shared RNG stream); and a Hitstop reset at the end of the D32 suite (a soak segment ending inside a hitstop freeze leaked the remainder, and Hitstop ticks only from an arena floor, so D34's arena-less box inherited a frozen player). The D45 masher fixture itself needed three seat corrections the probe sequence exposed: a pocket seat (knockback walks an unmoving masher out of range and a whiffing masher feeds nothing), a wait for the rhythmic control's kill to finish respawning (the mash otherwise starts against a corpse and reads as an instant dummy death), and a lock-on re-acquire (the player clears a dead target, and an unlocked masher swings at a stale facing and whiffs forever). Two coverage expectations are restated rather than merely repaired, both recorded here so the change is visible: the D32 soak's coverage (dummy deaths, breaks, deflects) encoded the throttled dummy the hold produced, so it is restated on the soak's actual purpose (zero violations, real fighting, the ladder climbing under soak play), with dummy deaths and breaks now exercised by the D45 directed policies and the D35 fixtures; and D35's dummy RECOVER-to-DEAD edge moves to its expected-unexercised set (the braced coverage plus the paced soak retired its only producer; the edge stays legal in the table).
 - Spec and suite: docs/combat-spec.md Section 4.7 is rewritten for the ladder; INV-22 is amended to the counting rule, INV-23 to the ladder's bookkeeping, INV-24 to the stage-2 firing rule, INV-41 to the five-lesson order, INV-52 to the hold's retirement; INV-88 to INV-93 state the ladder; docs/combat-system.md's deflect row is rewritten and its dash row's hold sentence replaced. The D45 suite block pins the config, the counting weights and the phase gate, the decay, the stage entries and their latching, the braced coverage and the relief (at full HP and at the 1.5x scale), the parry and its +4 re-arm, and runs the evaluation's three policies in-suite: the masher (stage 1 by about 5 s, first parry by about 9 s, the masher dies first and never breaks the dummy; the at-least-3-parries condition is the measured miss recorded above), the learner (sparse strikes: stage 2 never, and stage 1 never inside the first 30 s), and the rhythmic control (still wins duel 1 inside 45 s). The 120 s aggregate condition (dummy deaths not exceeding player deaths) stays with the free-running QA probe the evaluation names as its home; the suite pins duel 1. Section 6's count moves with the suite, 821 to 840. The headless gate is clean and the suite runs green twice identically.
 
+### D47 (2026-12-19, SETTLED): Saran, the Ford Guard, the first trash mob, and the three-way pressure mode
+
+Source: the trash mob design and the roster tuning sheet (Saran's
+per-tier numbers and the build requirements), implemented as the
+roster's first archetype. New numbers below are PROPOSAL (the tuning
+sheet's tier tables); everything they compose with is settled.
+
+- Saran is a real enemy class (Saran extends TrainingDummy) built from
+  the dummy's machinery: the shared combatant prices, the combo book,
+  the guard answer, the block-punish, the dash-attack, pressure, and
+  the deathblow window all run on the shipped code. His read is the
+  design's: a plain cord, duller cloth (a presentation tint on the
+  shared body).
+- His stats (PROPOSAL): HP 36 (Cfg.SARAN_MAX_HP), posture 60
+  (Cfg.SARAN_MAX_POSTURE), posture decay and pause the shared dummy
+  row (6/s after 1.4 s). The kill paths are the design's arithmetic:
+  three open hits (12 each), blocked player swings at their carried
+  charges (8/8/12: the seventh breaks), or a posture break and a
+  deathblow.
+- The book is combos A and B and the teach slash, picked by weighted
+  draw from a per-tier table (Cfg.SARAN_SELECTION_WEIGHTS, PROPOSAL):
+  Road A 45 / B 35 / teach 20 / sweep 0, Approach 40/35/10/15, Court
+  40/35/5/20. A zero weight removes the phrase; a phrase outside its
+  legal separation draws nothing (combos and the teach slash inside
+  strike range plus the approach slack, the sweep inside its pick
+  range with the perilous cooldown ready), and with no phrase legal
+  the enemy advances. He never throws the lunge or combos C, D, or E,
+  and he has no signature mechanic and no kit moves.
+- The encounter tier is a spawn-time parameter (the tier export:
+  1 Road, 2 Approach, 3 Court; the shipped default is Road).
+  Effective dials compose by the roster's rule, base x tier factor
+  (PROPOSAL tables): pattern gap 0.8/0.6/0.45 s
+  (Cfg.ENCOUNTER_TIER_PATTERN_GAP, absolute per tier), block-punish
+  aggression 1.0 x 0.75/1.0/1.25 (effective delay 1.00/0.75/0.60 s),
+  dash-attack aggression 1.0 x 0.8/1.0/1.3 (effective cooldown
+  5.0/4.0/3.1 s). Damage and HP never scale.
+- Saran never gets the deflect arm (the roster rule): his phase is
+  pinned at 1 (phase advancement is a no-op for him, and he ignores
+  the retry-phase record), so the arm, the riposte, the lessons, and
+  the phase machinery never engage; his blocks are plain blocks at
+  the standard prices. The adaptation ladder (D45) does not run on
+  him either (his feed is a no-op: no braced relief, no RECOVER
+  coverage, no parry stage); the ladder stays the teaching yard's.
+  His dash-attack runs from spawn (the phase 5
+  gate is the dummy's teaching schedule, not the maneuver's), at his
+  tier's aggression.
+- The pressure mode is an explicit per-enemy setting (Requirement 5
+  of the tuning sheet): PressureMode DASH / BURST / NEITHER on the
+  enemy. DASH is the shipped behavior exactly (the advance burst
+  belongs to an enemy whose dash-attack is disabled by its parameter,
+  D33); BURST keeps the 9.0 burst under pressure regardless of the
+  dash dial; NEITHER never bursts, so an archetype can have the dash
+  off and the burst off at once, which aggression 0 alone could not
+  say. The dummy ships DASH and is bit-identical; Saran ships DASH.
+- The pattern gap is per-enemy data (Requirement 2): pattern_gap
+  exports on the enemy and defaults to Cfg.DUMMY_PATTERN_GAP, so the
+  dummy's tempo is unchanged and Saran's tier sets his.
+- A dead Saran stays dead (the roster rule: mobs stay dead within a
+  run); the dummy's respawn is a teaching-yard behavior and does not
+  carry over. Saran never binds as the HUD's teaching dummy (the
+  teaches flag on the enemy; the HUD binds the first teaching dummy
+  only, whatever the tree order).
+- Placement: saran.tscn composes exactly like training_dummy.tscn
+  (Body, Sword, DroppedSword) and instances into any arena scene the
+  same way. Saran is not instanced into the shipped main scene in
+  this pass: the shipped arena is Katha's teaching yard, and
+  sequencing him into the run is the ladder integration pass's work.
+  The suite proves him in fixtures composed like the shipped arena.
+
 ## Open and proposed (not settled)
 
 FFXIV ground AoE kit beyond the D38 foundation (the remaining five moves, the first real boss, player forms and their cost model), Nine Sols mechanics, theme and art work beyond the locked style, new enemies, session and meta loops.
