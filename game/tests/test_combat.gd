@@ -27,6 +27,7 @@ const DUMMY_SCENE := preload("res://scenes/enemies/training_dummy.tscn")
 const HUD_SCENE := preload("res://scenes/ui/combat_hud.tscn")
 const ARENA_SCENE := preload("res://scenes/levels/arena.tscn")
 const MAIN_SCENE := preload("res://scenes/main/main.tscn")
+const KIT_LAB_SCENE := preload("res://scenes/enemies/kit_lab.tscn")
 const FPS := 60.0
 ## D3 gamepad mapping (action -> joy button / [axis, sign or actuation value]),
 ## the single source for the GAMEPAD InputMap checks. D11 (2026-12-15): View /
@@ -155,6 +156,7 @@ func _run() -> void:
 	await _run_d35_suite()
 	await _run_d36_suite()
 	await _run_d37_suite()
+	await _run_d38_suite()
 	_finish()
 
 
@@ -6808,3 +6810,393 @@ func _d36_hp_death_run() -> void:
 	check("D36 HP death first: the monitor stays clean (violations %s)" % str((fx["mon"] as InvariantMonitor).violations),
 		(fx["mon"] as InvariantMonitor).violations.is_empty())
 	await _d36_teardown(fx)
+
+
+
+# -- D38: the move kit foundation (MoveSpec records, the telegraph grammar, ----
+# -- the cycle scheduler, and the first three moves on the kit-lab owner) -------
+# The kit proven end to end on the lab rig, never on the dummy: records
+# load from data at the design's values and refuse malformed input; the
+# fill equals the cast and completes exactly at the snapshot; the
+# snapshot judges only the resolution tick's position; an unparryable
+# catch ignores guard entirely at identical prices; Firebrand Arc
+# resolves as a real strike (deflect / block / open); the scheduler
+# fires the kit in cyclic order behind its gap and cooldowns; a cast
+# dies with its owner; and the shipped scene carries no kit at all.
+
+func _d38_fixture(auto: bool) -> Dictionary:
+	var box := Node2D.new()
+	root.add_child(box)
+	box.add_child(ARENA_SCENE.instantiate())  # the floor: the only Hitstop.tick caller
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(10, 8)
+	box.add_child(pc)
+	var lab := KIT_LAB_SCENE.instantiate() as KitLabOwner
+	lab.spawn_plane = Vector2(8, 8)
+	box.add_child(lab)
+	lab.kit.auto_cycle = auto
+	var mon := InvariantMonitor.new()
+	box.add_child(mon)
+	return {"box": box, "player": pc, "lab": lab, "mon": mon}
+
+
+func _d38_teardown(fx: Dictionary) -> void:
+	Input.action_release("deflect")
+	(fx["box"] as Node).queue_free()
+	await step(3)
+	Hitstop.remaining = 0.0
+
+
+## Waits for the fixture's live cast to resolve; returns the outcome
+## string the cast_resolved signal carried ("" when it caught nobody).
+func _d38_wait_resolve(lab: KitLabOwner, max_frames: int) -> String:
+	var tap := {"done": false, "outcome": ""}
+	var conn := func(_spec: MoveSpec, _t: Combatant, outcome: String) -> void:
+		tap["done"] = true
+		tap["outcome"] = outcome
+	lab.kit.cast_resolved.connect(conn)
+	await wait_until(func() -> bool: return bool(tap["done"]), max_frames)
+	lab.kit.cast_resolved.disconnect(conn)
+	return String(tap["outcome"])
+
+
+func _run_d38_suite() -> void:
+	print("-- move kit foundation (D38) suite --")
+
+	# -- A: records load from data, at the design's values, and refuse bad input --
+	var ember := MoveKit.get_spec("ember_bloom")
+	var kolam := MoveKit.get_spec("kolam_ring")
+	var fire := MoveKit.get_spec("firebrand_arc")
+	check("D38 records: Ember Bloom loads as the design's record (circle 3.0, cast 1.4, unparryable, 28 HP / 20 posture, cooldown 9.0)",
+		ember != null and ember.shape == "circle" and ember.radius == 3.0 and ember.cast_time == 1.4
+		and ember.parry_class == "unparryable" and ember.hp_damage == 28.0 and ember.posture_on_caught == 20.0 and ember.cooldown == 9.0)
+	check("D38 records: Kolam Ring loads as the design's record (donut 1.5 / 4.0, cast 1.6, unparryable, 28 HP / 20 posture)",
+		kolam != null and kolam.shape == "donut" and kolam.inner_radius == 1.5 and kolam.outer_radius == 4.0
+		and kolam.cast_time == 1.6 and kolam.parry_class == "unparryable" and kolam.hp_damage == 28.0 and kolam.posture_on_caught == 20.0)
+	check("D38 records: Firebrand Arc loads as the design's record (cone 90 x 3.5, cast 1.1, parryable light, 18 HP / 14 block / 26 deflect)",
+		fire != null and fire.shape == "cone" and fire.arc_deg == 90.0 and fire.length == 3.5 and fire.cast_time == 1.1
+		and fire.parry_class == "parryable" and fire.tier == "light" and fire.hp_damage == 18.0
+		and fire.posture_on_caught == 14.0 and fire.posture_on_deflect == 26.0)
+	check("D38 records: stored prices match the Cfg tier prices, so record and code cannot drift (INV-58)",
+		ember.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY and kolam.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY
+		and fire.posture_on_caught == Cfg.BLOCK_POSTURE and fire.posture_on_deflect == Cfg.DEFLECT_POSTURE)
+	check("D38 records: an unknown id is no move", MoveKit.get_spec("no_such_move") == null)
+	var base_record := {
+		"id": "test_move", "name": "Test Move", "shape": {"type": "circle", "radius": 2.0},
+		"anchor": "caster", "motion": {"type": "static", "repeat_count": 1, "repeat_interval": 0.0, "lingering": false},
+		"cast_time": 1.0, "resolve_mode": "snapshot", "parry_class": "unparryable",
+		"payload": {"tier": "light", "hp_damage": 10.0, "posture_on_caught": 5.0, "posture_on_deflect": 0.0, "knockback_tiles": 0.0},
+		"telegraph": {"fill": "radial", "color_family": "danger"},
+		"usage": {"cooldown": 1.0, "weight": 1.0, "min_range": 0.0, "max_range": 2.0},
+	}
+	check("D38 records: a well-formed record builds", MoveSpec.from_dict(base_record) != null)
+	var bad_shape: Dictionary = base_record.duplicate(true)
+	bad_shape["shape"] = {"type": "blob"}
+	check("D38 records: an unknown shape is refused, never half-loaded", MoveSpec.from_dict(bad_shape) == null)
+	var bad_donut: Dictionary = base_record.duplicate(true)
+	bad_donut["shape"] = {"type": "donut", "inner_radius": 3.0, "outer_radius": 2.0}
+	check("D38 records: a donut with its radii inverted is refused", MoveSpec.from_dict(bad_donut) == null)
+	var bad_cast: Dictionary = base_record.duplicate(true)
+	bad_cast["cast_time"] = 0.0
+	check("D38 records: a zero cast time is refused", MoveSpec.from_dict(bad_cast) == null)
+	var origin := Vector2(8, 8)
+	check("D38 geometry: Ember Bloom's circle ends at its radius (2.99 tiles in, 3.01 out)",
+		ember.contains(origin + Vector2(2.99, 0), origin, 0.0) and not ember.contains(origin + Vector2(3.01, 0), origin, 0.0))
+	check("D38 geometry: the Kolam Ring's safe disc is at the caster's feet (1.0 safe, 2.5 caught, 4.2 out)",
+		not kolam.contains(origin + Vector2(1.0, 0), origin, 0.0) and kolam.contains(origin + Vector2(2.5, 0), origin, 0.0)
+		and not kolam.contains(origin + Vector2(4.2, 0), origin, 0.0))
+	check("D38 geometry: Firebrand Arc's cone (ahead in, behind out, a quarter turn off out, past the length out)",
+		fire.contains(origin + Vector2(2, 0), origin, 0.0) and not fire.contains(origin + Vector2(-1, 0), origin, 0.0)
+		and not fire.contains(origin + Vector2(0, 2), origin, 0.0) and not fire.contains(origin + Vector2(3.6, 0), origin, 0.0))
+
+	# -- B: Ember Bloom end to end - fill equals cast, snapshot at completion ----
+	var fx := _d38_fixture(false)
+	var pc: Player = fx["player"]
+	var lab: KitLabOwner = fx["lab"]
+	await step(3)
+	var started := lab.kit.start_cast("ember_bloom", pc)
+	check("D38 cast: a forced start fires and the telegraph shows", started and lab.kit.is_casting() and lab.kit.telegraph.showing)
+	await step(42)  # half of the 1.4 s cast
+	var mid_fill := lab.kit.telegraph.fill_fraction()
+	check("D38 fill: at half the cast the fill is at half (got %.3f, INV-59)" % mid_fill, mid_fill > 0.42 and mid_fill < 0.58)
+	check("D38 fill: nothing resolves before the fill completes (HP %s)" % pc.hp, pc.hp == pc.max_hp)
+	var outcome := await _d38_wait_resolve(lab, 200)
+	check("D38 ember: a catch inside the circle costs the heavy HP price (outcome %s, HP %s)" % [outcome, pc.hp], outcome == "hit" and pc.hp == 72.0)
+	check("D38 ember: the same catch costs the block-heavy posture price, scaled at full HP (posture %s)" % pc.posture, pc.posture == 20.0)
+	check("D38 fill: the resolution hides the telegraph on its tick, at a fill of exactly 1 (fill %.3f, showing %s)" % [lab.kit.telegraph.fill_fraction(), lab.kit.telegraph.showing],
+		not lab.kit.telegraph.showing and lab.kit.telegraph.fill_fraction() == 1.0)
+	check("D38 the monitor records no violation across the ember block (found: %s)" % [str((fx["mon"] as InvariantMonitor).violations)], (fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d38_teardown(fx)
+
+	# -- C: an unparryable catch ignores guard entirely ---------------------------
+	# Block phase: the guard is up and past its window when the fill completes.
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	Input.action_press("deflect")
+	pc.press_guard()
+	await wait_until(func() -> bool: return pc.state == Player.State.GUARD and pc.guard_age > Cfg.DEFLECT_WINDOW, 60)
+	lab.kit.start_cast("ember_bloom", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	Input.action_release("deflect")
+	check("D38 unparryable: a block-phase guard changes nothing - the same HP and posture prices land (outcome %s, HP %s, posture %s, INV-61)" % [outcome, pc.hp, pc.posture],
+		outcome == "hit" and pc.hp == 72.0 and pc.posture == 20.0)
+	await _d38_teardown(fx)
+	# Deflect window: the press is timed so the snapshot lands inside it.
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	var kinds: Array = []
+	pc.strike_resolved.connect(func(kind: String, _a: Combatant, _d: Combatant) -> void: kinds.append(kind))
+	var age_box := {"age": -1.0}  # a Dictionary: lambdas share it by reference (the D37 idiom)
+	lab.kit.cast_resolved.connect(func(_s: MoveSpec, _t: Combatant, _o: String) -> void: age_box["age"] = pc.guard_age)
+	lab.kit.start_cast("ember_bloom", pc)
+	var pressed := false
+	var guard_frames := 0
+	while not pressed and guard_frames < 300:
+		guard_frames += 1
+		if lab.kit.cast_time_left() <= 0.10:
+			Input.action_press("deflect")
+			pc.press_guard()
+			pressed = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	Input.action_release("deflect")
+	check("D38 unparryable: even a snapshot inside the deflect window never deflects - the hit prices land whole (age %.3f, kinds %s, HP %s, posture %s)" % [float(age_box["age"]), str(kinds), pc.hp, pc.posture],
+		pressed and float(age_box["age"]) >= 0.0 and float(age_box["age"]) <= Cfg.DEFLECT_WINDOW + 0.03 and not kinds.has("deflect") and pc.hp == 72.0 and pc.posture == 20.0)
+	await _d38_teardown(fx)
+	# Dash i-frames: the one answer a strike also honors.
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.toggle_lock_on()  # facing tracks the lab, so the dash runs at it, into the circle
+	lab.kit.start_cast("ember_bloom", pc)
+	var dashed := false
+	var dash_frames := 0
+	while not dashed and dash_frames < 300:
+		dash_frames += 1
+		if lab.kit.cast_time_left() <= 0.10:
+			pc.press_dash()
+			dashed = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D38 unparryable: dash i-frames answer miss, exactly as they answer a strike (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		dashed and outcome == "miss" and pc.hp == pc.max_hp and pc.posture == 0.0)
+	await _d38_teardown(fx)
+
+	# -- D: the snapshot judges only the resolution tick's position ---------------
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	lab.kit.start_cast("ember_bloom", pc)
+	var moved := false
+	var snap_frames := 0
+	while not moved and snap_frames < 300:
+		snap_frames += 1
+		if lab.kit.cast_time_left() <= 0.30:
+			pc.plane = Vector2(13, 8)  # inside for the whole cast, out before the snapshot
+			moved = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D38 snapshot: inside for the whole cast but out at the snapshot is safe (outcome '%s', HP %s, INV-60)" % [outcome, pc.hp],
+		moved and outcome == "" and not lab.kit.is_casting() and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(13, 8)  # outside for the whole cast
+	lab.kit.start_cast("ember_bloom", pc)
+	moved = false
+	snap_frames = 0
+	while not moved and snap_frames < 300:
+		snap_frames += 1
+		if lab.kit.cast_time_left() <= 0.30:
+			pc.plane = Vector2(10, 8)  # in before the snapshot
+			moved = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D38 snapshot: outside for the whole cast but in at the snapshot is caught (outcome %s, HP %s, INV-60)" % [outcome, pc.hp],
+		moved and outcome == "hit" and pc.hp == 72.0)
+	await _d38_teardown(fx)
+
+	# -- E: Kolam Ring - the band catches, the safe disc and the outside do not ---
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(10.5, 8)  # 2.5 tiles: standing in the band
+	lab.kit.start_cast("kolam_ring", pc)
+	await wait_until(func() -> bool: return lab.kit.cast_progress() >= 0.5, 200)
+	var inner_r := lab.kit.telegraph.drawn_inner_radius()
+	var outer_r := lab.kit.telegraph.drawn_outer_radius()
+	check("D38 telegraph: the donut's fill grows from its inner radius - the safe disc is never filled (inner %.2f, outer at half fill %.2f, INV-63)" % [inner_r, outer_r],
+		is_equal_approx(inner_r, 1.5) and absf(outer_r - 2.75) <= 0.12)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D38 kolam: a catch in the band costs the same heavy prices (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		outcome == "hit" and pc.hp == 72.0 and pc.posture == 20.0)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(8.8, 8)  # 0.8 tiles: at the caster's feet, in the safe disc
+	lab.kit.start_cast("kolam_ring", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D38 kolam: the safe disc at the caster's feet is safe (outcome '%s', HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		outcome == "" and not lab.kit.is_casting() and pc.hp == pc.max_hp and pc.posture == 0.0)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(12.5, 8)  # 4.5 tiles: beyond the band's outer edge
+	lab.kit.start_cast("kolam_ring", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D38 kolam: beyond the outer radius is safe (outcome '%s', HP %s)" % [outcome, pc.hp], outcome == "" and not lab.kit.is_casting() and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+
+	# -- F: Firebrand Arc - a parryable shape resolves as a strike ----------------
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(10.5, 8)
+	lab.kit.start_cast("firebrand_arc", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D38 firebrand: an undefended catch costs only the light HP price (outcome %s, HP %s, posture %s, INV-62)" % [outcome, pc.hp, pc.posture],
+		outcome == "hit" and pc.hp == 82.0 and pc.posture == 0.0)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(10.5, 8)
+	pc.toggle_lock_on()  # the block must be frontal: facing tracks the lab
+	Input.action_press("deflect")
+	pc.press_guard()
+	await wait_until(func() -> bool: return pc.state == Player.State.GUARD and pc.guard_age > Cfg.DEFLECT_WINDOW, 60)
+	lab.kit.start_cast("firebrand_arc", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	Input.action_release("deflect")
+	check("D38 firebrand: a block costs the record's posture price and no HP (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		outcome == "block" and pc.hp == pc.max_hp and pc.posture == 14.0)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(10.5, 8)
+	pc.toggle_lock_on()
+	lab.kit.start_cast("firebrand_arc", pc)
+	pressed = false
+	guard_frames = 0
+	while not pressed and guard_frames < 300:
+		guard_frames += 1
+		if lab.kit.cast_time_left() <= 0.05 and pc.state == Player.State.IDLE:
+			Input.action_press("deflect")
+			pc.press_guard()
+			pressed = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	Input.action_release("deflect")
+	check("D38 firebrand: a timed guard deflects it - the player pays nothing (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		pressed and outcome == "deflect" and pc.hp == pc.max_hp and pc.posture == 0.0)
+	check("D38 firebrand: the deflect pays the caster the light tier's charge, scaled at its full HP (caster posture %s)" % lab.posture,
+		lab.posture == Cfg.DEFLECT_POSTURE)
+	await _d38_teardown(fx)
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	pc.plane = Vector2(10.5, 8)
+	lab.kit.start_cast("firebrand_arc", pc)  # the cone locks facing the player, east
+	pc.plane = Vector2(5.5, 8)  # the player circles behind; the lab turns, the cone does not
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D38 firebrand: the cone's facing locks at cast start - behind the caster is safe even as it turns (outcome '%s', HP %s)" % [outcome, pc.hp],
+		outcome == "" and not lab.kit.is_casting() and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+
+	# -- G: the scheduler fires the kit as a cycle --------------------------------
+	fx = _d38_fixture(true)
+	pc = fx["player"]
+	lab = fx["lab"]
+	var clock := {"f": 0}
+	var starts: Array = []
+	var resolves: Array = []
+	lab.kit.cast_started.connect(func(spec: MoveSpec) -> void: starts.append([spec.id, int(clock["f"])]))
+	lab.kit.cast_resolved.connect(func(_s: MoveSpec, _t: Combatant, _o: String) -> void: resolves.append(int(clock["f"])))
+	var frames := 0
+	while starts.size() < 4 and frames < 4200:
+		frames += 1
+		clock["f"] = frames
+		pc.plane = lab.plane + Vector2(2.5, 0)  # parked in every band; the fixture keeps the duel alive
+		if not Hitstop.active():  # never write resources inside a freeze: INV-30 is the game's, the fixture honors it too
+			pc.hp = pc.max_hp
+			pc.posture = 0.0
+		await physics_frame
+	var order: Array = []
+	for s in starts:
+		order.append(String(s[0]))
+	check("D38 cycle: the kit fires in list order and wraps (starts %s, INV-64)" % str(order),
+		order == ["ember_bloom", "kolam_ring", "firebrand_arc", "ember_bloom"])
+	var gap_ticks := -1
+	var cooldown_span := -1
+	if starts.size() >= 4 and resolves.size() >= 1:
+		gap_ticks = int(starts[1][1]) - int(resolves[0])
+		cooldown_span = int(starts[3][1]) - int(starts[0][1])
+	check("D38 cycle: the next cast waits out the scheduler gap after a resolution (gap %d ticks of %.0f, INV-64)" % [gap_ticks, Cfg.KIT_CYCLE_GAP * 60.0],
+		gap_ticks >= int(Cfg.KIT_CYCLE_GAP * 60.0) - 2)
+	check("D38 cycle: a move's second turn comes only after its cooldown from cast start (span %d ticks of 540)" % cooldown_span,
+		cooldown_span >= int(9.0 * 60.0) - 2)
+	check("D38 the monitor records no violation across the cycle block (found: %s)" % [str((fx["mon"] as InvariantMonitor).violations)], (fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d38_teardown(fx)
+
+	# -- G2: the forced starter's refusals -----------------------------------------
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	var first := lab.kit.start_cast("ember_bloom", pc)
+	var during := lab.kit.start_cast("kolam_ring", pc)
+	check("D38 starter: a forced start fires, and a second start during the cast is refused (first %s, during %s)" % [first, during], first and not during)
+	outcome = await _d38_wait_resolve(lab, 300)
+	var again := lab.kit.start_cast("ember_bloom", pc)
+	check("D38 starter: a start inside the move's cooldown is refused (again %s, cooldown left %.2f)" % [again, lab.kit.cooldown_left("ember_bloom")], not again and lab.kit.cooldown_left("ember_bloom") > 0.0)
+	check("D38 starter: an unknown id is refused", not lab.kit.start_cast("no_such_move", pc))
+	await _d38_teardown(fx)
+
+	# -- H: a cast dies with its owner ----------------------------------------------
+	fx = _d38_fixture(false)
+	pc = fx["player"]
+	lab = fx["lab"]
+	await step(3)
+	lab.kit.start_cast("ember_bloom", pc)
+	await step(30)
+	lab.take_strike(999.0, 0.0, pc, false, "slash")  # the lab has no guard answer: the hit kills it mid-cast
+	await step(6)  # the cancel lands on the owner's next unfrozen tick (the kill's own hitstop runs first)
+	check("D38 death: a killed owner's cast cancels at once (dead %s, casting %s, INV-65)" % [lab.dead, lab.kit.is_casting()], lab.dead and not lab.kit.is_casting())
+	check("D38 death: the telegraph hides with the cast (showing %s)" % lab.kit.telegraph.showing, not lab.kit.telegraph.showing)
+	await step(90)  # past the cast's end: nothing resolves
+	check("D38 death: nothing resolves at the dead cast's end (HP %s)" % pc.hp, pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+
+	# -- I: the shipped scene carries no kit -----------------------------------------
+	var main := MAIN_SCENE.instantiate()
+	root.add_child(main)
+	await step(2)
+	var kit_found := false
+	var stack: Array[Node] = [main]
+	while not stack.is_empty():
+		var node := stack.pop_back() as Node
+		if node is KitLabOwner or node is KitCaster:
+			kit_found = true
+		for child in node.get_children():
+			stack.append(child)
+	check("D38 isolation: the shipped scene has no kit owner or caster - the dummy's teaching fight is untouched", not kit_found)
+	main.queue_free()
+	await step(3)

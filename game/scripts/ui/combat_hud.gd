@@ -315,6 +315,11 @@ static func defeat_text(kind: String) -> String:
 		# own lesson instead of the generic deflect line.
 		"stab":
 			return "DEFEAT - THE STAB COMES STRAIGHT ON: TIME THE DEFLECT TO THE THRUST"
+		# D38: a kit ground move killed the player. The generic deflect
+		# line would teach a lie against an unparryable shape, so the
+		# floor names its own answer: be somewhere else at the snapshot.
+		"ground":
+			return "DEFEAT - THE FLOOR ITSELF WAS THE ATTACK: BE SOMEWHERE ELSE WHEN THE FILL COMPLETES"
 		_:
 			return "DEFEAT - TIME THE DEFLECT AS THE BLADE LANDS"
 

@@ -135,6 +135,24 @@ const DEATHBLOW_RECOVER_POSTURE_FRAC := 0.5
 ## terms: the player's death clears them, a fresh start refills none.
 const QI_MAX := 3
 
+## D38: the move kit's scheduler gap and telegraph grammar colors. The
+## gap is the design's frequency budget at its proposed default (one
+## ground move per 9 to 12 s of duel): a cast's resolution buys
+## KIT_CYCLE_GAP seconds before the owner's next cast may start, and
+## each record's own cooldown (9.0 s on the foundation three) runs from
+## its cast start on top of it. The telegraph colors are the D28 hitbox
+## telegraph's danger red family (its fill and ghost values), so the
+## floor speaks one red across systems; the white-hot rim and origin
+## mark are the parryable grammar's distinguishing marks.
+const KIT_CYCLE_GAP := 8.0
+const KIT_FILL_COLOR := Color(1.0, 0.25, 0.2, 0.30)
+const KIT_FILL_COLOR_DEEP := Color(1.0, 0.15, 0.1, 0.45)
+const KIT_GHOST_COLOR := Color(1.0, 0.25, 0.2, 0.08)
+const KIT_RIM_COLOR := Color(1.0, 0.97, 0.90, 0.80)
+const KIT_RIM_COLOR_HOT := Color(1.0, 0.97, 0.90, 1.0)
+const KIT_RIM_WIDTH := 3.0
+const KIT_ORIGIN_RADIUS := 5.0
+
 const DUMMY_MAX_HP := 120.0
 const DUMMY_MAX_POSTURE := 100.0
 const DUMMY_POSTURE_DECAY := 6.0

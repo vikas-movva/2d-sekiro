@@ -153,6 +153,45 @@ func take_strike(damage: float, posture_damage: float, attacker: Combatant, is_h
 			return resolved
 
 
+## D38: the caught resolution of an unparryable kit shape (spec Section
+## 4.12). The guard is NEVER consulted: the design's ruling is that
+## guarding inside an unparryable shape does literally nothing, so a
+## raised guard, in or out of its window, changes nothing here. The
+## defender pays the record's posture charge and takes the HP damage as
+## an open hit, both prices computed from the state at the snapshot:
+## the posture lands first (so a breaking catch still leaves the
+## fighter staggered under the hit, and a killing catch has already
+## paid it - the payment lands while the defender lives), then the hit
+## branch's own economics (the hit reaction, the tier's knockback and
+## shake, the hit hitstop). Dash i-frames answer "miss", exactly as
+## they answer a strike, and a corpse resolves nothing. The emitted and
+## returned kind is "hit" (or "miss").
+func take_kit_hit(damage: float, posture_charge: float, attacker: Combatant, is_heavy: bool) -> String:
+	if dead:
+		return "miss"
+	if invulnerable:
+		strike_resolved.emit("miss", attacker, self)
+		return "miss"
+	if posture_charge > 0.0:
+		apply_posture(posture_charge * posture_scale())
+	var new_hp := maxf(hp - damage, 0.0)  # never report a negative HP
+	var just_died := new_hp <= 0.0 and not dead
+	if just_died:
+		dead = true
+		death_kind = "ground"  # D38: the death beat names the floor, not a deflect
+	if not is_equal_approx(new_hp, hp):  # hp_changed fires exactly once per change
+		hp = new_hp
+		hp_changed.emit(hp, max_hp)
+	if just_died:
+		died.emit()
+	_on_hit(damage)
+	apply_knockback(Cfg.KNOCKBACK_HIT_HEAVY if is_heavy else Cfg.KNOCKBACK_HIT, attacker.plane)
+	Hitstop.trigger(Cfg.HITSTOP_HIT)
+	CameraShake.shake(get_tree(), "heavy" if is_heavy else "light")
+	strike_resolved.emit("hit", attacker, self)
+	return "hit"
+
+
 ## Shoves this combatant `dist` tiles away from `from_position` (plane space).
 ## v0 = sqrt(2 * KNOCK_DECAY * dist) so the linear decay covers exactly `dist`.
 func apply_knockback(dist: float, from_position: Vector2) -> void:
