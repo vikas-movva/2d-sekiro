@@ -620,8 +620,8 @@ func _tick_state(delta: float) -> void:
 		_regrip_left = maxf(0.0, _regrip_left - delta)  # D29: the re-grip grace span runs down
 	if combo_buffer > 0.0:
 		combo_buffer = maxf(0.0, combo_buffer - delta)
-	if lock_on_target != null and (not is_instance_valid(lock_on_target) or lock_on_target.dead):
-		lock_on_target = null
+	if lock_on_target != null and (not is_instance_valid(lock_on_target) or lock_on_target.dead or not lock_on_target.is_targetable()):
+		lock_on_target = null  # D49: a target that turns untargetable (a boss across its transition) breaks the lock too
 	_tick_deflect_chain(delta)
 	match state:
 		State.IDLE:
@@ -1040,8 +1040,8 @@ func _nearest_enemy(max_range: float) -> Combatant:
 	var best_dist := max_range
 	for node in get_tree().get_nodes_in_group("enemies"):
 		var enemy := node as Combatant
-		if enemy == null or enemy.dead:
-			continue
+		if enemy == null or not enemy.is_targetable():
+			continue  # D49: the dead and the untargetable are never picked
 		var dist := distance_to(enemy)
 		if dist <= best_dist:
 			best_dist = dist

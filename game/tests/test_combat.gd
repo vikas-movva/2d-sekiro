@@ -168,6 +168,7 @@ func _run() -> void:
 	await _run_d45_suite()
 	await _run_d47_suite()
 	await _run_d48_suite()
+	await _run_d49_suite()
 	_finish()
 
 
@@ -9491,6 +9492,7 @@ func _run_d48_suite() -> void:
 	pc.plane = boss.plane + Vector2(1.5, 0)
 	pc.hp = 100.0
 	boss.apply_posture(Cfg.TAKSH_MAX_POSTURE)
+	pc.toggle_lock_on()  # D49: the transition broke the lock taken before it; re-acquire for the deathblow
 	pc.press_attack()
 	var died_wait := await wait_until(func() -> bool: return boss.pip_state == MultiPipEnemy.PipState.DEAD, 120)
 	var grave := boss.plane
@@ -9521,3 +9523,37 @@ func _run_d48_suite() -> void:
 	check("D48 absences: no dash-attack, no lunge and no dummy combo machine exist on him (INV-113)",
 		not boss.has_method("start_dash_attack") and not boss.has_method("start_lunge") and not boss.has_method("start_combo"))
 	await _d48_teardown(fx)
+# -- D49: lock-on respects untargetability ----------------------------------------
+# QA finding F1 on the D46 framework: the transition's untargetable
+# span bound resolutions only, and lock-on ignored it - a held lock
+# persisted through the fall and the rise, and a fresh toggle inside
+# either stage acquired the rig. Acquisition (_nearest_enemy) and
+# retention (the per-tick clear) now both read is_targetable().
+
+func _run_d49_suite() -> void:
+	print("-- lock-on vs untargetability (D49) suite --")
+	var fx := _d46_fixture(2, false)
+	var pc: Player = fx["player"]
+	var lab: PipLabOwner = fx["lab"]
+	await step(3)
+	pc.toggle_lock_on()
+	check("D49 baseline: lock-on picks the targetable rig, as before (INV-114)", pc.lock_on_target == lab)
+	lab.apply_posture(Cfg.DUMMY_MAX_POSTURE)
+	pc.press_attack()
+	var fell := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FALL, 120)
+	check("D49 setup: the deathblow lands and the fall begins", fell)
+	var dropped := await wait_until(func() -> bool: return pc.lock_on_target == null, 120)
+	check("D49 retention: a lock held at the transition's start drops inside the fall (state %s, INV-114)" % lab.pip_state,
+		dropped and lab.pip_state == MultiPipEnemy.PipState.FALL)
+	pc.toggle_lock_on()
+	check("D49 acquisition: a toggle inside the fall acquires nothing (targetable %s, INV-114)" % lab.is_targetable(),
+		pc.lock_on_target == null and not lab.is_targetable())
+	var rose := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.RISE, 200)
+	pc.toggle_lock_on()
+	check("D49 acquisition: a toggle inside the rise acquires nothing (rose %s, targetable %s, INV-114)" % [rose, lab.is_targetable()],
+		rose and pc.lock_on_target == null and not lab.is_targetable())
+	var resumed := await wait_until(func() -> bool: return lab.pip_state == MultiPipEnemy.PipState.FIGHTING, 400)
+	pc.toggle_lock_on()
+	check("D49 re-acquisition: the rise's end restores lock-on (resumed %s, INV-114)" % resumed,
+		resumed and pc.lock_on_target == lab)
+	await _d46_teardown(fx)

@@ -115,7 +115,7 @@ Pressing deflect raises the guard and HOLDING it keeps the guard up (D29): the g
 | Deflect chain | within 1.2 s: spark scale and cue pitch +15% per step, cap 5 steps |
 | Contact spark (D20, D26) | the deflect burst sprite tracks the live blade midpoint between the two combatants every physics tick (the Mikiri sprite tracks the player) and lives 0.5 s on a physics-ticked age that honors hitstop (D26: the code-drawn spark aged through the freeze, burning 18-24% of its life inside it) |
 | HP damage ghost | dark-red trailing bar on the HUD holds 0.15 s then eases to the true HP over 0.35 s; the bar's back panel is opaque near-black with a 1 px light border |
-| Lock-on | range 12.5 tiles, turn rate 12 rad per s |
+| Lock-on | range 12.5 tiles, turn rate 12 rad per s; never acquires or holds an untargetable enemy (a multi-pip enemy across its transition, D49) |
 | Arena | 16 x 16 tiles, playable plane 1..15, camera follows the player |
 
 ## Move kit (D38)

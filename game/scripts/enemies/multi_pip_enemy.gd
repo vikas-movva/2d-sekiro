@@ -57,9 +57,11 @@ func current_phase() -> int:
 	return pip_count - pips_left + 1
 
 
-## Untargetable is a resolution fact: while it holds, strikes and kit
-## hits resolve "miss" (the invulnerable path) and no deathblow is
-## ready. It covers exactly the transition, strike tick to rise end.
+## Untargetable is a resolution and lock-on fact (D49): while it
+## holds, strikes and kit hits resolve "miss" (the invulnerable path),
+## no deathblow is ready, and the player's lock-on neither acquires
+## nor holds this enemy. It covers exactly the transition, strike
+## tick to rise end.
 func is_targetable() -> bool:
 	return not dead and pip_state != PipState.FALL and pip_state != PipState.RISE \
 		and pip_state != PipState.DEAD

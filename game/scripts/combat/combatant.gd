@@ -350,6 +350,14 @@ func is_deathblow_ready() -> bool:
 	return false
 
 
+## Targetability (D49): the fact lock-on consults when picking and
+## holding a target. The base rule is life itself; MultiPipEnemy
+## narrows it across its transition (D46). The dead are never
+## targetable.
+func is_targetable() -> bool:
+	return not dead
+
+
 func execute_deathblow() -> void:
 	pass
 
