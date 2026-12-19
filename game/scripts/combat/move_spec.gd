@@ -38,6 +38,7 @@ var hp_damage := 0.0
 var posture_on_caught := 0.0
 var posture_on_deflect := 0.0
 var knockback_tiles := 0.0
+var posture_restore := 0.0  # presence only (D44): what a miss restores to the caster
 var fill_mode := ""
 var color_family := ""
 var cooldown := 0.0
@@ -123,8 +124,20 @@ static func from_dict(d: Dictionary) -> MoveSpec:
 	spec.posture_on_caught = float(payload.get("posture_on_caught", 0.0))
 	spec.posture_on_deflect = float(payload.get("posture_on_deflect", 0.0))
 	spec.knockback_tiles = float(payload.get("knockback_tiles", 0.0))
-	if spec.hp_damage <= 0.0 or spec.posture_on_caught < 0.0 or spec.posture_on_deflect < 0.0 or spec.knockback_tiles < 0.0:
-		push_error("MoveSpec %s: payload prices must be non-negative and hp_damage positive" % spec.id)
+	spec.posture_restore = float(payload.get("posture_restore", 0.0))
+	if spec.hp_damage < 0.0 or spec.posture_on_caught < 0.0 or spec.posture_on_deflect < 0.0 or spec.knockback_tiles < 0.0 or spec.posture_restore < 0.0:
+		push_error("MoveSpec %s: payload prices must be non-negative" % spec.id)
+		return null
+	if spec.hp_damage <= 0.0 and spec.resolve_mode != "presence":
+		push_error("MoveSpec %s: only a presence record may carry no hp_damage (its payload is the posture_restore)" % spec.id)
+		return null
+	# D44: the primitive pairings the caster implements, refused as data
+	# rather than discovered at cast time.
+	if (spec.resolve_mode == "contact") != (spec.motion == "caster_charges"):
+		push_error("MoveSpec %s: the contact resolve and the caster_charges motion come as a pair" % spec.id)
+		return null
+	if spec.resolve_mode == "presence" and spec.shape != "pillar":
+		push_error("MoveSpec %s: the presence resolve belongs to the pillar shape" % spec.id)
 		return null
 	var telegraph: Dictionary = d.get("telegraph", {})
 	spec.fill_mode = String(telegraph.get("fill", ""))

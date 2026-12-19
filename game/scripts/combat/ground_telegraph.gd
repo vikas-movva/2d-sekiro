@@ -19,12 +19,27 @@ var _spec: MoveSpec = null
 var _facing := 0.0
 var _fill := 0.0
 var showing := false
+var _puddle := false  # D44: a lingering move's residue, drawn as a held shape
 
 
 func show_shape(spec: MoveSpec, facing: float) -> void:
 	_spec = spec
 	_facing = facing
 	_fill = 0.0
+	_puddle = false
+	showing = true
+	visible = true
+	queue_redraw()
+
+
+## D44: a lingering move's puddle - the resolved shape, held at a low
+## residue alpha for its lifetime. No rim, no origin, no fill sweep:
+## the puddle is ground that already happened, not a cast in progress.
+func show_puddle(spec: MoveSpec, facing: float) -> void:
+	_spec = spec
+	_facing = facing
+	_fill = 1.0
+	_puddle = true
 	showing = true
 	visible = true
 	queue_redraw()
@@ -58,6 +73,12 @@ func has_origin_mark() -> bool:
 	return has_rim()
 
 
+## The hybrid's second read (D44): the shove is shown by chevrons
+## inside the fill, layered on the parryable rim and origin.
+func has_chevrons() -> bool:
+	return _spec != null and _spec.parry_class == "hybrid"
+
+
 ## The fill's inner radius in tiles: a donut's safe disc, never filled.
 func drawn_inner_radius() -> float:
 	return _spec.shape_inner() if _spec != null else 0.0
@@ -74,20 +95,33 @@ func drawn_outer_radius() -> float:
 func _draw() -> void:
 	if _spec == null or not showing:
 		return
+	if _puddle:
+		_draw_shape(_spec.shape_outer(), Cfg.KIT_PUDDLE_COLOR)
+		return
 	var deep := _fill >= 0.75
-	# The ghost: the full shape, faint, from the cast's first tick.
-	_draw_shape(_spec.shape_outer(), Cfg.KIT_GHOST_COLOR)
-	# The fill: the same shape grown to the fill fraction. Unparryable
-	# fills deepen in the last quarter; parryable fills keep their red
-	# and let the rim brighten instead.
+	# The ghost: the full shape, faint, from the cast's first tick. The
+	# pillar family (D44) speaks pale gold instead of the danger red:
+	# its drain is a demand on position, not a danger zone, and its
+	# "fill" is the fraction of the drain REMAINING, so the disc shrinks
+	# as the timer runs out.
+	var ghost_color := Cfg.KIT_GHOST_COLOR
 	var fill_color := Cfg.KIT_FILL_COLOR
-	if deep and _spec.parry_class == "unparryable":
+	if _spec.color_family == "pillar":
+		ghost_color = Cfg.KIT_PILLAR_GHOST_COLOR
+		fill_color = Cfg.KIT_PILLAR_FILL_COLOR
+	_draw_shape(_spec.shape_outer(), ghost_color)
+	# The fill: the same shape grown to the fill fraction. Unparryable
+	# danger fills deepen in the last quarter; parryable fills keep
+	# their red and let the rim brighten instead.
+	if deep and _spec.parry_class == "unparryable" and _spec.color_family == "danger":
 		fill_color = Cfg.KIT_FILL_COLOR_DEEP
 	_draw_shape(drawn_outer_radius(), fill_color)
 	if has_rim():
 		var rim_color := Cfg.KIT_RIM_COLOR_HOT if deep else Cfg.KIT_RIM_COLOR
 		_draw_rim(rim_color)
 		draw_circle(Vector2.ZERO, Cfg.KIT_ORIGIN_RADIUS, rim_color)
+	if has_chevrons():
+		_draw_chevrons()
 
 
 ## Draws the shape with its outer extent at `outer_tiles` (the inner
@@ -133,6 +167,23 @@ func _draw_rim(color: Color) -> void:
 				var pts := _rect_points(dir_angle, _spec.arm_length, _spec.width * 0.5)
 				pts.append(pts[0])
 				draw_polyline(pts, color, Cfg.KIT_RIM_WIDTH)
+
+
+## The hybrid's chevrons (D44): four outward marks at the fill's
+## mid-radius, read as "the ground pushes this way" - away from the
+## caster in every direction, because the slam's shove is radial.
+func _draw_chevrons() -> void:
+	var r := drawn_outer_radius() * Cfg.TILE_PX * 0.62
+	if r < 8.0:
+		return
+	var s := 7.0
+	for k in 4:
+		var d := Vector2.from_angle(TAU * float(k) / 4.0)
+		var p := Vector2(-d.y, d.x)
+		var base := d * r
+		draw_polyline(PackedVector2Array([
+			base - d * s * 0.5 + p * s * 0.7, base + d * s * 0.5,
+			base - d * s * 0.5 - p * s * 0.7]), Cfg.KIT_CHEVRON_COLOR, 2.0)
 
 
 func _disc_points(radius_px: float) -> PackedVector2Array:

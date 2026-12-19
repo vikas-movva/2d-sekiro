@@ -160,6 +160,7 @@ func _run() -> void:
 	await _run_d40_suite()
 	await _run_d41_suite()
 	await _run_d42_suite()
+	await _run_d44_suite()
 	_finish()
 
 
@@ -7670,3 +7671,344 @@ func _run_d42_suite() -> void:
 	await step(3)
 	check("D42 teardown: tree is empty of combatants and HUD", get_nodes_in_group("player").is_empty() and get_nodes_in_group("enemies").is_empty() and root.get_node_or_null("HUD") == null)
 
+
+
+# -- D44: the completed move kit (the charge, the star, the hybrid slam, --------
+# -- the pursuing embers, and the pillar of the ford) ----------------------------
+
+func _d44_fixture(auto: bool, kit: Array) -> Dictionary:
+	var fx := _d38_fixture(auto)
+	var ids: Array[String] = []
+	for id in kit:
+		ids.append(String(id))
+	(fx["lab"] as KitLabOwner).kit.kit_ids = ids
+	return fx
+
+
+func _run_d44_suite() -> void:
+	print("-- move kit completion (D44) suite --")
+
+	# -- A: the five new records load at the design's values ----------------------
+	var buffalo := MoveKit.get_spec("buffalo_charge")
+	var star := MoveKit.get_spec("eightfold_star")
+	var slam := MoveKit.get_spec("drumbeat_slam")
+	var embers := MoveKit.get_spec("pursuing_embers")
+	var pillar := MoveKit.get_spec("ford_pillar")
+	check("D44 records: Buffalo Charge loads as the design's record (line 2.2 wide per the CEO's width direction, cast 1.2, contact, parryable heavy, 28 HP / 20 block / 34 deflect, 0.45 knockback)",
+		buffalo != null and buffalo.shape == "line" and buffalo.width == 2.2 and buffalo.cast_time == 1.2
+		and buffalo.resolve_mode == "contact" and buffalo.motion == "caster_charges" and buffalo.parry_class == "parryable"
+		and buffalo.tier == "heavy" and buffalo.hp_damage == 28.0 and buffalo.posture_on_caught == 20.0
+		and buffalo.posture_on_deflect == 34.0 and buffalo.knockback_tiles == 0.45 and buffalo.cooldown == 9.0)
+	check("D44 records: Eightfold Star loads as the design's record (cross 8 arms x 1.0 wide x 6.0 long, cast 1.5, unparryable light, 18 HP / 14 posture)",
+		star != null and star.shape == "cross" and star.arm_count == 8 and star.width == 1.0 and star.arm_length == 6.0
+		and star.cast_time == 1.5 and star.parry_class == "unparryable" and star.tier == "light"
+		and star.hp_damage == 18.0 and star.posture_on_caught == 14.0)
+	check("D44 records: Drumbeat Slam loads as the design's record (circle 1.8, cast 1.0, hybrid light, 18 HP / 14 block / 26 deflect, 1.2 shove)",
+		slam != null and slam.shape == "circle" and slam.radius == 1.8 and slam.cast_time == 1.0
+		and slam.parry_class == "hybrid" and slam.tier == "light" and slam.hp_damage == 18.0
+		and slam.posture_on_caught == 14.0 and slam.posture_on_deflect == 26.0 and slam.knockback_tiles == 1.2)
+	check("D44 records: Pursuing Embers loads as the design's record (circle 1.4, target-tracked, repeat 5 x 0.8, lingering, first cast 1.2, unparryable light, 18 HP / 14 posture)",
+		embers != null and embers.shape == "circle" and embers.radius == 1.4 and embers.anchor == "target_tracked"
+		and embers.motion == "repeat" and embers.repeat_count == 5 and embers.repeat_interval == 0.8 and embers.lingering
+		and embers.cast_time == 1.2 and embers.parry_class == "unparryable" and embers.hp_damage == 18.0 and embers.posture_on_caught == 14.0)
+	check("D44 records: Pillar of the Ford loads as the design's record (pillar 1.2, fixed point, presence, drain 5.0, a miss restores 25 posture, no HP payload)",
+		pillar != null and pillar.shape == "pillar" and pillar.radius == 1.2 and pillar.anchor == "fixed_point"
+		and pillar.resolve_mode == "presence" and pillar.cast_time == 5.0 and pillar.hp_damage == 0.0 and pillar.posture_restore == 25.0)
+	check("D44 records: the kit carries exactly the design's eight moves (INV-58)", MoveKit.records().size() == 8)
+	check("D44 records: the new records' stored prices match the Cfg tier prices (INV-58)",
+		buffalo.posture_on_caught == Cfg.BLOCK_POSTURE_HEAVY and buffalo.posture_on_deflect == Cfg.DEFLECT_POSTURE_HEAVY
+		and slam.posture_on_caught == Cfg.BLOCK_POSTURE and slam.posture_on_deflect == Cfg.DEFLECT_POSTURE
+		and star.posture_on_caught == Cfg.BLOCK_POSTURE and embers.posture_on_caught == Cfg.BLOCK_POSTURE)
+	var base44 := {
+		"id": "test_move_44", "name": "Test Move 44", "shape": {"type": "circle", "radius": 2.0},
+		"anchor": "caster", "motion": {"type": "static", "repeat_count": 1, "repeat_interval": 0.0, "lingering": false},
+		"cast_time": 1.0, "resolve_mode": "snapshot", "parry_class": "unparryable",
+		"payload": {"tier": "light", "hp_damage": 10.0, "posture_on_caught": 5.0, "posture_on_deflect": 0.0, "knockback_tiles": 0.0},
+		"telegraph": {"fill": "radial", "color_family": "danger"},
+		"usage": {"cooldown": 1.0, "weight": 1.0, "min_range": 0.0, "max_range": 2.0},
+	}
+	var bad_pair: Dictionary = base44.duplicate(true)
+	bad_pair["resolve_mode"] = "contact"
+	check("D44 records: a contact resolve without the caster_charges motion is refused", MoveSpec.from_dict(bad_pair) == null)
+	var bad_presence: Dictionary = base44.duplicate(true)
+	bad_presence["resolve_mode"] = "presence"
+	check("D44 records: a presence resolve on a non-pillar shape is refused", MoveSpec.from_dict(bad_presence) == null)
+	var bad_free: Dictionary = base44.duplicate(true)
+	(bad_free["payload"] as Dictionary)["hp_damage"] = 0.0
+	check("D44 records: a snapshot record with no HP payload is refused (only presence may carry none)", MoveSpec.from_dict(bad_free) == null)
+	var o := Vector2(8, 8)
+	check("D44 geometry: the charge's rectangle (1.09 tiles abeam in, 1.11 out, behind the start out)",
+		buffalo.contains(o + Vector2(10, 1.09), o, 0.0) and not buffalo.contains(o + Vector2(10, 1.11), o, 0.0)
+		and not buffalo.contains(o + Vector2(-0.1, 0), o, 0.0))
+	check("D44 geometry: the star's arms and wedges (on an arm in, in a wedge out, past the arm's end out)",
+		star.contains(o + Vector2(3, 0), o, 0.0) and not star.contains(o + Vector2.from_angle(deg_to_rad(22.5)) * 3.0, o, 0.0)
+		and not star.contains(o + Vector2(6.01, 0), o, 0.0))
+
+	# -- B: the Buffalo Charge end to end, an open catch ---------------------------
+	var fx := _d44_fixture(false, ["buffalo_charge"])
+	var pc: Player = fx["player"]
+	var lab: KitLabOwner = fx["lab"]
+	lab.plane = Vector2(5, 8)
+	pc.plane = Vector2(10, 8)
+	await step(3)
+	var started := lab.kit.start_cast("buffalo_charge", pc)
+	check("D44 charge: a forced start fires and the line telegraph shows", started and lab.kit.is_casting() and lab.kit.telegraph.showing)
+	await step(30)
+	check("D44 charge: the caster holds its ground while the line fills (plane %s, INV-73)" % lab.plane, lab.plane == Vector2(5, 8))
+	var outcome := await _d38_wait_resolve(lab, 400)
+	check("D44 charge: a player standing in the line is caught on contact (outcome %s, HP %s)" % [outcome, pc.hp], outcome == "hit" and pc.hp == 72.0)
+	check("D44 charge: the catch ends the charge where the front reached the player (lab x %.2f)" % lab.plane.x,
+		not lab.kit.is_casting() and lab.plane.x > 8.8 and lab.plane.x < 9.6)
+	check("D44 the monitor records no violation across the charge block (found: %s)" % [str((fx["mon"] as InvariantMonitor).violations)], (fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d38_teardown(fx)
+
+	# -- C: the charge deflect stops the caster dead --------------------------------
+	fx = _d44_fixture(false, ["buffalo_charge"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(5, 8)
+	pc.plane = Vector2(10, 8)
+	await step(3)
+	pc.toggle_lock_on()
+	lab.kit.start_cast("buffalo_charge", pc)
+	var tap := {"done": false, "outcome": ""}
+	var conn := func(_s: MoveSpec, _t: Combatant, oc: String) -> void:
+		tap["done"] = true
+		tap["outcome"] = oc
+	lab.kit.cast_resolved.connect(conn)
+	var pressed := false
+	var frames := 0
+	while not bool(tap["done"]) and frames < 400:
+		frames += 1
+		if not pressed and lab.kit.is_charging() and pc.plane.distance_to(lab.plane) < 1.35:
+			Input.action_press("deflect")
+			pc.press_guard()
+			pressed = true
+		await physics_frame
+	lab.kit.cast_resolved.disconnect(conn)
+	check("D44 charge: a deflect inside the charge answers it - no damage, the charge ends (outcome %s, HP %s, INV-73)" % [String(tap["outcome"]), pc.hp],
+		String(tap["outcome"]) == "deflect" and pc.hp == pc.max_hp and not lab.kit.is_casting())
+	check("D44 charge: the deflect pays the caster the heavy deflect charge (posture %s)" % lab.posture, is_equal_approx(lab.posture, Cfg.DEFLECT_POSTURE_HEAVY))
+	await _d38_teardown(fx)
+
+	# -- D: a sidestepped charge runs out to the wall --------------------------------
+	fx = _d44_fixture(false, ["buffalo_charge"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(5, 8)
+	pc.plane = Vector2(10, 8)
+	await step(3)
+	lab.kit.start_cast("buffalo_charge", pc)
+	await step(10)
+	pc.plane = Vector2(10, 4.5)  # out of the 2.2-wide line before the travel begins
+	outcome = await _d38_wait_resolve(lab, 600)
+	check("D44 charge: a player out of the line is never touched (outcome '%s', HP %s)" % [outcome, pc.hp], outcome == "" and pc.hp == pc.max_hp)
+	check("D44 charge: the unanswered charge ends at the arena wall (lab x %.2f)" % lab.plane.x, lab.plane.x >= 14.9 and not lab.kit.is_casting())
+	await _d38_teardown(fx)
+
+	# -- E: the Eightfold Star - the arm catches, the wedge is safe ------------------
+	fx = _d44_fixture(false, ["eightfold_star"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(11, 8)
+	await step(3)
+	lab.kit.start_cast("eightfold_star", pc)
+	check("D44 star: an unparryable shape shows no rim (rim %s)" % lab.kit.telegraph.has_rim(), not lab.kit.telegraph.has_rim())
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D44 star: standing on an arm costs the light price (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		outcome == "hit" and pc.hp == 82.0 and pc.posture == 14.0)
+	await _d38_teardown(fx)
+	fx = _d44_fixture(false, ["eightfold_star"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(8, 8) + Vector2.from_angle(deg_to_rad(22.5)) * 3.0
+	await step(3)
+	lab.kit.start_cast("eightfold_star", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D44 star: standing in a wedge between arms is safe (outcome '%s', HP %s)" % [outcome, pc.hp], outcome == "" and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+
+	# -- F: the Drumbeat Slam - the hybrid's three answers ----------------------------
+	fx = _d44_fixture(false, ["drumbeat_slam"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(9.5, 8)
+	await step(3)
+	lab.kit.start_cast("drumbeat_slam", pc)
+	check("D44 slam: a hybrid telegraph carries the rim, the origin, and the shove chevrons",
+		lab.kit.telegraph.has_rim() and lab.kit.telegraph.has_origin_mark() and lab.kit.telegraph.has_chevrons())
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D44 slam: an open catch costs the light HP price (outcome %s, HP %s)" % [outcome, pc.hp], outcome == "hit" and pc.hp == 82.0)
+	await step(45)
+	var shove_dist := pc.plane.distance_to(lab.plane)
+	check("D44 slam: the catch's shove is the record's 1.2 tiles, not the standard strike shove (separation %.2f, INV-76)" % shove_dist, shove_dist > 2.45 and shove_dist < 2.95)
+	await _d38_teardown(fx)
+	# Block: the damage is answered, the shove still lands.
+	fx = _d44_fixture(false, ["drumbeat_slam"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(9.5, 8)
+	await step(3)
+	pc.toggle_lock_on()  # the block must be frontal: facing tracks the lab
+	Input.action_press("deflect")
+	pc.press_guard()
+	await wait_until(func() -> bool: return pc.state == Player.State.GUARD and pc.guard_age > Cfg.DEFLECT_WINDOW, 60)
+	lab.kit.start_cast("drumbeat_slam", pc)
+	outcome = await _d38_wait_resolve(lab, 300)
+	check("D44 slam: a block pays the record's posture price and no HP (outcome %s, HP %s, posture %s)" % [outcome, pc.hp, pc.posture],
+		outcome == "block" and pc.hp == pc.max_hp and pc.posture == 14.0)
+	await step(45)
+	shove_dist = pc.plane.distance_to(lab.plane)
+	check("D44 slam: the shove lands through a block (separation %.2f, INV-76)" % shove_dist, shove_dist > 2.45 and shove_dist < 2.95)
+	await _d38_teardown(fx)
+	# Deflect: both the damage and the shove are negated.
+	fx = _d44_fixture(false, ["drumbeat_slam"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(9.5, 8)
+	await step(3)
+	pc.toggle_lock_on()  # the deflect must be frontal: facing tracks the lab
+	lab.kit.start_cast("drumbeat_slam", pc)
+	var pressed2 := false
+	var frames2 := 0
+	while not pressed2 and frames2 < 300:
+		frames2 += 1
+		if lab.kit.cast_time_left() <= 0.10:
+			Input.action_press("deflect")
+			pc.press_guard()
+			pressed2 = true
+		await physics_frame
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D44 slam: a deflect negates the damage and the shove together - the player never moves (outcome %s, HP %s, plane %s)" % [outcome, pc.hp, pc.plane],
+		outcome == "deflect" and pc.hp == pc.max_hp and pc.plane == Vector2(9.5, 8))
+	check("D44 slam: the deflect pays the caster the light deflect charge (posture %s)" % lab.posture, is_equal_approx(lab.posture, Cfg.DEFLECT_POSTURE))
+	await _d38_teardown(fx)
+
+	# -- G: the Pursuing Embers - five eruptions, re-anchored, with puddles -----------
+	fx = _d44_fixture(false, ["pursuing_embers"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(11, 8)
+	await step(3)
+	var tap2 := {"outcomes": []}
+	var conn2 := func(_s: MoveSpec, _t: Combatant, oc: String) -> void:
+		(tap2["outcomes"] as Array).append(oc)
+	lab.kit.cast_resolved.connect(conn2)
+	lab.kit.start_cast("pursuing_embers", pc)
+	var frames3 := 0
+	var first_frame := -1
+	var second_frame := -1
+	var puddle_at_first := -1
+	var seat_at_second := Vector2(-1, -1)
+	while (tap2["outcomes"] as Array).size() < 5 and frames3 < 700:
+		frames3 += 1
+		if frames3 == 30:
+			pc.plane = Vector2(11, 12)  # step off the first eruption's anchor mid-cast
+		await physics_frame
+		var n_out := (tap2["outcomes"] as Array).size()
+		if n_out >= 1 and first_frame < 0:
+			first_frame = frames3
+			puddle_at_first = lab.kit.puddle_count()
+		if n_out >= 2 and second_frame < 0:
+			second_frame = frames3
+		if n_out == 1 and seat_at_second.x < 0.0 and lab.kit.telegraph.showing:
+			seat_at_second = lab.kit.telegraph.position
+	lab.kit.cast_resolved.disconnect(conn2)
+	var outcomes: Array = tap2["outcomes"]
+	check("D44 embers: the sequence is five eruptions - the first misses the moved player, the chase re-anchors and catches four (outcomes %s, INV-74)" % str(outcomes),
+		outcomes == ["", "hit", "hit", "hit", "hit"])
+	check("D44 embers: four catches cost four light prices, posture HP-scaled per catch (HP %s, posture %.2f)" % [pc.hp, pc.posture], pc.hp == 28.0 and absf(pc.posture - 71.12) < 0.01)
+	check("D44 embers: the first eruption casts at the record's full-price 1.2 s (resolved at frame %d)" % first_frame, first_frame >= 65 and first_frame <= 95)
+	check("D44 embers: later eruptions cast at the 0.8 s repeat interval (gap %d frames)" % (second_frame - first_frame),
+		second_frame - first_frame >= 42 and second_frame - first_frame <= 64)
+	check("D44 embers: a resolved eruption leaves its puddle (count at the first resolution %d, INV-75)" % puddle_at_first, puddle_at_first == 1)
+	check("D44 embers: the second eruption's telegraph seats at the player's new position (seat %s, INV-78)" % seat_at_second,
+		seat_at_second == Iso.to_screen(Vector2(3, 4)))
+	check("D44 the monitor records no violation across the embers block (found: %s)" % [str((fx["mon"] as InvariantMonitor).violations)], (fx["mon"] as InvariantMonitor).violations.is_empty())
+	await _d38_teardown(fx)
+
+	# -- H: the Pillar of the Ford - the drain, the hold, the miss ---------------------
+	fx = _d44_fixture(false, ["ford_pillar"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(3, 3)
+	await step(3)
+	check("D44 pillar: a fixed-point cast without the encounter's point is refused", not lab.kit.start_cast("ford_pillar", pc))
+	var pstarted := lab.kit.start_cast("ford_pillar", pc, Vector2(12, 8))
+	check("D44 pillar: with its point the cast starts, its telegraph seated on the point (seat %s, INV-77/78)" % lab.kit.telegraph.position,
+		pstarted and lab.kit.telegraph.position == Iso.to_screen(Vector2(4, 0)))
+	check("D44 pillar: the pillar speaks outside the danger grammar - no rim, no origin (rim %s)" % lab.kit.telegraph.has_rim(), not lab.kit.telegraph.has_rim())
+	await step(150)  # half of the 5.0 s drain
+	var drain_fill := lab.kit.telegraph.fill_fraction()
+	var drain_radius := lab.kit.telegraph.drawn_outer_radius()
+	check("D44 pillar: at half the drain the fill has emptied to half (fill %.3f, drawn radius %.2f, INV-77)" % [drain_fill, drain_radius],
+		drain_fill > 0.35 and drain_fill < 0.65 and drain_radius > 0.4 and drain_radius < 0.8)
+	while lab.kit.cast_time_left() > 0.6:
+		await physics_frame
+	lab.apply_posture(50.0)
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D44 pillar: a player who never came is a miss (outcome %s, HP %s)" % [outcome, pc.hp], outcome == "missed" and pc.hp == pc.max_hp)
+	check("D44 pillar: the miss restores the record's 25 posture to the caster (posture %s, INV-77)" % lab.posture, lab.posture == 25.0)
+	await _d38_teardown(fx)
+	fx = _d44_fixture(false, ["ford_pillar"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(8, 8)
+	pc.plane = Vector2(12, 8)  # standing on the pillar's point
+	await step(3)
+	lab.kit.start_cast("ford_pillar", pc, Vector2(12, 8))
+	while lab.kit.cast_time_left() > 0.6:
+		await physics_frame
+	lab.apply_posture(50.0)
+	outcome = await _d38_wait_resolve(lab, 200)
+	check("D44 pillar: a player standing in the pillar at the drain's end holds it - no restore, no price (outcome %s, posture %s, HP %s)" % [outcome, lab.posture, pc.hp],
+		outcome == "held" and lab.posture == 50.0 and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)
+	# The scheduler never places a pillar on its own.
+	fx = _d44_fixture(true, ["ford_pillar"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	var tap3 := {"started": false}
+	var conn3 := func(_s: MoveSpec) -> void:
+		tap3["started"] = true
+	lab.kit.cast_started.connect(conn3)
+	await step(240)
+	lab.kit.cast_started.disconnect(conn3)
+	check("D44 pillar: the cycle never fires a fixed-point move by itself (started %s, INV-77)" % bool(tap3["started"]), not bool(tap3["started"]) and not lab.kit.is_casting())
+	await _d38_teardown(fx)
+
+	# -- I: the scheduler fires the charge on its cycle --------------------------------
+	fx = _d44_fixture(true, ["buffalo_charge"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(5, 8)
+	pc.plane = Vector2(10, 8)
+	await step(3)
+	await wait_until(func() -> bool: return lab.kit.is_casting(), 120)
+	check("D44 scheduler: with the target in the charge's band the cycle starts it unaided (casting %s, INV-64)" % lab.kit.is_casting(), lab.kit.is_casting())
+	await _d38_teardown(fx)
+
+	# -- J: a charge dies with its owner -------------------------------------------------
+	fx = _d44_fixture(false, ["buffalo_charge"])
+	pc = fx["player"]
+	lab = fx["lab"]
+	lab.plane = Vector2(5, 8)
+	pc.plane = Vector2(12, 8)
+	await step(3)
+	lab.kit.start_cast("buffalo_charge", pc)
+	await wait_until(func() -> bool: return lab.kit.is_charging(), 200)
+	await step(5)
+	lab.take_strike(999.0, 0.0, pc, false, "slash")  # the lab has no guard answer: the hit kills it mid-charge
+	await step(6)
+	check("D44 charge: a killed owner's charge cancels at once (dead %s, casting %s, INV-65)" % [lab.dead, lab.kit.is_casting()], lab.dead and not lab.kit.is_casting())
+	var grave := lab.plane
+	await step(30)
+	check("D44 charge: the dead caster travels no further and nothing resolves (plane %s, HP %s)" % [lab.plane, pc.hp], lab.plane == grave and pc.hp == pc.max_hp)
+	await _d38_teardown(fx)

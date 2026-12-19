@@ -152,6 +152,21 @@ const KIT_RIM_COLOR := Color(1.0, 0.97, 0.90, 0.80)
 const KIT_RIM_COLOR_HOT := Color(1.0, 0.97, 0.90, 1.0)
 const KIT_RIM_WIDTH := 3.0
 const KIT_ORIGIN_RADIUS := 5.0
+## D44: the completed kit's constants, all PROPOSAL. The charge travels
+## its locked line at KIT_CHARGE_SPEED once the cast's fill completes,
+## and its contact rectangle reaches KIT_CHARGE_REACH past the travelled
+## front (the LUNGE_HIT_RANGE precedent, D42). A lingering move's puddle
+## lives KIT_PUDDLE_SECONDS (the design's 3.0 s). The pillar speaks pale
+## gold, outside the danger grammar (the design: the ford's demand is
+## not a danger zone), and its fill drains instead of growing; the
+## hybrid's shove chevrons ride the rim's white-hot family.
+const KIT_CHARGE_SPEED := 12.0
+const KIT_CHARGE_REACH := 0.9
+const KIT_PUDDLE_SECONDS := 3.0
+const KIT_PUDDLE_COLOR := Color(1.0, 0.25, 0.2, 0.18)
+const KIT_PILLAR_FILL_COLOR := Color(0.95, 0.85, 0.55, 0.30)
+const KIT_PILLAR_GHOST_COLOR := Color(0.95, 0.85, 0.55, 0.08)
+const KIT_CHEVRON_COLOR := Color(1.0, 0.97, 0.90, 0.55)
 
 const DUMMY_MAX_HP := 120.0
 const DUMMY_MAX_POSTURE := 100.0
