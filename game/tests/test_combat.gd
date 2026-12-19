@@ -157,6 +157,7 @@ func _run() -> void:
 	await _run_d36_suite()
 	await _run_d37_suite()
 	await _run_d38_suite()
+	await _run_d40_suite()
 	_finish()
 
 
@@ -2244,11 +2245,11 @@ func _run_feel_v3_suite() -> void:
 	sfx_log.clear()
 
 	# -- D27: sampled cues (the CEO-approved ElevenLabs takes) ----------------
-	check("D27 the sampled pools are the CEO's map, loaded in play order: deflect a/b/c; deathblow; stagger = the reassigned perilous-warning take; block = posture-break take B; hit = the batch 2 block take (primary) then the batch 2 hit take; both whooshes sampled", \
-		sfx.variants("deflect").size() == 3 and sfx.variants("deflect")[0].resource_path.ends_with("deflect_a.wav") and sfx.variants("deflect")[1].resource_path.ends_with("deflect_b.wav") and sfx.variants("deflect")[2].resource_path.ends_with("deflect_c.wav") \
+	check("D27 the sampled pools are the CEO's map, loaded in play order (D40 remap: the deflect pool is the bright takes A and B alone, and the warm take C is the block): deathblow; stagger = the reassigned perilous-warning take; block = deflect take C; hit = the batch 2 block take (primary) then the batch 2 hit take; both whooshes sampled", \
+		sfx.variants("deflect").size() == 2 and sfx.variants("deflect")[0].resource_path.ends_with("deflect_a.wav") and sfx.variants("deflect")[1].resource_path.ends_with("deflect_b.wav") \
 		and sfx.variants("deathblow").size() == 1 and sfx.variants("deathblow")[0].resource_path.ends_with("deathblow.wav") \
 		and sfx.variants("stagger").size() == 1 and sfx.variants("stagger")[0].resource_path.ends_with("perilous_warn.wav") \
-		and sfx.variants("block").size() == 1 and sfx.variants("block")[0].resource_path.ends_with("stagger_b.wav") \
+		and sfx.variants("block").size() == 1 and sfx.variants("block")[0].resource_path.ends_with("deflect_c.wav") \
 		and sfx.variants("hit").size() == 2 and sfx.variants("hit")[0].resource_path.ends_with("block.wav") and sfx.variants("hit")[1].resource_path.ends_with("hit.wav") \
 		and sfx.variants("whoosh_light").size() == 1 and sfx.variants("whoosh_light")[0].resource_path.ends_with("whoosh_light.wav") \
 		and sfx.variants("whoosh_heavy").size() == 1 and sfx.variants("whoosh_heavy")[0].resource_path.ends_with("whoosh_heavy.wav"))
@@ -2260,7 +2261,7 @@ func _run_feel_v3_suite() -> void:
 	sfx.play("deflect", 1.0)
 	var rr_d2: int = sfx.last_variant("deflect")
 	sfx.play("deflect", 1.0)
-	check("D27 the deflect pool deals round-robin (four plays dealt %d %d %d %d)" % [rr_d0, rr_d1, rr_d2, sfx.last_variant("deflect")], rr_d1 == (rr_d0 + 1) % 3 and rr_d2 == (rr_d1 + 1) % 3 and sfx.last_variant("deflect") == rr_d0)
+	check("D27 the deflect pool deals round-robin (four plays dealt %d %d %d %d; D40: the pool is two takes)" % [rr_d0, rr_d1, rr_d2, sfx.last_variant("deflect")], rr_d1 == (rr_d0 + 1) % 2 and rr_d2 == rr_d0 and sfx.last_variant("deflect") == rr_d1)
 	sfx.play("hit")
 	var rr_h0: int = sfx.last_variant("hit")
 	sfx.play("hit")
@@ -7199,4 +7200,148 @@ func _run_d38_suite() -> void:
 			stack.append(child)
 	check("D38 isolation: the shipped scene has no kit owner or caster - the dummy's teaching fight is untouched", not kit_found)
 	main.queue_free()
+	await step(3)
+
+
+# -- D40: the CEO's audio mix (the gain table and the whoosh duck) ---------------
+# The CEO's Dec 19 direction, pinned: every cue carries a gain and none
+# is positive; the whoosh family is trimmed as air under the contact
+# sounds; the sampled family's resulting levels (each shipped sample
+# file's RMS plus its cue's gain) land in the designed order; and a deflect or
+# block play ducks every whoosh voice at once, holds, and restores on
+# the physics clock - at the Sfx funnel and through real take_strike
+# resolutions alike (INV-66..68). The remap itself (the warm take as
+# the block, the two-take deflect pool) is pinned in the D27 block as
+# amended.
+
+## The RMS of a shipped sample file in dB, read off the WAV on disk.
+## (The imported streams are QOA-compressed, so the suite measures the
+## 16-bit PCM files the Audio department delivered - the same files the
+## diagnostics measured.)
+func _sample_file_rms_db(path: String) -> float:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return -120.0
+	var bytes := file.get_buffer(file.get_length())
+	var pos := 12  # past the RIFF header
+	var data_at := -1
+	var data_len := 0
+	while pos + 8 <= bytes.size():
+		var id := bytes.slice(pos, pos + 4).get_string_from_ascii()
+		var size := int(bytes.decode_u32(pos + 4))
+		if id == "data":
+			data_at = pos + 8
+			data_len = mini(size, bytes.size() - data_at)
+			break
+		pos += 8 + size + (size & 1)
+	if data_at < 0 or data_len < 2:
+		return -120.0
+	var n := data_len / 2
+	var acc := 0.0
+	for i in n:
+		var v := float(bytes.decode_s16(data_at + i * 2)) / 32768.0
+		acc += v * v
+	return 10.0 * log(acc / float(n)) / log(10.0)
+
+
+## A sampled cue's resulting level: its loudest variant file's measured
+## RMS plus the cue's mix gain.
+func _cue_level_db(sfx: Sfx, cue: String) -> float:
+	var best := -120.0
+	for stream: AudioStream in sfx.variants(cue):
+		best = maxf(best, _sample_file_rms_db(stream.resource_path))
+	return best + sfx.cue_gain(cue)
+
+
+func _run_d40_suite() -> void:
+	print("-- the CEO's audio mix (D40) suite --")
+	var box := Node2D.new()
+	root.add_child(box)
+	var arena := ARENA_SCENE.instantiate()
+	box.add_child(arena)  # the floor owns the Sfx instance
+	var pc := PLAYER_SCENE.instantiate() as Player
+	pc.spawn_plane = Vector2(8, 8)
+	box.add_child(pc)
+	var stub := StubEnemy.new()
+	box.add_child(stub)
+	stub.plane = Vector2(9.5, 8.0)
+	await step(2)
+	var sfx := arena.get_node("Sfx") as Sfx
+
+	# -- A: the gain table ---------------------------------------------------
+	var covered := true
+	var none_positive := true
+	for cue: String in Sfx.CUES:
+		covered = covered and Sfx.CUE_GAIN_DB.has(cue)
+		none_positive = none_positive and sfx.cue_gain(cue) <= 0.0
+	check("D40 gains: every cue carries a CUE_GAIN_DB entry and no gain is positive (the whole mix comes down a little)", covered and none_positive)
+	var whoosh_trimmed := true
+	for cue: String in Sfx.WHOOSH_CUES:
+		whoosh_trimmed = whoosh_trimmed and sfx.cue_gain(cue) <= -3.0
+	check("D40 gains: all six whooshes are trimmed at least 3 dB (slashes are air, and they were too loud)", whoosh_trimmed)
+
+	# -- B: the resulting level order, measured off the shipped files ----------
+	var lv_deathblow := _cue_level_db(sfx, "deathblow")
+	var lv_stagger := _cue_level_db(sfx, "stagger")
+	var lv_deflect_hi := _cue_level_db(sfx, "deflect")
+	var lv_deflect_lo := 120.0
+	for stream: AudioStream in sfx.variants("deflect"):
+		lv_deflect_lo = minf(lv_deflect_lo, _sample_file_rms_db(stream.resource_path) + sfx.cue_gain("deflect"))
+	var lv_hit := _cue_level_db(sfx, "hit")
+	var lv_block := _cue_level_db(sfx, "block")
+	var lv_heavy := _cue_level_db(sfx, "whoosh_heavy")
+	var lv_light := _cue_level_db(sfx, "whoosh_light")
+	check("D40 levels: the sampled order lands as designed (deathblow %.1f > stagger %.1f > deflect %.1f..%.1f > hit %.1f > block %.1f > whoosh_heavy %.1f > whoosh_light %.1f dB, INV-68)" % [lv_deathblow, lv_stagger, lv_deflect_lo, lv_deflect_hi, lv_hit, lv_block, lv_heavy, lv_light],
+		lv_deathblow > lv_stagger and lv_stagger > lv_deflect_hi and lv_deflect_lo > lv_hit and lv_hit > lv_block and lv_block > lv_heavy and lv_heavy > lv_light)
+
+	# -- C: the duck at the funnel ----------------------------------------------
+	sfx.play("whoosh_light")
+	check("D40 duck: a whoosh plays at its table gain before any contact (voice %.2f dB)" % sfx.voice_db("whoosh_light"),
+		is_equal_approx(sfx.voice_db("whoosh_light"), sfx.cue_gain("whoosh_light")))
+	sfx.play("deflect")
+	check("D40 duck: a deflect play cuts the in-flight whoosh by the full duck at once (offset %.1f dB, whoosh voice %.2f dB, INV-67)" % [sfx.whoosh_duck_offset(), sfx.voice_db("whoosh_light")],
+		is_equal_approx(sfx.whoosh_duck_offset(), Sfx.WHOOSH_DUCK_DB) and is_equal_approx(sfx.voice_db("whoosh_light"), sfx.cue_gain("whoosh_light") + Sfx.WHOOSH_DUCK_DB))
+	check("D40 duck: the contact voice itself is never ducked (deflect voice %.2f dB)" % sfx.voice_db("deflect"),
+		is_equal_approx(sfx.voice_db("deflect"), sfx.cue_gain("deflect")))
+	sfx.play("whoosh_stab")
+	check("D40 duck: a whoosh that starts mid-duck starts ducked (stab voice %.2f dB)" % sfx.voice_db("whoosh_stab"),
+		is_equal_approx(sfx.voice_db("whoosh_stab"), sfx.cue_gain("whoosh_stab") + Sfx.WHOOSH_DUCK_DB))
+	await step(16)  # 0.27 s of physics: past the 0.18 s duck
+	check("D40 duck: the cut restores once the duck's clock runs out (offset %.2f dB, whoosh voice %.2f dB)" % [sfx.whoosh_duck_offset(), sfx.voice_db("whoosh_light")],
+		sfx.whoosh_duck_offset() == 0.0 and is_equal_approx(sfx.voice_db("whoosh_light"), sfx.cue_gain("whoosh_light")))
+	sfx.play("whoosh_heavy")
+	sfx.play("block")
+	check("D40 duck: a block play ducks the same way (offset %.1f dB, heavy voice %.2f dB)" % [sfx.whoosh_duck_offset(), sfx.voice_db("whoosh_heavy")],
+		is_equal_approx(sfx.whoosh_duck_offset(), Sfx.WHOOSH_DUCK_DB) and is_equal_approx(sfx.voice_db("whoosh_heavy"), sfx.cue_gain("whoosh_heavy") + Sfx.WHOOSH_DUCK_DB))
+	await step(16)
+	sfx.play("whoosh_stab")
+	sfx.play("hit")
+	sfx.play("mikiri")
+	check("D40 duck: a hit and a Mikiri do not duck (offset %.2f dB, stab voice %.2f dB)" % [sfx.whoosh_duck_offset(), sfx.voice_db("whoosh_stab")],
+		sfx.whoosh_duck_offset() == 0.0 and is_equal_approx(sfx.voice_db("whoosh_stab"), sfx.cue_gain("whoosh_stab")))
+
+	# -- D: the duck through real resolutions --------------------------------------
+	pc.facing_angle = pc.angle_to(stub)
+	sfx.play("whoosh_light")
+	Input.action_press("deflect")
+	pc.press_guard()
+	await step(2)  # inside the 0.16 s window
+	var kind := pc.take_strike(18.0, 0.0, stub, false, "slash")
+	check("D40 duck: a real deflect resolution ducks the swing's whoosh (kind %s, offset %.1f dB)" % [kind, sfx.whoosh_duck_offset()],
+		kind == "deflect" and is_equal_approx(sfx.whoosh_duck_offset(), Sfx.WHOOSH_DUCK_DB))
+	Input.action_release("deflect")
+	Hitstop.remaining = 0.0
+	await wait_until(func(): return pc.state == Player.State.IDLE, 30)
+	await step(16)  # the duck expires before the block segment
+	Input.action_press("deflect")
+	pc.press_guard()
+	await step(12)  # 0.2 s: past the window, the guard is in its block phase
+	sfx.play("whoosh_heavy")
+	var kind2 := pc.take_strike(18.0, 0.0, stub, false, "slash")
+	check("D40 duck: a real block resolution ducks the same way (kind %s, offset %.1f dB)" % [kind2, sfx.whoosh_duck_offset()],
+		kind2 == "block" and is_equal_approx(sfx.whoosh_duck_offset(), Sfx.WHOOSH_DUCK_DB))
+	Input.action_release("deflect")
+	Hitstop.remaining = 0.0
+	sfx.stop_all()
+	box.queue_free()
 	await step(3)

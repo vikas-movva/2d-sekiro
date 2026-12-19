@@ -5,6 +5,9 @@ extends Node
 ## 16-bit mono AudioStreamWAVs (22050 Hz), while the approved ElevenLabs
 ## takes (SAMPLED below) load from assets/audio/samples/ and play from file.
 ## All samples are free-plan generations: personal playtest use only (D27).
+## D40: the mix lives here too - CUE_GAIN_DB sets each voice's volume_db
+## as it plays, and a deflect or block play ducks the whoosh family so
+## the contact sound never stacks with the swing at full volume.
 ## Combatants reach it through the "sfx" group via Sfx.play_from().
 ## The arena floor owns the instance, so it exists wherever a fight does.
 ## Feel pass v2 (D12): four attacker-side whooshes (one per swing weight) join
@@ -16,17 +19,20 @@ signal played(cue: String, pitch: float)
 
 const RATE := 22050
 const PLAYERS_PER_CUE := 2
-## Sampled cues (D27): cue name -> variant pool in play order, dealt
-## round-robin by play(). The file names are the Game Assets board's: the
-## CEO remapped two takes across cues (stagger plays the perilous-warning
-## take, block plays posture-break take B, and the batch 2 block take is the
-## hit pool's primary), so the pool, not the file name, says what a cue is.
+## Sampled cues (D27, remapped by D40): cue name -> variant pool in play
+## order, dealt round-robin by play(). The file names are the Game Assets
+## board's: the CEO remapped takes across cues twice (D27: stagger plays
+## the perilous-warning take and the batch 2 block take is the hit pool's
+## primary; D40: the warm deflect take C is the block, and the deflect
+## pool is A and B alone), so the pool, not the file name, says what a
+## cue is. stagger_b.wav (the block's D27 take) is played by no cue now;
+## the file stays in the samples folder for the Audio department.
 const SAMPLE_DIR := "res://assets/audio/samples/"
 const SAMPLED := {
-	"deflect": ["deflect_a.wav", "deflect_b.wav", "deflect_c.wav"],
+	"deflect": ["deflect_a.wav", "deflect_b.wav"],
 	"deathblow": ["deathblow.wav"],
 	"stagger": ["perilous_warn.wav"],
-	"block": ["stagger_b.wav"],
+	"block": ["deflect_c.wav"],
 	"hit": ["block.wav", "hit.wav"],
 	"whoosh_light": ["whoosh_light.wav"],
 	"whoosh_heavy": ["whoosh_heavy.wav"],
@@ -36,6 +42,47 @@ const SAMPLED := {
 ## pool. Synthesized cues keep PLAYERS_PER_CUE.
 const SAMPLED_PLAYERS := 4
 const DEFLECT_PLAYERS := 6
+## Per-cue mix gains in dB (D40, PROPOSAL values): play() sets each
+## voice's volume_db from this table, so the mix is one table instead of
+## the files' accident of normalization (the Audio diagnostics measured
+## every sampled file peaking 0.90-1.00 with the loudness order
+## scrambled). Chosen against the measured file levels so the resulting
+## order is the designed one, loudest first: deathblow, stagger, deflect,
+## hit, block, then the whooshes and utilities. No gain is positive: the
+## CEO's Dec 19 direction brings everything down a little. perilous_warn
+## is the one exemption at 0 - the diagnostics measure it already too
+## quiet for its job (a 0.31 code peak), so the trim passes it by.
+const CUE_GAIN_DB := {
+	"deathblow": -1.0,
+	"stagger": -2.0,
+	"deflect": -2.0,
+	"hit": -6.0,
+	"block": -1.0,
+	"mikiri": -2.0,
+	"whoosh_light": -8.0,
+	"whoosh_heavy": -9.0,
+	"whoosh_stab": -3.0,
+	"whoosh_perilous": -3.0,
+	"whoosh_dash": -3.0,
+	"whoosh_quickened": -3.0,
+	"perilous_warn": 0.0,
+	"pressure_sting": -2.0,
+	"delayed_hold": -2.0,
+	"player_death": -4.0,
+	"flask_raise": -1.0,
+	"flask_done": -1.0,
+}
+## The whoosh family: the cues the duck acts on (D40).
+const WHOOSH_CUES: Array = ["whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "whoosh_quickened"]
+## The duck (D40, PROPOSAL): when a strike deflects or blocks, the
+## attacker's in-flight whoosh must not stack with the contact sound at
+## full volume - the ring (or the thud) takes the stage. Every whoosh
+## voice is cut by WHOOSH_DUCK_DB at once, the cut holds for
+## WHOOSH_DUCK_SECONDS on the physics clock, and the gain restores over
+## the duck's final WHOOSH_DUCK_RESTORE seconds.
+const WHOOSH_DUCK_DB := -24.0
+const WHOOSH_DUCK_SECONDS := 0.18
+const WHOOSH_DUCK_RESTORE := 0.08
 const CUES: Array = ["deflect", "hit", "block", "stagger", "deathblow", "mikiri", "whoosh_light", "whoosh_heavy", "whoosh_stab", "whoosh_perilous", "whoosh_dash", "perilous_warn", "player_death", "delayed_hold", "pressure_sting", "whoosh_quickened", "flask_raise", "flask_done"]
 const TAIL_FADE := 0.005  # seconds; kills the end-of-clip click
 ## Attacker-side whoosh at active-phase entry, pitched and sized by weight:
@@ -66,6 +113,12 @@ var _next_variant := {}
 ## cue name -> variant index of the most recent play (sampled cues only,
 ## -1 until the cue first plays); the suite reads it to prove pools cycle.
 var _last_variant := {}
+## Seconds of whoosh duck left (D40); 0 = no duck running. Ticked in
+## _physics_process, so the suite steps it like every combat timer.
+var _whoosh_duck_left := 0.0
+## cue name -> the voice its most recent play used; the suite reads its
+## live volume_db to prove the gains and the duck land (D40).
+var _last_voice := {}
 
 
 func _ready() -> void:
@@ -98,6 +151,12 @@ func _ready() -> void:
 func play(cue: String, pitch: float = 1.0) -> void:
 	if not _voices.has(cue):
 		return
+	# D40: a deflect or a block ducks the whooshes first. play() is the
+	# funnel every resolution's contact cue passes through (exactly one
+	# per resolution, INV-42), so the duck lives here and fixtures and
+	# free play agree. The contact cue itself is never ducked.
+	if cue == "deflect" or cue == "block":
+		duck_whooshes()
 	var voices: Array = _voices[cue]
 	var chosen: AudioStreamPlayer = null
 	for voice in voices:
@@ -115,6 +174,8 @@ func play(cue: String, pitch: float = 1.0) -> void:
 		_last_variant[cue] = idx
 		_next_variant[cue] = (idx + 1) % _variants[cue].size()
 	chosen.pitch_scale = pitch
+	chosen.volume_db = _voice_db(cue)
+	_last_voice[cue] = chosen
 	chosen.play()
 	played.emit(cue, pitch)
 
@@ -142,6 +203,58 @@ func variants(cue: String) -> Array:
 ## cue is synthesized or has not played yet).
 func last_variant(cue: String) -> int:
 	return int(_last_variant.get(cue, -1))
+
+
+## The mix table's gain for a cue in dB (0.0 for an unknown cue).
+func cue_gain(cue: String) -> float:
+	return float(CUE_GAIN_DB.get(cue, 0.0))
+
+
+## The duck's current offset in dB (0.0 when no duck is running): the
+## full WHOOSH_DUCK_DB until the restore tail, then easing back to 0 as
+## the duck's last WHOOSH_DUCK_RESTORE seconds run out.
+func whoosh_duck_offset() -> float:
+	if _whoosh_duck_left <= 0.0:
+		return 0.0
+	return WHOOSH_DUCK_DB * clampf(_whoosh_duck_left / WHOOSH_DUCK_RESTORE, 0.0, 1.0)
+
+
+## The live volume_db of the voice a cue's most recent play used (the
+## cue's table gain if it has never played); the suite's mix spy point.
+func voice_db(cue: String) -> float:
+	if _last_voice.has(cue):
+		return (_last_voice[cue] as AudioStreamPlayer).volume_db
+	return cue_gain(cue)
+
+
+## Cuts every whoosh voice by WHOOSH_DUCK_DB, effective at once (D40).
+## Ducking again while a duck runs restarts its clock.
+func duck_whooshes() -> void:
+	_whoosh_duck_left = WHOOSH_DUCK_SECONDS
+	_apply_whoosh_gains()
+
+
+func _physics_process(delta: float) -> void:
+	if _whoosh_duck_left > 0.0:
+		_whoosh_duck_left = maxf(0.0, _whoosh_duck_left - delta)
+		_apply_whoosh_gains()
+
+
+## A voice's gain for a cue right now: the table gain, plus the duck
+## offset while the cue is a whoosh and a duck is running - so a whoosh
+## that starts mid-duck starts ducked.
+func _voice_db(cue: String) -> float:
+	var db := cue_gain(cue)
+	if WHOOSH_CUES.has(cue):
+		db += whoosh_duck_offset()
+	return db
+
+
+func _apply_whoosh_gains() -> void:
+	for cue: String in WHOOSH_CUES:
+		if _voices.has(cue):
+			for voice: AudioStreamPlayer in _voices[cue]:
+				voice.volume_db = _voice_db(cue)
 
 ## Stops every voice. The regression suite calls this before quitting: headless
 ## audio mixes on wall-clock, so a clip that is still "playing" at quit() is
