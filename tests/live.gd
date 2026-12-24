@@ -13,7 +13,7 @@ func _initialize():
 	var h=current_scene.hero
 	for frame in 700:
 		await physics_frame
-		if frame==12: capture("court")
+		if frame==12: capture("arena")
 		var dodge=w.windup and w.state=="thrust"
 		var keys={"move_right":frame>14 and not w.awake,"guard":w.committed and not dodge,"attack":w.stun>0,"move_down":dodge and not w.committed}
 		for key in keys:
@@ -24,7 +24,7 @@ func _initialize():
 		if h.state=="deflect" and h.playback.get_current_play_position()>.045: capture("ring")
 		if w.hp<=0:
 			print("Live finish tick ",frame," ",h.state," health ",h.hp," enemy ",w.hp)
-			await create_timer(1.1).timeout
+			await create_timer(1.8).timeout
 			quit(0 if h.hp==100 else 1)
 			return
 	print("FAIL live")

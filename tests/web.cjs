@@ -9,13 +9,13 @@ const {chromium} = require('playwright-core')
   page.on('console',msg=>{
    console.log(msg.type(),msg.text().slice(0,350))
    if(msg.type()==='error') errors.push(msg.text())
-   if(msg.text().includes('Court ready')) ready=true
+   if(msg.text().includes('Arena ready')) ready=true
   })
   const res = await page.goto('http://127.0.0.1:8765/'+(process.argv[2]||'build/web/'))
   console.log("URL",page.url())
   console.log('status',res.status(),'crossOriginIsolated',await page.evaluate(()=>crossOriginIsolated))
   for(let i=0;!ready&&i<100;i++)await page.waitForTimeout(300)
-  if(!ready) throw Error('Court did not start')
+  if(!ready) throw Error('Arena did not start')
   await page.waitForTimeout(1000)
   await page.screenshot({path:'evidence/web.png'})
   await page.keyboard.down('j')

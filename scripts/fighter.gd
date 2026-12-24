@@ -1,14 +1,20 @@
 extends CharacterBody3D
 const C = preload("res://scripts/combat/combat_config.gd")
+const Footwork = preload("res://scripts/footwork.gd")
+var step_direction = Vector2.UP
 var model
-var ink = ShaderMaterial.new()
+var blade = StandardMaterial3D.new()
+var pose_blend
+const PLAYER_CLIPS = ["idle","run","attack1","attack2","attack3","guard","block","deflect","dash","hurt","broken","mortal","death"]
+const ENEMY_CLIPS = ["idle","walk","combo","return_cut","heavy","thrust","hurt","broken","death"]
+const DUMMY_CLIPS = ["idle","hurt","broken","death"]
 var tree
 var playback
 var player
 var state = ""
 var facing = Vector3.RIGHT
 
-func setup(source, start):
+func setup(start):
 	position = start
 	motion_mode = MOTION_MODE_FLOATING
 	var body = CollisionShape3D.new()
@@ -16,26 +22,37 @@ func setup(source, start):
 	body.shape.radius = C.BODY_RADIUS
 	body.position.y = 0.8
 	add_child(body)
-	model = source.instantiate()
+	model = preload("res://assets/models/mannequin.glb").instantiate()
 	add_child(model)
-	ink.shader = preload("res://scripts/ink.gdshader")
-	ink.set_shader_parameter("lacquer",preload("res://assets/textures/lacquer.png"))
-	for m in model.find_children("*","MeshInstance3D",true,false):
-		m.material_override = ink
+	var rig = model.get_node("Rig/Skeleton3D")
+	pose_blend = preload("res://scripts/pose_blend.gd").new(rig)
+	var surface = StandardMaterial3D.new()
+	surface.albedo_color = Color("c2c6cc") if dummy else Color("ec6045" if hostile else "389af7")
+	surface.roughness = 0.89
+	rig.get_node("Mannequin").material_override = surface
+	blade.albedo_color = Color("838fa1")
+	blade.emission = Color.WHITE
+	blade.emission_energy_multiplier = 2.0
+	rig.get_node("Blade").material_override = blade
+	rig.get_node("Blade").visible = not dummy
 	player = model.get_node("AnimationPlayer")
 	configure_tracks()
 	var machine = AnimationNodeStateMachine.new()
 	for clip in player.get_animation_list():
-		if clip in ["idle","run","walk","broken"]:
+		if clip.begins_with("walk") or clip.begins_with("run"):
 			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-		var node = AnimationNodeAnimation.new()
-		node.animation = clip
-		machine.add_node(clip,node)
+			continue
+		if clip in ["idle","broken"]:
+			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+		machine.add_node(clip,Footwork.guard() if clip=="guard" else Footwork.clip(clip))
+	if not dummy:
+		var gait = "walk" if hostile else "run"
+		machine.add_node(gait,Footwork.stride(gait))
 	tree = AnimationTree.new()
 	tree.tree_root = machine
 	model.add_child(tree)
 	tree.anim_player = tree.get_path_to(player)
-	tree.root_motion_track = ^"Rig/Skeleton3D:Root"
+	tree.root_motion_track = ^"Rig/Skeleton3D:root"
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.callback_mode_method = AnimationMixer.ANIMATION_CALLBACK_MODE_METHOD_IMMEDIATE
 	tree.active = true
@@ -46,16 +63,35 @@ func setup(source, start):
 
 func play(clip):
 	if state != clip:
+		if playback.is_playing():
+			pose_blend.begin(C.BLEND_FRAMES.get(clip,C.STRIKE_BLEND_FRAMES)/C.FPS)
 		state = clip
 		playback.start(clip,true)
 		tree.advance(0)
+		pose_blend.apply(0)
 
 func animate(dt):
 	var target = atan2(facing.x,facing.z)
 	var turn = angle_difference(model.rotation.y,target)
 	model.rotation.y = lerp_angle(model.rotation.y,target,1-exp(-C.TURN_RATE*dt))
 	model.rotation.z = lerpf(model.rotation.z,clampf(turn,-1,1)*0.13,0.2)
-	tree.advance(dt)
+	var rate = 1.0
+	if state in ["walk","run","guard"]:
+		var local = velocity.rotated(Vector3.UP,-model.rotation.y)
+		var next = Vector2(-local.x,-local.z).normalized()
+		if next:
+			step_direction = step_direction.lerp(next,1.0-exp(-C.TURN_RATE*dt))
+		if state=="guard":
+			tree.set("parameters/guard/steps/blend_position",step_direction)
+			var amount = tree.get("parameters/guard/legs/blend_amount")
+			tree.set("parameters/guard/legs/blend_amount",move_toward(amount,1.0 if next else 0.0,dt*C.TURN_RATE))
+		else:
+			tree.set("parameters/"+state+"/blend_position",step_direction)
+	if state in ["run","walk"]:
+		var stride_speed = C.ENEMY_SPEED if hostile else C.SPEED
+		rate = clampf(velocity.length()/stride_speed,0.2,1.1)
+	tree.advance(dt*rate)
+	pose_blend.apply(dt)
 
 var hp = C.PLAYER_MAX_HEALTH
 var max_hp = hp
@@ -80,12 +116,20 @@ var hostile = false
 
 # Duplicate the imported clips before adding gameplay events to this rig.
 func configure_tracks():
-	var library = player.get_animation_library("").duplicate()
+	var source = player.get_animation_library("")
+	var library = AnimationLibrary.new()
+	var roles = DUMMY_CLIPS if dummy else (ENEMY_CLIPS if hostile else PLAYER_CLIPS)
+	var aliases = {"combo":"attack1","return_cut":"attack2","heavy":"attack3"}
+	if dummy: aliases["idle"] = "dummy"
 	player.remove_animation_library("")
 	player.add_animation_library("",library)
-	for clip in library.get_animation_list():
-		var anim = library.get_animation(clip).duplicate()
-		library.remove_animation(clip)
+	if not dummy:
+		for gait in (["walk"] if hostile else ["walk","run"]):
+			for suffix in ["","_left","_right","_back"]:
+				library.add_animation(gait+suffix,source.get_animation(gait+suffix).duplicate())
+	for clip in roles:
+		if clip in ["walk","run"]: continue
+		var anim = source.get_animation(aliases.get(clip,clip)).duplicate()
 		library.add_animation(clip,anim)
 		if clip.begins_with("attack"):
 			swing(anim,C.ATTACK_STARTUP_FRAMES,C.ATTACK_ACTIVE_FRAMES,C.ATTACK_RECOVERY_FRAMES)
@@ -124,7 +168,7 @@ func swing(anim,start,span,recover):
 			anim.track_remove_key(track,k)
 		for sample in samples:
 			var frame = sample[0]
-			var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.65
+			var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.5
 			var at = remap(frame,0,29,0,wind)
 			if frame>=44:
 				at = remap(frame,44,60,start+span,start+span+recover)

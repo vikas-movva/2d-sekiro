@@ -136,3 +136,31 @@ engaged Warden, otherwise the nearest living target. Cycling wraps in
 screen order across the living target list, including the practice post.
 One horizontal flick selects one target, rearming near neutral. Committed
 attacks keep their original trajectory. Death clears selection.
+
+## Combat-first revision
+
+The current scope supersedes the earlier visual direction. The room is a
+plain one-unit grid. Remove the four prop colliders with the painted art,
+keep the perimeter and camera, and leave the existing action timing intact.
+Blue, red and white distinguish player, enemy and dummy. Keep the sword
+flash, lock indicator, posture meters, impact cues and warning markers for
+timing feedback. No theme, story or final character designs are implied.
+Keep the existing static directory name for compatibility with the private
+playtest server. Older builds remain archived.
+
+Use a single shared 65-bone CC0 training mannequin. Quaternius distributes
+the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html)
+and the [standard pack mirror](https://github.com/WaviestSun/atelier-packs/releases/tag/characters-1)
+provided the exact GLB and license checked into art/source. Both files
+matched the published checksums. The Blender script strips materials,
+binds an untextured blade to the right hand and adapts locomotion,
+reactions and body poses. It bakes new guard, parry, slash, thrust, dash,
+break and finisher keys. Rebuild from the project root with
+`blender -b -noaudio --python-exit-code 1 --python art/rig.py`.
+
+Select clips per actor. The dummy stands still and reacts, with its blade
+hidden. The enemy's second cut uses the reverse stroke. Four directional
+cycles blend under lock. Guard filters movement into the lower body.
+At each transition we capture the currently displayed skeleton, including
+interrupted blends, and fade it into the incoming pose. Exclude root motion
+and events so blending never delays guard, dash distance or attack timing.

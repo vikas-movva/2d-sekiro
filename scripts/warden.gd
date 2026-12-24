@@ -10,12 +10,11 @@ func summon():
 	max_hp = C.ENEMY_MAX_HEALTH
 	hp = max_hp
 	facing = Vector3.LEFT
-	setup(preload("res://assets/models/warden.glb"),C.ENEMY_START)
+	setup(C.ENEMY_START)
 
 func configure_tracks():
 	super()
 	var lib = player.get_animation_library("")
-	lib.add_animation("return_cut",lib.get_animation("combo").duplicate())
 	for i in C.ENEMY_PATTERN.size():
 		var key = C.ENEMY_PATTERN[i]
 		if i==1: key="return_cut"
@@ -31,10 +30,10 @@ func signal_frame(key):
 	match key:
 		"commit":
 			committed = true
-			ink.set_shader_parameter("flash",4.0)
+			blade.emission_enabled = true
 		"open":
 			windup = false
-			ink.set_shader_parameter("flash",0.0)
+			blade.emission_enabled = false
 		"close":
 			committed = false
 			recovering = true
@@ -45,7 +44,7 @@ func action(clip):
 	windup = false
 	committed = false
 	recovering = false
-	ink.set_shader_parameter("flash",0.0)
+	blade.emission_enabled = false
 	super(clip)
 
 func receive(source,perilous=false):

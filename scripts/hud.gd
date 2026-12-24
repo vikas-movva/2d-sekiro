@@ -2,7 +2,7 @@ extends Node2D
 const C = preload("res://scripts/combat/combat_config.gd")
 const GOLD = Color("ffcc74")
 const RED = Color("ff3838")
-const INK = Color("171322")
+const INK = Color("171b21")
 func _process(_dt):
 	queue_redraw()
 
@@ -15,7 +15,7 @@ func label(at,words,size,color=GOLD):
 func bar(at,length,height,ratio,color):
 	var box = Rect2(at,Vector2(length,height))
 	draw_rect(box.grow(3),INK)
-	draw_rect(box,Color("50303a"))
+	draw_rect(box,Color("303742"))
 	box.size.x *= clampf(ratio,0,1)
 	draw_rect(box,color)
 
@@ -40,13 +40,13 @@ func _draw():
 			var ray = Vector2.RIGHT.rotated(i*PI/4-.24)
 			var side = ray.orthogonal()*5*f
 			draw_colored_polygon([center+side,center+ray*f*(96 if i%2==0 else 45),center-side],Color(1,.95,.77,f))
-	draw_rect(Rect2(31,540,210,33),Color("171322bd"))
-	label(Vector2(91,564),"H E R O N",16,Color.WHITE)
+	draw_rect(Rect2(31,540,210,33),Color("171b21cd"))
+	label(Vector2(136,564),"PLAYER    HP  %d" % maxi(0,h.hp),16,Color.WHITE)
 	bar(Vector2(48,577),222,13,float(h.hp)/h.max_hp,Color("ec4540"))
-	bar(Vector2(48,599),222,7,h.posture/C.POSTURE_MAX,GOLD)
+	bar(Vector2(48,599),222,9,h.posture/C.POSTURE_MAX,GOLD)
 	for foe in game.targets:
 		if foe.hp<=0: continue
-		var at = game.get_node("Camera3D").unproject_position(foe.position+Vector3.UP*2.7)
+		var at = game.get_node("Camera3D").unproject_position(foe.position+Vector3.UP*2.25)
 		at.y = maxf(54,at.y)
 		bar(at-Vector2(49,0),98,6,foe.posture/C.POSTURE_MAX,GOLD)
 		if foe==game.locked:
@@ -77,20 +77,20 @@ func _draw():
 			draw_circle(at-Vector2(0,24),12,RED)
 			draw_arc(at-Vector2(0,24),18,0,TAU,32,Color.WHITE,2)
 		else:
-			label(at-Vector2(0,10),"PRACTICE" if foe.dummy else "WARDEN",13)
+			label(at-Vector2(0,10),"DUMMY" if foe.dummy else "ENEMY",13)
 	if game.paused or h.hp<=0 or game.warden.hp<=0:
-		if game.warden.hp<=0 and game.warden.playback.get_current_play_position()<0.45: return
-		draw_rect(Rect2(0,251,1152,146),Color("151324db"))
-		label(Vector2(576,316),"PAUSED" if game.paused else ("FALLEN" if h.hp<=0 else "WARDEN DEFEATED"),33)
+		if game.warden.hp<=0 and game.warden.playback.get_current_play_position()<0.9: return
+		draw_rect(Rect2(0,251,1152,146),Color("171b21db"))
+		label(Vector2(576,316),"PAUSED" if game.paused else ("DEFEAT" if h.hp<=0 else "WIN"),33)
 		label(Vector2(576,356),prompts()[1] if game.paused else prompts()[2],18,Color.WHITE)
 		if game.disconnected:
 			label(Vector2(576,278),"Controller disconnected",15)
 	elif not game.warden.awake:
-		draw_rect(Rect2(514,565,502,66),Color("171322d9"))
+		draw_rect(Rect2(514,565,502,66),Color("171b21d9"))
 		draw_line(Vector2(515,566),Vector2(1015,566),GOLD,1)
 		label(Vector2(765,594),prompts()[0],16,Color.WHITE)
 		var toggle = "R3" if game.pad_id>=0 else "Q"
 		var cycle = "Flick right stick" if game.pad_id>=0 else "Z / C or wheel"
-		var hint = toggle+"   Lock on     ·     Approach the Warden to begin"
+		var hint = toggle+"   Lock on     ·     Approach the enemy to begin"
 		if game.locked: hint = toggle+"   Unlock     ·     "+cycle+" to cycle"
 		label(Vector2(765,620),hint,15)

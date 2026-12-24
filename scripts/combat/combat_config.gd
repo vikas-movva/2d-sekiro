@@ -62,7 +62,7 @@ const ENEMY_MAX_HEALTH: int = 100
 const DUMMY_MAX_HEALTH: int = 100
 
 # ---------------------------------------------------------------------------
-# Enemy starting values (placeholder tuning for the first real enemy).
+# Enemy attack timing.
 # ---------------------------------------------------------------------------
 const ENEMY_ATTACK_DAMAGE: int = 10
 const ENEMY_COMBO_STARTUP_FRAMES: int = 18
@@ -120,3 +120,12 @@ const THRUST_DAMAGE = 28
 
 const CYCLE_FLICK = 0.65
 const CYCLE_RELEASE = 0.3
+
+# Pose crossfades in physics ticks. The action clock starts immediately.
+const BLEND_FRAMES = {
+	"idle": 9, "walk": 7, "run": 6, "guard": 5,
+	"block": 4, "deflect": 3, "hurt": 4, "dash": 4,
+	"combo": 6, "return_cut": 6, "heavy": 6, "thrust": 6,
+	"broken": 7, "death": 8, "mortal": 4
+}
+const STRIKE_BLEND_FRAMES = 3

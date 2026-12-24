@@ -9,7 +9,7 @@ const {chromium} = require('playwright-core')
   page.on('console',msg=>{
    console.log(msg.type(),msg.text().slice(0,240))
    if(msg.type()==='error')errors.push(msg.text())
-   if(msg.text().includes('Court ready'))ready=true
+   if(msg.text().includes('Arena ready'))ready=true
   })
   await page.addInitScript(()=>{
    const pad={id:'Xbox Wireless Controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],

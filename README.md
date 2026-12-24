@@ -1,8 +1,8 @@
-# Ember Court
+# Combat Prototype
 
-A one-room sword duel in Godot 4.8 stable. Play as Heron, the fighter in the ivory hat. Hold **J** at spawn to practice breaking and finishing the straw post. Walk right to engage the Warden.
+You control the blue mannequin. Hold **J** or **X** near the white training dummy to practice breaking posture and finishing. Walk right to fight the red enemy. Press **E** or **Y** to reset.
 
-![Ember Court in Chromium](evidence/web.png)
+![Combat prototype](evidence/web.png)
 
 ## Play
 
@@ -25,9 +25,9 @@ Click inside the game to focus it and enable sound. The game uses the Compatibil
 | Restart room | E | Y |
 | Pause or resume | Escape | Start |
 
-A turquoise ring marks the locked target. Lock selects the nearest target during practice and prioritizes the Warden after engagement. Movement stays screen-relative so you can strafe and dash sideways. Return the stick to center between flicks. Tune the stick thresholds with `CYCLE_FLICK` and `CYCLE_RELEASE`.
+A turquoise ring marks the locked target. Lock selects the nearest target during practice and prioritizes the enemy after engagement. Movement stays screen-relative so you can strafe and dash sideways. Return the stick to center between flicks. Tune the stick thresholds with `CYCLE_FLICK` and `CYCLE_RELEASE`.
 
-The red bar is your health. Gold tracks posture. Hold guard for zero chip damage. Release and tap guard again at each white flash to deflect. Expect two quick cuts and a slower heavy blow. When a **red diamond** appears, step or dash sideways out of the thrust line. The Warden guards through windup and impact. Punish recovery with a light strike. At full posture a **red circle** marks the opening. Attack within reach to lunge and finish.
+The red bar is your health. Gold tracks posture. Hold guard for zero chip damage. Release and tap guard again at each white flash to deflect. Expect two quick cuts and a slower heavy blow. When a **red diamond** appears, step or dash sideways out of the thrust line. The enemy guards through windup and impact. Punish recovery with a light strike. At full posture a **red circle** marks the opening. Attack within reach to lunge and finish.
 
 ## Tune
 
@@ -39,20 +39,23 @@ Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 ph
 | Light attacks | `ATTACK_*` gives 3 swings of 6 startup, 4 active, 12 recovery. Each deals 8 HP within 2.45 and 69° either side. `INPUT_BUFFER` 9 and `COMBO_GRACE` 16 support taps. Holding repeats. |
 | Defense | `DEFLECT_WINDOW_FRAMES` 12, `DEFLECT_POSTURE_DAMAGE_TO_ATTACKER` 30, `BLOCK_POSTURE_COST` 18, `PARRY_ANIM_FRAMES` 8. A block bypasses health damage entirely. |
 | Dash | `DASH_*` gives 3.1 units over 15 ticks, protected for 10, then 20 cooldown after the dash. |
-| Posture | `POSTURE_MAX` 100. `HIT_POSTURE_COST` 25 against Heron or straw. `ENEMY_HIT_COST` 10, `ENEMY_GUARD_COST` 4. `POSTURE_RECOVERY_*` gives 5–12 per second after 1 second without pressure. |
+| Posture | `POSTURE_MAX` 100. `HIT_POSTURE_COST` 25 against the player or dummy. `ENEMY_HIT_COST` 10, `ENEMY_GUARD_COST` 4. `POSTURE_RECOVERY_*` gives 5–12 per second after 1 second without pressure. |
 | Health and stun | `*_MAX_HEALTH` 100 each, `HURT_FRAMES` 13, `PLAYER_BREAK_FRAMES` 60, `BREAK_FRAMES` 150 for targets. |
-| Warden | `WAKE_DISTANCE` 4.5, `ENEMY_SPEED` 3.35, `STRIKE_DISTANCE` 1.88, `BACKSTEP_DISTANCE` 1.22. `ENEMY_PATTERN` and `ENEMY_RECOVERY` pair each beat with 5, 31, 39, 44 recovery ticks. `ENEMY_*_STARTUP_FRAMES` gives 18, 18, 28, 30. `FLASH_LEAD` 7, `ENEMY_ACTIVE` 5. |
+| Enemy | `WAKE_DISTANCE` 4.5, `ENEMY_SPEED` 3.35, `STRIKE_DISTANCE` 1.88, `BACKSTEP_DISTANCE` 1.22. `ENEMY_PATTERN` and `ENEMY_RECOVERY` pair each beat with 5, 31, 39, 44 recovery ticks. `ENEMY_*_STARTUP_FRAMES` gives 18, 18, 28, 30. `FLASH_LEAD` 7, `ENEMY_ACTIVE` 5. |
 | Enemy hits | `ENEMY_RANGE` 2.64, `ENEMY_HALF_ANGLE` 65°, `THRUST_LENGTH` 3.48, `THRUST_RADIUS` 0.55. `ENEMY_ATTACK_DAMAGE`, `HEAVY_DAMAGE`, `THRUST_DAMAGE` deal 10, 23 and 28. |
 | Impact and finish | `HITSTOP_*` 2 normal, 3 deflect, 10 finish. `MORTAL_RANGE` 3.65, `MORTAL_STARTUP` 9, `MORTAL_RECOVERY` 12, `MORTAL_WOUND_DAMAGE` 9999, `MORTAL_SHAKE` 0.12. |
 
 ## Rebuild and test
 
-Use the matching standard 4.8 templates. On this machine add `~/tools/bin` to PATH. Art sources are under `art/` and their commands are in [DECISIONS.md](DECISIONS.md). The GLBs, textures and WAVs are already checked in.
+Use the matching standard 4.8 templates. On this machine add `~/tools/bin` to PATH. The shared [mannequin](assets/models/mannequin.glb) is ready to import. It uses the [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) under [CC0](art/source/License.txt). To rebake the rig, run `blender -b -noaudio --python-exit-code 1 --python art/rig.py` before importing in Godot. The Blender script is an offline build tool. All runtime code uses GDScript and Godot shaders.
+
+`BLEND_FRAMES` and `STRIKE_BLEND_FRAMES` control the time spent blending from the previous pose. The combat frame data above controls contact timing independently. [Watch the scripted duel](evidence/duel.mp4).
 
 ```sh
 export PATH="$HOME/tools/bin:$PATH"
 godot --headless --import
 godot --headless --quit-after 60
+godot --headless --fixed-fps 60 -s tests/animation.gd
 godot --headless -s tests/move.gd
 godot --headless --fixed-fps 60 -s tests/lock.gd
 godot --headless -s tests/core.gd

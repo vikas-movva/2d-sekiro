@@ -1,13 +1,13 @@
 build/web/index.apple-touch-icon.png 11928
 build/web/index.audio.position.worklet.js 2968
 build/web/index.audio.worklet.js 7298
-build/web/index.html 5450
+build/web/index.html 5446
 build/web/index.icon.png 5687
 build/web/index.js 282807
-build/web/index.pck 3733128
+build/web/index.pck 582704
 build/web/index.png 21443
 build/web/index.wasm 32012415
-web total 36083124 archive 13378923
-build/linux/2d-sekiro.pck 3733128
+web total 32932696 archive 10225897
+build/linux/2d-sekiro.pck 582704
 build/linux/2d-sekiro.x86_64 75827976
-linux total 79561104 archive 34066300
+linux total 76410680 archive 30913278

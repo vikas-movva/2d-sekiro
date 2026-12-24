@@ -1,0 +1,18 @@
+core: 16 checks
+PASS holding guard after recoil stays a block
+Failures 0
+move: input smoke test
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Move (-2.0, 0.0, 1.0) -> (-1.13, 0.0, 1.0) clip=run
+controller: 11 checks
+PASS X combo and Mortal Wound
+Failures 0
+lock: 14 checks
+PASS pause prevents selection changes
+Failures 0
+duel: 5 checks
+PASS deflect, sidestep, break, Mortal Wound | hero 100 enemy 0
+Failures 0
+animation: 10 checks
+PASS steps while guarding 0.27 m
+Animation failures 0

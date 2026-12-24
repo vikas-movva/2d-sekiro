@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dtkte2waibiwl"
-path="res://.godot/imported/warden.glb-f0c8258eef356677cb546467468083cb.scn"
+uid="uid://l1aacwckktc8"
+path="res://.godot/imported/mannequin.glb-893a193b5c959a1797a0731e8c35e33d.scn"
 
 [deps]
 
-source_file="res://assets/models/warden.glb"
-dest_files=["res://.godot/imported/warden.glb-f0c8258eef356677cb546467468083cb.scn"]
+source_file="res://assets/models/mannequin.glb"
+dest_files=["res://.godot/imported/mannequin.glb-893a193b5c959a1797a0731e8c35e33d.scn"]
 
 [params]
 

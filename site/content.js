@@ -4,12 +4,12 @@ window.SEKIRO_DATA = {
     {
       id: "004-ember-court",
       number: "004",
-      title: "Ember Court",
+      title: "Combat prototype",
       date: "2026-12-24",
-      summary: "Train with the straw post, then cross the courtyard for a duel with the Warden.",
+      summary: "Test movement, timing and posture against a dummy and one active enemy.",
       image: "assets/build-004.png",
       path: "builds/004-ember-court/index.html",
-      tip: "Hold J or gamepad X near the straw post to practice breaking posture. Approach the Warden on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
+      tip: "Hold J or gamepad X near the white dummy to practice breaking posture. Approach the red enemy on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
       controls: [
         { action: "Move", keys: ["WASD", "arrows"], pad: "stick or D-pad" },
         { action: "Strike / Mortal Wound", keys: ["J", "left click"], pad: "X" },
@@ -21,7 +21,7 @@ window.SEKIRO_DATA = {
         { action: "Pause", keys: ["Esc"], pad: "Start" }
       ],
       changes: [
-        "A new painted court with two animated Blender fighters and a practice post.",
+        "The three roles share a plain training mannequin with separate animation sets.",
         "Deflect two cuts and a heavy slash, then sidestep the unblockable thrust. This build has no thrust counter.",
         "Break posture to open a Mortal Wound. Press E for another round."
       ]

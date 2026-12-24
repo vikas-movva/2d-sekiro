@@ -77,16 +77,14 @@ func _ready():
 	warden.summon()
 	add_child(preload("res://scripts/hud.gd").new())
 	add_child(hero)
-	hero.setup(preload("res://assets/models/heron.glb"),C.PLAYER_START)
+	hero.setup(C.PLAYER_START)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--snap="):
 			snapshot(arg.trim_prefix("--snap="))
 	for side in [-1, 1]:
 		wall(8.8 * side, 0, 1, 18)
 		wall(0, 8.1 * side, 18, 1)
-		for end in [-1, 1]:
-			wall(7 * side, 5.6 * end, 1.45, 1.45)
-	print("Court ready | 4 walls, 4 lanterns | ", ProjectSettings.get_setting("rendering/renderer/rendering_method"))
+	print("Arena ready | 4 walls, 3 rigs | ", ProjectSettings.get_setting("rendering/renderer/rendering_method"))
 
 func wall(x, z, width, depth):
 	var collider = CollisionShape3D.new()
@@ -128,6 +126,8 @@ func _physics_process(dt):
 		freeze -= 1
 		return
 	post.tick(dt)
+	if post.state=="hurt" and not post.busy: post.play("idle")
+	post.animate(dt)
 	hero.control(dt)
 	warden.think(hero,dt)
 	if locked and (locked.hp<=0 or hero.hp<=0 or warden.hp<=0):
