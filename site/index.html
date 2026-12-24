@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="2D Sekiro: a top-down sword-fighting game with Sekiro-style deflects, built in Godot. Play the latest build in your browser.">
+  <meta property="og:title" content="2D Sekiro">
+  <meta property="og:description" content="A top-down sword-fighting game with Sekiro-style deflects. Play the latest build in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vikas-movva.github.io/2d-sekiro/">
+  <meta property="og:image" content="https://vikas-movva.github.io/2d-sekiro/assets/build-002.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>2D Sekiro</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23b63a32'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='Arial' font-size='30' font-weight='700' fill='white'%3E2D%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="content.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header class="wrap">
+    <a class="brand" href="index.html">2D Sekiro</a>
+    <a class="source" href="https://github.com/vikas-movva/2d-sekiro">GitHub</a>
+  </header>
+
+  <main class="wrap">
+    <p class="intro">A top-down sword-fighting game with Sekiro-style deflects and posture combat, built in Godot 4.8. In development.</p>
+
+    <section class="play" aria-label="Latest build">
+      <div class="play-main">
+        <div class="game" id="game-shell">
+          <img id="game-poster" src="assets/build-002.png" width="1152" height="648" alt="Screenshot of build 002">
+          <button id="play" type="button">Play</button>
+        </div>
+        <div class="game-bar">
+          <span id="build-label">Build 002</span>
+          <span class="game-bar-actions">
+            <button id="fullscreen" type="button" disabled>Fullscreen</button>
+            <a id="new-tab" href="builds/002-combat-feel/index.html" target="_blank" rel="noopener">Open in a new tab</a>
+          </span>
+        </div>
+        <noscript>
+          <p class="noscript">JavaScript is off, so the game can't load here. <a href="builds/002-combat-feel/index.html">Open build 002 in its own page</a>.</p>
+        </noscript>
+      </div>
+      <aside class="controls" aria-labelledby="controls-title">
+        <h2 id="controls-title">Controls</h2>
+        <table id="controls-table"></table>
+        <p class="note">Keyboard or gamepad required. Click the game once to give it keyboard focus.</p>
+        <p id="tip" class="note"></p>
+      </aside>
+    </section>
+
+    <section aria-labelledby="changes-title">
+      <h2 id="changes-title">What's new</h2>
+      <ul id="change-list"></ul>
+    </section>
+
+    <section aria-labelledby="older-title">
+      <h2 id="older-title">Earlier builds</h2>
+      <ol id="build-list"></ol>
+    </section>
+  </main>
+</body>
+</html>
