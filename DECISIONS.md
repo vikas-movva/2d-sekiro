@@ -87,3 +87,15 @@ then saves it in texture paint mode. Rebuild with
 `blender -b -noaudio --python art/forge.py -- heron`.
 Use the same atlas for both rigs. Blender scripts are offline art tools.
 Godot advances the AnimationTree on physics ticks and eases yaw and bank.
+
+## Pass 3 · Training
+
+Hold attack to chain or tap with an input buffer. Auto-face the nearest
+target in reach. Guard opens for ticks 1–12 inclusive, with no automatic
+retrigger after recoil. A guard pressed after contact cannot undo damage.
+Manual AnimationTree advancement lets hitstop suspend both motion and
+events. A zero-time evaluation on state entry removes a one-tick delay
+found by the tests. Dash and execution extract the authored Root motion
+and scale it to the distance allowed by collision. A stationary straw post
+uses primitive meshes. E rebuilds the room. Eight original transient effects
+were synthesized offline with `godot --headless -s art/foley.gd`.

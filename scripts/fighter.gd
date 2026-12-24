@@ -2,7 +2,7 @@ extends CharacterBody3D
 const C = preload("res://scripts/combat/combat_config.gd")
 var model
 var ink = ShaderMaterial.new()
-var tree = AnimationTree.new()
+var tree
 var playback
 var player
 var state = ""
@@ -23,13 +23,15 @@ func setup(source, start):
 	for m in model.find_children("*","MeshInstance3D",true,false):
 		m.material_override = ink
 	player = model.get_node("AnimationPlayer")
+	configure_tracks()
 	var machine = AnimationNodeStateMachine.new()
 	for clip in player.get_animation_list():
-		if clip in ["idle","run","walk","guard","broken"]:
+		if clip in ["idle","run","walk","broken"]:
 			player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		var node = AnimationNodeAnimation.new()
 		node.animation = clip
 		machine.add_node(clip,node)
+	tree = AnimationTree.new()
 	tree.tree_root = machine
 	model.add_child(tree)
 	tree.anim_player = tree.get_path_to(player)
@@ -46,6 +48,7 @@ func play(clip):
 	if state != clip:
 		state = clip
 		playback.start(clip,true)
+		tree.advance(0)
 
 func animate(dt):
 	var target = atan2(facing.x,facing.z)
@@ -54,12 +57,207 @@ func animate(dt):
 	model.rotation.z = lerpf(model.rotation.z,clampf(turn,-1,1)*0.13,0.2)
 	tree.advance(dt)
 
+var hp = C.PLAYER_MAX_HEALTH
+var max_hp = hp
+var posture = 0.0
+var delay = 0.0
+var stun = 0
+var busy = false
+var active = false
+var parry = false
+var blocking = false
+var struck = []
+var chain = 0
+var grace = 0
+var buffer = 0
+var cooldown = 0
+var invulnerable = false
+var travel = 0.0
+var target
+var dummy = false
+var hostile = false
+
+# Duplicate the imported clips before adding gameplay events to this rig.
+func configure_tracks():
+	var library = player.get_animation_library("")
+	for clip in library.get_animation_list():
+		var anim = library.get_animation(clip).duplicate()
+		library.remove_animation(clip)
+		library.add_animation(clip,anim)
+		if clip.begins_with("attack"):
+			swing(anim,C.ATTACK_STARTUP_FRAMES,C.ATTACK_ACTIVE_FRAMES,C.ATTACK_RECOVERY_FRAMES)
+		match clip:
+			"guard":
+				event(anim,0,"parry_on")
+				event(anim,C.DEFLECT_WINDOW_FRAMES+1,"parry_off")
+			"block","deflect": duration(anim,C.PARRY_ANIM_FRAMES)
+			"hurt": duration(anim,C.HURT_FRAMES)
+			"dash":
+				duration(anim,C.DASH_DURATION_FRAMES)
+				event(anim,C.DASH_IFRAME_FRAMES,"vulnerable")
+			"mortal":
+				duration(anim,C.MORTAL_STARTUP+C.MORTAL_RECOVERY)
+				event(anim,C.MORTAL_STARTUP,"finish")
+
+func duration(anim,frames):
+	var length = frames/C.FPS
+	var ratio = length/anim.length
+	for i in anim.get_track_count():
+		var keys = range(anim.track_get_key_count(i))
+		if ratio>1: keys.reverse()
+		for k in keys:
+			anim.track_set_key_time(i,k,anim.track_get_key_time(i,k)*ratio)
+	anim.length = length
+	event(anim,frames,"free")
+
+func swing(anim,start,span,recover):
+	duration(anim,start+span+recover)
+	event(anim,start,"open")
+	event(anim,start+span,"close")
+
+func event(anim,frame,key):
+	var track = anim.add_track(Animation.TYPE_METHOD)
+	anim.track_set_path(track,^"..")
+	anim.track_insert_key(track,maxf(0.0001,(frame-0.01)/C.FPS),{"method":&"signal_frame","args":[key]})
+
+func signal_frame(key):
+	match key:
+		"open":
+			active = true
+			get_parent().fx.cue("swish",position)
+		"close": active = false
+		"parry_on": parry = true
+		"parry_off": parry = false
+		"free":
+			busy = false
+			if state.begins_with("attack"):
+				grace = C.COMBO_GRACE
+		"vulnerable": invulnerable = false
+		"finish": get_parent().execute(target)
+
+func action(clip):
+	active = false
+	parry = false
+	blocking = false
+	invulnerable = false
+	struck.clear()
+	busy = true
+	state = ""
+	play(clip)
+
+func tick(dt):
+	cooldown = maxi(0,cooldown-1)
+	grace = maxi(0,grace-1)
+	delay -= dt
+	if stun>0:
+		stun -= 1
+		if stun==0:
+			posture = 0
+			busy = false
+			if model: play("idle")
+	elif delay<=0:
+		var rate = lerpf(C.POSTURE_RECOVERY_RATE_AT_LOW_HEALTH,C.POSTURE_RECOVERY_RATE_AT_FULL_HEALTH,float(hp)/max_hp)
+		posture = maxf(0,posture-rate*dt)
+
+func pressure(amount):
+	delay = C.POSTURE_RECOVERY_DELAY
+	posture = minf(posture+amount,C.POSTURE_MAX)
+	if posture>=C.POSTURE_MAX and not stun:
+		stun = C.BREAK_FRAMES if hostile or dummy else C.PLAYER_BREAK_FRAMES
+		if model: action("broken")
+		get_parent().fx.cue("break",position+Vector3.UP)
+
+func die():
+	hp = 0
+	stun = 0
+	collision_layer = 0
+	collision_mask = 0
+	if model: action("death")
+
+func receive(source,perilous=false):
+	if hp<=0 or invulnerable or state=="mortal": return
+	var arena = get_parent()
+	var point = position+Vector3.UP+position.direction_to(source.position)*C.BODY_RADIUS
+	arena.freeze = C.HITSTOP_HIT_FRAMES
+	if blocking and not perilous:
+		if parry:
+			action("deflect")
+			arena.freeze = C.HITSTOP_DEFLECT_FRAMES
+			source.pressure(C.DEFLECT_POSTURE_DAMAGE_TO_ATTACKER)
+			arena.fx.cue("ring",point)
+		else:
+			action("block")
+			pressure(C.BLOCK_POSTURE_COST)
+			arena.fx.cue("block",point)
+		blocking = not stun
+		return
+	arena.fx.cue("hit",point)
+	hp -= C.ATTACK_DAMAGE if source==arena.hero else C.ENEMY_ATTACK_DAMAGE
+	if hp<=0:
+		die()
+		return
+	pressure(C.HIT_POSTURE_COST)
+	if model and not stun and not (hostile and busy):
+		action("hurt")
+
+func reaches(other):
+	var delta_pos = other.position-position
+	return delta_pos.length()<=C.ATTACK_RANGE and facing.dot(delta_pos.normalized())>=cos(deg_to_rad(C.ATTACK_HALF_ANGLE))
+
 func control(dt):
+	tick(dt)
+	if state in ["block","deflect"] and not Input.is_action_pressed("guard"):
+		blocking = false
 	var stick = Input.get_vector("move_left","move_right","move_up","move_down")
 	var dir = Vector3(stick.x,0,stick.y).normalized()
-	if dir:
-		facing = dir
-	play("run" if dir else "idle")
-	velocity = dir*C.SPEED
-	move_and_slide()
+	if Input.is_action_just_pressed("attack"):
+		buffer = C.INPUT_BUFFER
+	if not busy and hp>0:
+		if dir: facing = dir
+		var near = get_parent().nearest()
+		if Input.is_action_just_pressed("dash") and not cooldown:
+			action("dash")
+			travel = C.DASH_DISTANCE
+			cooldown = C.DASH_COOLDOWN_FRAMES+C.DASH_DURATION_FRAMES
+			invulnerable = true
+			get_parent().fx.cue("step",position)
+		elif buffer or Input.is_action_pressed("attack"):
+			buffer = 0
+			if near and near.stun and position.distance_to(near.position)<=C.MORTAL_RANGE:
+				target = near
+				facing = position.direction_to(target.position)
+				travel = maxf(0,position.distance_to(target.position)-C.BODY_RADIUS*2)
+				action("mortal")
+			else:
+				if near and position.distance_to(near.position)<=C.ATTACK_RANGE:
+					facing = position.direction_to(near.position)
+				chain = chain%C.ATTACK_COMBO_HITS+1 if grace else 1
+				action("attack"+str(chain))
+		else:
+			var held = Input.is_action_pressed("guard")
+			if held and not blocking:
+				suppress_window = false
+				play("guard")
+			if not held:
+				parry = false
+				play("run" if dir else "idle")
+			elif state in ["block","deflect"]:
+				play("guard")
+				# Returning from recoil must not create a fresh parry.
+				suppress_window = true
+			blocking = held
+			if not held: suppress_window = false
+			velocity = dir*C.SPEED*(C.GUARD_SPEED if held else 1.0)
+			move_and_slide()
+	buffer = maxi(0,buffer-1)
 	animate(dt)
+	if suppress_window: parry = false
+	if state in ["dash","mortal"]:
+		move_and_collide(facing*tree.get_root_motion_position().z*travel)
+	if active:
+		for other in get_parent().targets:
+			if other.hp>0 and not other in struck and reaches(other):
+				struck.append(other)
+				other.receive(self)
+
+var suppress_window = false
