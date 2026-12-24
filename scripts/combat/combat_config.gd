@@ -78,3 +78,8 @@ const HITSTOP_MORTAL_WOUND_FRAMES: int = 10
 ## Attacking a posture-broken enemy performs the mortal wound: a lunging
 ## finisher that kills outright, so its damage is effectively unbounded.
 const MORTAL_WOUND_DAMAGE: int = 9999
+
+const SPEED = 5.8
+const TURN_RATE = 18.0
+const BODY_RADIUS = 0.42
+const PLAYER_START = Vector3(-2,0,1)

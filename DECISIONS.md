@@ -75,3 +75,15 @@ and seeded brush placement for the canopy, tile wear and leaf litter.
 Repaint with `python art/court.py | rsvg-convert -w 2304 -h 2304 >assets/textures/court.png`.
 This is a digital illustration assembled in code, not a freehand painting.
 Ignore site, source art and evidence in Godot to avoid repacking old builds.
+
+## Pass 2 · Heron
+
+The first desktop capture revealed the scaffold camera and sun pointed
+up. Corrected the basis signs and rechecked the view. Use 2x MSAA and
+mipmaps. Seven rigid bone groups keep silhouettes crisp. The ivory hat,
+teal coat and scarlet sash distinguish Heron. Blender Python paints a
+1024 square panel atlas procedurally with hems, folds and ink motifs,
+then saves it in texture paint mode. Rebuild with
+`blender -b -noaudio --python art/forge.py -- heron`.
+Use the same atlas for both rigs. Blender scripts are offline art tools.
+Godot advances the AnimationTree on physics ticks and eases yaw and bank.

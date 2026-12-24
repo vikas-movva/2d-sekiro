@@ -27,7 +27,7 @@ script = ExtResource("2")
 environment = SubResource("Environment_1")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.8253, 0, 0.5646, 0.4897, 0.4976, -0.7158, -0.281, 0.8674, 0.4107, 0, 0, 0)
+transform = Transform3D(0.8253, 0, 0.5646, -0.4897, 0.4976, 0.7158, -0.281, -0.8674, 0.4107, 0, 0, 0)
 shadow_enabled = true
 
 [node name="Ground" type="MeshInstance3D" parent="."]
@@ -40,7 +40,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
 shape = SubResource("BoxShape3D_1")
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.819152, -0.573576, 0, 0.573576, 0.819152, 0, 14.3394, 20.4788)
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573576, 0, -0.573576, 0.819152, 0, 14.3394, 20.4788)
 current = true
 projection = 1
 size = 10.8
