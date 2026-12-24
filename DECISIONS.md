@@ -64,3 +64,14 @@ the original entry.
 - **Tools are user-local on Omarchy** under `~/tools` (Godot 4.8, Blender
   5.3.1, Krita 5.3.5 AppImage); see `~/tools/README-tools.md`. Nothing was
   installed system-wide.
+
+## Pass 1 · Ember Court
+
+Kept the installed official stable 4.8 and matching templates. Locked the
+viewport aspect to keep so the whole ring remains visible. The camera
+looks 55 degrees from vertical. Four lantern footprints and four rails
+bound the arena. A layered vector placeholder uses hand-authored paths
+and seeded brush placement for the canopy, tile wear and leaf litter.
+Repaint with `python art/court.py | rsvg-convert -w 2304 -h 2304 >assets/textures/court.png`.
+This is a digital illustration assembled in code, not a freehand painting.
+Ignore site, source art and evidence in Godot to avoid repacking old builds.
