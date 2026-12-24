@@ -182,3 +182,13 @@ As the gap grows from 65 to 155 degrees, reduce easing to avoid cramming
 most of a large turn into the middle frames. Face the dummy at spawn to
 avoid a turn during the first strike. The dash distance test now supplies
 a direction clear of the dummy.
+
+## Practice sword proportions
+
+Give both fighters the same 90 cm blade, 23 cm handle and 20 cm guard.
+The previous 1.72 m weapon was nearly the height of the 1.83 m mannequin.
+The 1.13 m replacement stays centered in the fist. Move the training dummy
+along its original approach line from 2.24 m to 1.68 m away so a stationary
+opening cut reaches the dummy. Keep the existing hitboxes and timings.
+Test the weapon span and the direction of the extended hand separately so
+the contact test no longer assumes a particular blade length.

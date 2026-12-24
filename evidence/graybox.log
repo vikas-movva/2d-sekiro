@@ -16,6 +16,6 @@ Failures 0
 animation: 10 checks
 PASS steps while guarding 0.33 m
 Animation failures 0
-swing: 30 checks
+swing: 32 checks
 PASS heavy foot drift 0.0011 m, hip travel 0.197 m
 Swing failures 0

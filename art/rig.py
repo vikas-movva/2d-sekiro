@@ -41,9 +41,14 @@ def box(center,dims):
         verts.append(bind @ (grip+axis*center+orient @ v))
     for face in [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]:
         faces.append([first+i for i in face])
-box(0,(.05,.05,.36))
-box(.145,(.29,.065,.05))
-box(.85,(.085,.052,1.38))
+# Dimensions in metres, measured from the palm along the sword axis.
+# Keep the grip centred in the fist when changing the blade length.
+grip_length=.23
+blade_length=.90
+guard_at=grip_length/2
+box(0,(.04,.04,grip_length))
+box(guard_at,(.20,.05,.035))
+box(guard_at+blade_length/2,(.056,.032,blade_length))
 mesh=b.data.meshes.new('Blade')
 mesh.from_pydata(verts,[],faces)
 blade=b.data.objects.new('Blade',mesh)

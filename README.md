@@ -49,7 +49,7 @@ Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 ph
 
 Use the matching standard 4.8 templates. On this machine add `~/tools/bin` to PATH. The shared [mannequin](assets/models/mannequin.glb) is ready to import. It uses the [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) under [CC0](art/source/License.txt). To rebake the rig, run `blender -b -noaudio --python-exit-code 1 --python art/rig.py` before importing in Godot. The Blender script is an offline build tool. All runtime code uses GDScript and Godot shaders.
 
-`BLEND_FRAMES` and `STRIKE_BLEND_FRAMES` control the time spent blending from the previous pose. For delayed attacks, `CUT_EXTEND_ANGLE` sets when the blend can use the whole startup. `CUT_LINEAR_START` and `CUT_LINEAR_END` control how much easing is removed for larger wrist turns. All three thresholds use degrees. The combat frame data above controls contact timing independently. [Compare the swings](evidence/swings.mp4). [Watch the scripted duel](evidence/duel.mp4).
+`BLEND_FRAMES` and `STRIKE_BLEND_FRAMES` control the time spent blending from the previous pose. For delayed attacks, `CUT_EXTEND_ANGLE` sets when the blend can use the whole startup. `CUT_LINEAR_START` and `CUT_LINEAR_END` control how much easing is removed for larger wrist turns. All three thresholds use degrees. The combat frame data above controls contact timing independently. [Compare the sword sizes](evidence/sword-size.mp4). [Watch the scripted duel](evidence/duel.mp4).
 
 ```sh
 export PATH="$HOME/tools/bin:$PATH"

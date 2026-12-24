@@ -15,7 +15,7 @@ PASS startup
 PASS frame 6 active, dummy hp 92
 PASS frame 10 closed, no double hit
 PASS dummy broken at 100.0 posture
-PASS mortal wound dummy hp 0 player (-3.216624, 0.0, 0.391688)
+PASS mortal wound dummy hp 0 player (-2.72946, 0.0, 0.63527)
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS dash protected
 PASS dash exposed

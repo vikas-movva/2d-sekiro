@@ -16,6 +16,6 @@ Live finish tick 420 mortal health 100 enemy 0
 Done recording movie at path: /tmp/prototype.avi
 530 frames at 60 FPS (movie length: 00:00:08:50), recorded in 00:00:11 (72% of real-time speed).
 CPU render time: 0.21 seconds (average: 0.39 ms/frame)
-GPU render time: 0.41 seconds (average: 0.77 ms/frame)
-Encoding time: 3.26 seconds (average: 6.14 ms/frame)
+GPU render time: 0.40 seconds (average: 0.75 ms/frame)
+Encoding time: 3.24 seconds (average: 6.11 ms/frame)
 --------------------------------------------------------------------------------

@@ -13,9 +13,14 @@ func sample(actor, clips, contacts):
 	var toe=rig.find_bone("ball_r")
 	var inverse=rig.get_bone_global_rest(hand).affine_inverse()
 	var end=Vector3.ZERO
-	for vertex in rig.get_node("Blade").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+	var vertices=rig.get_node("Blade").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var span=0.0
+	for vertex in vertices:
+		for other in vertices: span=maxf(span,vertex.distance_to(other))
 		var local=inverse*vertex
 		if local.length()>end.length(): end=local
+	var height=rig.get_node("Mannequin").mesh.get_aabb().size.y
+	check(absf(span-1.13)<.01 and span/height<.65,"%s sword %.3f m, actor %.3f m"%[clips[0],span,height])
 	var previous=rig.get_bone_global_pose(hand)*end
 	var planted=rig.get_bone_global_pose(foot).origin
 	var pivot=rig.get_bone_global_pose(toe).origin
@@ -36,7 +41,10 @@ func sample(actor, clips, contacts):
 			shift=maxf(shift,hip.distance_to(rig.get_bone_global_pose(pelvis).origin))
 			if actor.active and not contact:
 				contact=tick
-				check(tick==contacts[clip] and absf(tip.x)<.35 and tip.z>1.9,"%s contact at tick %d, tip %s"%[clip,tick,tip.snapped(Vector3.ONE*.01)])
+				# Check extension independently of sword length.
+				var wrist=rig.get_bone_global_pose(hand).origin
+				var extended=wrist.z>.45 and wrist.direction_to(tip).z>.95
+				check(tick==contacts[clip] and absf(tip.x)<.35 and extended,"%s contact at tick %d, tip %s"%[clip,tick,tip.snapped(Vector3.ONE*.01)])
 			previous=tip
 		check(contact>0 and peak<1.0,"%s peak tip movement %.3f m/tick"%[clip,peak])
 		check(drift<.01 and shift>.1,"%s foot drift %.4f m, hip travel %.3f m"%[clip,drift,shift])

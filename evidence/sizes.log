@@ -7,7 +7,7 @@ build/web/index.js 282807
 build/web/index.pck 589136
 build/web/index.png 21443
 build/web/index.wasm 32012415
-web total 32939128 archive 10232109
+web total 32939128 archive 10232113
 build/linux/2d-sekiro.pck 589136
 build/linux/2d-sekiro.x86_64 75827976
-linux total 76417112 archive 30919490
+linux total 76417112 archive 30919494

@@ -1,34 +1,36 @@
 Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
 
 Arena ready | 4 walls, 3 rigs | gl_compatibility
-PASS attack1 contact at tick 6, tip (0.14, 1.07, 2.14)
-PASS attack1 peak tip movement 0.905 m/tick
+PASS attack1 sword 1.132 m, actor 1.829 m
+PASS attack1 contact at tick 6, tip (0.11, 1.09, 1.61)
+PASS attack1 peak tip movement 0.676 m/tick
 PASS attack1 foot drift 0.0017 m, hip travel 0.168 m
-PASS attack2 contact at tick 6, tip (0.25, 1.02, 2.1)
-PASS attack2 peak tip movement 0.848 m/tick
+PASS attack2 contact at tick 6, tip (0.19, 1.05, 1.58)
+PASS attack2 peak tip movement 0.637 m/tick
 PASS attack2 foot drift 0.0003 m, hip travel 0.153 m
-PASS attack3 contact at tick 6, tip (0.15, 1.06, 2.21)
-PASS attack3 peak tip movement 0.858 m/tick
+PASS attack3 contact at tick 6, tip (0.11, 1.08, 1.68)
+PASS attack3 peak tip movement 0.640 m/tick
 PASS attack3 foot drift 0.0008 m, hip travel 0.198 m
-PASS idle to attack1 startup peak 0.905 m/tick
-PASS idle to attack2 startup peak 0.739 m/tick
-PASS idle to attack3 startup peak 0.858 m/tick
-PASS run to attack1 startup peak 0.938 m/tick
-PASS run to attack2 startup peak 0.844 m/tick
-PASS run to attack3 startup peak 0.729 m/tick
-PASS guard to attack1 startup peak 0.633 m/tick
-PASS guard to attack2 startup peak 0.820 m/tick
-PASS guard to attack3 startup peak 0.755 m/tick
-PASS deflect to attack1 startup peak 0.739 m/tick
-PASS deflect to attack2 startup peak 0.731 m/tick
-PASS deflect to attack3 startup peak 0.829 m/tick
-PASS combo contact at tick 18, tip (0.14, 1.07, 2.14)
-PASS combo peak tip movement 0.539 m/tick
+PASS idle to attack1 startup peak 0.676 m/tick
+PASS idle to attack2 startup peak 0.526 m/tick
+PASS idle to attack3 startup peak 0.640 m/tick
+PASS run to attack1 startup peak 0.701 m/tick
+PASS run to attack2 startup peak 0.609 m/tick
+PASS run to attack3 startup peak 0.533 m/tick
+PASS guard to attack1 startup peak 0.462 m/tick
+PASS guard to attack2 startup peak 0.583 m/tick
+PASS guard to attack3 startup peak 0.543 m/tick
+PASS deflect to attack1 startup peak 0.540 m/tick
+PASS deflect to attack2 startup peak 0.520 m/tick
+PASS deflect to attack3 startup peak 0.603 m/tick
+PASS combo sword 1.132 m, actor 1.829 m
+PASS combo contact at tick 18, tip (0.11, 1.09, 1.61)
+PASS combo peak tip movement 0.381 m/tick
 PASS combo foot drift 0.0016 m, hip travel 0.168 m
-PASS return_cut contact at tick 18, tip (0.25, 1.02, 2.1)
-PASS return_cut peak tip movement 0.660 m/tick
+PASS return_cut contact at tick 18, tip (0.19, 1.05, 1.58)
+PASS return_cut peak tip movement 0.493 m/tick
 PASS return_cut foot drift 0.0007 m, hip travel 0.153 m
-PASS heavy contact at tick 28, tip (0.15, 1.06, 2.21)
-PASS heavy peak tip movement 0.375 m/tick
+PASS heavy contact at tick 28, tip (0.11, 1.08, 1.68)
+PASS heavy peak tip movement 0.276 m/tick
 PASS heavy foot drift 0.0011 m, hip travel 0.197 m
 Swing failures 0
