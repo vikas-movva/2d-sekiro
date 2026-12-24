@@ -24,3 +24,11 @@ Wayland reported missing window-icon support. It did not prevent rendering or in
 ## Controller follow-up
 
 All [11 simulated controller checks](evidence/controller.log) passed. The Linux release [booted](evidence/controller-linux.log). The private HTTPS server returned HTTP 200 for WebAssembly and the live PCK matched the release byte for byte. Chromium ran the [hosted game](evidence/pad-web.log) with simulated Gamepad API input. Captures show [LB guard](evidence/pad.png) and [Start pause after X finished the dummy](evidence/pad-pause.png). Physical hardware and the Mac browser remain untested. Updated Web and Linux ZIPs are 13,380,342 and 34,067,726 bytes respectively.
+
+## Lock-on playtest
+
+[14 lock checks](evidence/lock.log) passed alongside movement, controller,
+combat and duel regressions. In the [hosted browser test](evidence/lock-web.log),
+simulated [R3 selected the post](evidence/lock.png), a [right flick selected
+the Warden](evidence/cycle.png), and [Z cycled back](evidence/lock-keys.png).
+Current web and Linux ZIPs are 13,382,499 and 34,069,882 bytes respectively.

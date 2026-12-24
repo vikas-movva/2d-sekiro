@@ -128,3 +128,11 @@ absolute capture path is needed for the exported Linux executable.
 ## Controller playtest
 
 Keep existing guard and dash bindings. Add left shoulder and east face button as alternatives. Use a 22% radial stick deadzone for analog movement. Use the last active device for prompts and pause on its disconnection. Use the existing private Tailscale network and Serve over HTTPS on Linux, restricted to the static game directory. The Mac plays through a browser. No public hosting or firewall change. Stop the playtest on the host with `sudo tailscale serve --https=443 off`.
+
+## Target lock
+
+Keep the fixed camera and screen-relative movement. Lock prioritizes the
+engaged Warden, otherwise the nearest living target. Cycling wraps in
+screen order across the living target list, including the practice post.
+One horizontal flick selects one target, rearming near neutral. Committed
+attacks keep their original trajectory. Death clears selection.

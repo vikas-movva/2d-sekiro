@@ -49,6 +49,20 @@ func _draw():
 		var at = game.get_node("Camera3D").unproject_position(foe.position+Vector3.UP*2.7)
 		at.y = maxf(54,at.y)
 		bar(at-Vector2(49,0),98,6,foe.posture/C.POSTURE_MAX,GOLD)
+		if foe==game.locked:
+			var cyan = Color("75fff3")
+			var feet = game.get_node("Camera3D").unproject_position(foe.position)
+			for side in [-1,1]:
+				var edge = at+Vector2(65*side,3)
+				var wedge = [edge+Vector2(0,-8),edge+Vector2(-11*side,0),edge+Vector2(0,8)]
+				draw_colored_polygon(wedge,cyan)
+				draw_polyline([wedge[0],wedge[1],wedge[2],wedge[0]],INK,1.5,true)
+				var arc = PackedVector2Array()
+				for i in 25:
+					var angle = lerpf(-1.18,1.18,i/24.0)
+					arc.append(feet+Vector2(47*side*cos(angle),23*sin(angle)))
+				draw_polyline(arc,INK,5,true)
+				draw_polyline(arc,cyan,2.5,true)
 		if foe.hostile and foe.windup and foe.state=="thrust":
 			var camera = game.get_node("Camera3D")
 			var start = camera.unproject_position(foe.position)
@@ -75,4 +89,8 @@ func _draw():
 		draw_rect(Rect2(514,565,502,66),Color("171322d9"))
 		draw_line(Vector2(515,566),Vector2(1015,566),GOLD,1)
 		label(Vector2(765,594),prompts()[0],16,Color.WHITE)
-		label(Vector2(765,620),"Approach the Warden to begin",15)
+		var toggle = "R3" if game.pad_id>=0 else "Q"
+		var cycle = "Flick right stick" if game.pad_id>=0 else "Z / C or wheel"
+		var hint = toggle+"   Lock on     ·     Approach the Warden to begin"
+		if game.locked: hint = toggle+"   Unlock     ·     "+cycle+" to cycle"
+		label(Vector2(765,620),hint,15)

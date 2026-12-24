@@ -15,6 +15,8 @@ window.SEKIRO_DATA = {
         { action: "Strike / Mortal Wound", keys: ["J", "left click"], pad: "X" },
         { action: "Deflect / hold guard", keys: ["K", "right click"], pad: "LB, RB or RT" },
         { action: "Dash", keys: ["Space", "L"], pad: "A or B" },
+        { action: "Lock on", keys: ["Q", "middle click"], pad: "R3" },
+        { action: "Cycle target", keys: ["Z / C", "wheel"], pad: "right stick left / right" },
         { action: "Reset", keys: ["E"], pad: "Y" },
         { action: "Pause", keys: ["Esc"], pad: "Start" }
       ],

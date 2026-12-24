@@ -15,6 +15,7 @@ const {chromium} = require('playwright-core')
    const pad={id:'Xbox Wireless Controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
      buttons:Array.from({length:17},()=>({pressed:false,touched:false,value:0})),timestamp:1}
    navigator.getGamepads=()=>[pad]
+   window.flick=value=>{pad.axes[2]=value; pad.timestamp=performance.now()}
    window.press=(index,on)=>{
     pad.buttons[index]={pressed:on,touched:on,value:Number(on)}
     pad.timestamp=performance.now()
@@ -24,7 +25,21 @@ const {chromium} = require('playwright-core')
   console.log("Secure context", await page.evaluate(()=>isSecureContext))
   for(let i=0;!ready&&i<100;i++)await page.waitForTimeout(300)
   if(!ready)throw Error('Startup failed '+errors)
-  await page.mouse.click(20,20,{button:'middle'})
+  await page.mouse.click(20,20)
+  if(process.argv.includes('--lock')){
+   await page.evaluate(()=>window.press(11,true))
+   await page.waitForTimeout(1400)
+   await page.screenshot({path:'evidence/lock.png'})
+   await page.evaluate(()=>{window.press(11,false);window.flick(1)})
+   await page.waitForTimeout(1200)
+   await page.screenshot({path:'evidence/cycle.png'})
+   await page.keyboard.press('z')
+   await page.waitForTimeout(1100)
+   await page.screenshot({path:'evidence/lock-keys.png'})
+   if(errors.length)throw Error(errors.join('\n'))
+   console.log('Captured R3 lock, right stick selection and Z cycle')
+   return
+  }
   await page.evaluate(()=>window.press(4,true))
   await page.waitForTimeout(1500)
   await page.screenshot({path:'evidence/pad.png'})

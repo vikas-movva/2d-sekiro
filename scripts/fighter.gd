@@ -73,6 +73,7 @@ var buffer = 0
 var cooldown = 0
 var invulnerable = false
 var travel = 0.0
+var dash_dir = Vector3.ZERO
 var target
 var dummy = false
 var hostile = false
@@ -236,9 +237,12 @@ func control(dt):
 		buffer = C.INPUT_BUFFER
 	if not busy and hp>0:
 		if dir: facing = dir
-		var near = get_parent().nearest()
+		var lock = get_parent().locked
+		var near = lock if lock else get_parent().nearest()
+		if lock: facing = position.direction_to(lock.position)
 		if Input.is_action_just_pressed("dash") and not cooldown:
 			action("dash")
+			dash_dir = dir if dir else facing
 			travel = C.DASH_DISTANCE
 			cooldown = C.DASH_COOLDOWN_FRAMES+C.DASH_DURATION_FRAMES
 			invulnerable = true
@@ -275,7 +279,8 @@ func control(dt):
 	animate(dt)
 	if suppress_window: parry = false
 	if state in ["dash","mortal"]:
-		move_and_collide(facing*tree.get_root_motion_position().z*travel)
+		var travel_dir = dash_dir if state=="dash" else facing
+		move_and_collide(travel_dir*tree.get_root_motion_position().z*travel)
 	if active:
 		for other in get_parent().targets:
 			if other.hp>0 and not other in struck and reaches(other):

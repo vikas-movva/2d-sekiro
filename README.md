@@ -20,14 +20,18 @@ Click inside the game to focus it and enable sound. The game uses the Compatibil
 | Attack, chain, finish | J or left click | X |
 | Guard or deflect | K or right click | LB, RB or RT |
 | Dash | Space or L | A or B |
+| Toggle lock | Q or middle click | Right stick click (R3) |
+| Cycle while locked | Z / C or mouse wheel | Flick right stick left / right |
 | Restart room | E | Y |
 | Pause or resume | Escape | Start |
+
+A turquoise ring marks the locked target. Lock selects the nearest target during practice and prioritizes the Warden after engagement. Movement stays screen-relative so you can strafe and dash sideways. Return the stick to center between flicks. Tune the stick thresholds with `CYCLE_FLICK` and `CYCLE_RELEASE`.
 
 The red bar is your health. Gold tracks posture. Hold guard for zero chip damage. Release and tap guard again at each white flash to deflect. Expect two quick cuts and a slower heavy blow. When a **red diamond** appears, step or dash sideways out of the thrust line. The Warden guards through windup and impact. Punish recovery with a light strike. At full posture a **red circle** marks the opening. Attack within reach to lunge and finish.
 
 ## Tune
 
-Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 physics ticks per second. Positions, ranges and speeds use Godot world units. All directions are relative to the screen. Attack automatically faces the nearest living target in reach.
+Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 physics ticks per second. Positions, ranges and speeds use Godot world units. All directions are relative to the screen. When unlocked, attack automatically faces the nearest living target in reach.
 
 | System | Constants and defaults |
 |---|---|
@@ -50,6 +54,7 @@ export PATH="$HOME/tools/bin:$PATH"
 godot --headless --import
 godot --headless --quit-after 60
 godot --headless -s tests/move.gd
+godot --headless --fixed-fps 60 -s tests/lock.gd
 godot --headless -s tests/core.gd
 godot --headless --fixed-fps 60 -s tests/duel.gd
 godot -s tests/live.gd

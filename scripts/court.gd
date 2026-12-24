@@ -14,7 +14,36 @@ const C = preload("res://scripts/combat/combat_config.gd")
 static var pad_id := -1
 var disconnected := false
 
+var locked
+var stick_armed := true
+
+func cycle_target(direction):
+	if not locked: return
+	var living = targets.filter(func(foe): return foe.hp>0)
+	if not living.has(locked):
+		locked = null
+		return
+	# Fixed camera, so world X is screen left-to-right.
+	living.sort_custom(func(a,b): return a.position.x < b.position.x)
+	locked = living[posmod(living.find(locked)+direction,living.size())]
+
 func _input(event):
+	if event is InputEventJoypadMotion and event.axis==JOY_AXIS_RIGHT_X:
+		if absf(event.axis_value)<=C.CYCLE_RELEASE:
+			stick_armed = true
+		elif stick_armed and absf(event.axis_value)>=C.CYCLE_FLICK:
+			stick_armed = false
+			if not paused and locked:
+				pad_id = event.device
+				cycle_target(1 if event.axis_value>0 else -1)
+		return
+	if not paused and hero.hp>0 and warden.hp>0:
+		if event.is_action_pressed("lock_on"):
+			locked = null if locked else (warden if warden.awake else nearest())
+		elif event.is_action_pressed("cycle_left"):
+			cycle_target(-1)
+		elif event.is_action_pressed("cycle_right"):
+			cycle_target(1)
 	if event is InputEventJoypadMotion:
 		if event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
 			if absf(event.axis_value) < InputMap.action_get_deadzone("move_left"):
@@ -34,6 +63,7 @@ func _input(event):
 func connection_changed(device, connected):
 	if not connected and device==pad_id:
 		pad_id = -1
+		stick_armed = true
 		if hero.hp>0 and warden.hp>0:
 			paused = true
 			disconnected = true
@@ -100,3 +130,5 @@ func _physics_process(dt):
 	post.tick(dt)
 	hero.control(dt)
 	warden.think(hero,dt)
+	if locked and (locked.hp<=0 or hero.hp<=0 or warden.hp<=0):
+		locked = null
