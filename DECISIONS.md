@@ -1,0 +1,66 @@
+# Decisions
+
+Running log of decisions for the 2D Sekiro rebuild. Newest at the bottom of
+each section. If a decision is reversed, note the reversal instead of deleting
+the original entry.
+
+## Stack (settled before the rebuild started)
+
+- **Engine: Godot 4.x, GDScript only.** No C#: Godot C# projects cannot be
+  exported to the web, and a playable web build is a hard requirement.
+- **Renderer: Compatibility (gl_compatibility), from day one and never
+  switched.** The web build is WebGL 2 under Compatibility, so every visual
+  is designed inside that budget. No ray tracing, SSAO, screen-space
+  reflections, real-time GI, TAA, AI upscalers, frame generation, volumetric
+  fog, depth of field, motion blur, chromatic aberration, or film grain.
+  Occlusion is baked into textures instead of screen-space effects.
+- **Presentation: the Hades II method.** Real-time 3D characters with
+  hand-painted textures and a two-tone toon shader (one flat base tone, one
+  hard shadow tone, plus a Fresnel rim) standing in hand-painted 2D arenas,
+  under a fixed orthographic top-down camera tilted roughly 50-60 degrees.
+  One directional light with shadows, plus soft ambient. No other dynamic
+  lights.
+- **Characters** are modeled in Blender (roughly 1,500-4,000 triangles),
+  exported as glTF (.glb), with the art carried by the painted texture:
+  flat color blocks, baked/painted ambient occlusion, dark painted line work.
+- **Combat is Sekiro's**: deflection and posture-breaking over health
+  trading. Every tuning number lives in `scripts/combat/combat_config.gd`;
+  tuning never requires code edits.
+- **The finisher is called Mortal Wound.** (Not "deathblow".)
+- **There is no Mikiri counter mechanic.** The enemy's perilous thrust
+  cannot be blocked or deflected and has no counter; the only answer is
+  movement.
+- **Animation** is driven by AnimationTree state machines with Call Method
+  tracks for hitbox/deflect-window timing. Combat hitboxes are code-defined
+  shapes switched on during active frames, never derived from meshes or
+  bones. Movement is code-driven with in-place animations; root motion only
+  on the dash and the mortal wound lunge.
+
+## Scaffold choices (2026-12-24)
+
+- **The Godot project lives at the repo root**: `project.godot` is at
+  `~/2d-sekiro/project.godot`, so the clone *is* the project. Open it with
+  `godot --path ~/2d-sekiro`.
+- **Viewport 1152x648, stretch mode `canvas_items`, aspect `expand`.**
+  The 3D view renders at native window resolution while the HUD scales;
+  `expand` avoids letterboxing the fixed-camera arena on wider screens.
+- **Physics pinned to 60 ticks/second** in project.godot, because all combat
+  frame data in combat_config.gd is expressed in 60 fps frames.
+- **Input map** (created in ProjectSettings so it is data, not code):
+  move_left/right/up/down, attack, guard, dash, interact, pause. Keyboard
+  first (WASD + arrows, J / left mouse attack, K / right mouse guard,
+  Space / L dash, E interact, Esc pause), plus basic gamepad bindings
+  (left stick + D-pad, X/RB attack, LB guard, A/B dash, Y interact,
+  Start pause).
+- **Main scene placeholder** (`scenes/main.tscn`): Node3D root, one
+  shadow-casting DirectionalLight3D, a WorldEnvironment with a soft ambient
+  color, a 30x30 ground plane with a plain material and a matching static
+  collision body, and a locked orthographic Camera3D (size 16) tilted about
+  55 degrees. This is the empty arena the painted background will replace.
+- **Exports** go to `build/` inside the repo (gitignored): `build/web/` for
+  the Web preset, `build/linux/` for Linux/X11. The Web preset is
+  single-threaded (`variant/thread_support=false`) so the build runs from
+  plain static hosting such as GitHub Pages with no COOP/COEP headers.
+- **Tools are user-local on Omarchy** under `~/tools` (Godot 4.8, Blender
+  5.3.1, Krita 5.3.5 AppImage); see `~/tools/README-tools.md`. Nothing was
+  installed system-wide.

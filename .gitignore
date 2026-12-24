@@ -1,0 +1,14 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+
+# Export outputs
+build/
+
+# Imported/exported artifacts
+*.import.local
+mono_crash.*.json
+data_*/
+
+# Godot import sidecars for the static site folder (not game assets)
+site/**/*.import

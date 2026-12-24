@@ -1,0 +1,80 @@
+class_name CombatConfig
+extends RefCounted
+
+## Single source of truth for every combat tuning number in the prototype.
+##
+## All frame counts assume 60 physics ticks per second (project.godot pins
+## physics/common/physics_ticks_per_second=60), matching the frame-data
+## language of the design: startup / active / recovery.
+## Tune the game by editing constants here, never by hunting through code.
+
+# ---------------------------------------------------------------------------
+# Player attack frame data (light attack; the 3-hit combo shares these values
+# until per-swing overrides are needed).
+# ---------------------------------------------------------------------------
+const ATTACK_STARTUP_FRAMES: int = 6
+const ATTACK_ACTIVE_FRAMES: int = 4
+const ATTACK_RECOVERY_FRAMES: int = 12
+const ATTACK_COMBO_HITS: int = 3
+const ATTACK_DAMAGE: int = 8 ## Health damage per landed light hit.
+
+# ---------------------------------------------------------------------------
+# Guard and deflect.
+# ---------------------------------------------------------------------------
+## Pressing guard this many frames before an enemy hit lands turns the block
+## into a deflect. 12 frames = 0.2 s at 60 fps.
+const DEFLECT_WINDOW_FRAMES: int = 12
+## Deflects cost the defender nothing and deal this much posture damage back
+## to the attacker. Deflecting is the core skill, so this is deliberately the
+## largest posture number in the game.
+const DEFLECT_POSTURE_DAMAGE_TO_ATTACKER: float = 30.0
+## Blocking a hit deals ZERO health damage (no chip damage, by design) ...
+const BLOCKED_HEALTH_DAMAGE: int = 0
+## ... but costs the blocker this much posture.
+const BLOCK_POSTURE_COST: float = 18.0
+
+# ---------------------------------------------------------------------------
+# Dash.
+# ---------------------------------------------------------------------------
+const DASH_DURATION_FRAMES: int = 15
+const DASH_IFRAME_FRAMES: int = 10 ## Invulnerable for the first 10 of 15.
+const DASH_COOLDOWN_FRAMES: int = 20
+
+# ---------------------------------------------------------------------------
+# Posture.
+# ---------------------------------------------------------------------------
+const POSTURE_MAX: float = 100.0
+## Posture damage taken when a clean (unguarded) hit lands.
+const HIT_POSTURE_COST: float = 25.0
+## Seconds with no incoming pressure before posture starts recovering.
+const POSTURE_RECOVERY_DELAY: float = 1.0
+## Posture recovered per second. The live rate scales with the owner's health
+## fraction between these two rates: posture recovers faster at high health,
+## slower when hurt (Sekiro's rule).
+const POSTURE_RECOVERY_RATE_AT_FULL_HEALTH: float = 12.0
+const POSTURE_RECOVERY_RATE_AT_LOW_HEALTH: float = 5.0
+
+# ---------------------------------------------------------------------------
+# Health (posture is the primary kill path; health is the slow path).
+# ---------------------------------------------------------------------------
+const PLAYER_MAX_HEALTH: int = 100
+const ENEMY_MAX_HEALTH: int = 100
+const DUMMY_MAX_HEALTH: int = 100
+
+# ---------------------------------------------------------------------------
+# Enemy starting values (placeholder tuning for the first real enemy).
+# ---------------------------------------------------------------------------
+const ENEMY_ATTACK_DAMAGE: int = 10
+const ENEMY_COMBO_STARTUP_FRAMES: int = 18
+const ENEMY_HEAVY_STARTUP_FRAMES: int = 28
+const ENEMY_PERILOUS_STARTUP_FRAMES: int = 30
+
+# ---------------------------------------------------------------------------
+# Hitstop (game freeze frames on impact) and the mortal wound.
+# ---------------------------------------------------------------------------
+const HITSTOP_HIT_FRAMES: int = 2
+const HITSTOP_DEFLECT_FRAMES: int = 3
+const HITSTOP_MORTAL_WOUND_FRAMES: int = 10
+## Attacking a posture-broken enemy performs the mortal wound: a lunging
+## finisher that kills outright, so its damage is effectively unbounded.
+const MORTAL_WOUND_DAMAGE: int = 9999
