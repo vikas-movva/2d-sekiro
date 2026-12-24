@@ -19,6 +19,16 @@ func bar(at,length,height,ratio,color):
 	box.size.x *= clampf(ratio,0,1)
 	draw_rect(box,color)
 
+func prompts():
+	var device = get_parent().pad_id
+	if device<0:
+		return ["J   Strike      K   Guard      SPACE   Dash      E   Reset","ESC   Resume","E   Try again"]
+	var pad = Input.get_joy_name(device).to_lower()
+	for brand in ["playstation","dualshock","dualsense","sony","ps4","ps5"]:
+		if brand in pad:
+			return ["Square   Strike     L1   Guard     Cross   Dash     Triangle   Reset","OPTIONS   Resume","Triangle   Try again"]
+	return ["X   Strike      LB   Guard      A   Dash      Y   Reset","START   Resume","Y   Try again"]
+
 func _draw():
 	var game = get_parent()
 	var h = game.hero
@@ -58,9 +68,11 @@ func _draw():
 		if game.warden.hp<=0 and game.warden.playback.get_current_play_position()<0.45: return
 		draw_rect(Rect2(0,251,1152,146),Color("151324db"))
 		label(Vector2(576,316),"PAUSED" if game.paused else ("FALLEN" if h.hp<=0 else "WARDEN DEFEATED"),33)
-		label(Vector2(576,356),"ESC   Resume" if game.paused else "E   Try again",18,Color.WHITE)
+		label(Vector2(576,356),prompts()[1] if game.paused else prompts()[2],18,Color.WHITE)
+		if game.disconnected:
+			label(Vector2(576,278),"Controller disconnected",15)
 	elif not game.warden.awake:
 		draw_rect(Rect2(514,565,502,66),Color("171322d9"))
 		draw_line(Vector2(515,566),Vector2(1015,566),GOLD,1)
-		label(Vector2(765,594),"J   Strike      K   Guard      SPACE   Dash      E   Reset",17,Color.WHITE)
+		label(Vector2(765,594),prompts()[0],16,Color.WHITE)
 		label(Vector2(765,620),"Approach the Warden to begin",15)

@@ -269,7 +269,7 @@ func control(dt):
 				suppress_window = true
 			blocking = held
 			if not held: suppress_window = false
-			velocity = dir*C.SPEED*(C.GUARD_SPEED if held else 1.0)
+			velocity = dir*stick.length()*C.SPEED*(C.GUARD_SPEED if held else 1.0)
 			move_and_slide()
 	buffer = maxi(0,buffer-1)
 	animate(dt)

@@ -18,8 +18,8 @@ Click inside the game to focus it and enable sound. The game uses the Compatibil
 |---|---|---|
 | Move | WASD or arrows | Left stick or D-pad |
 | Attack, chain, finish | J or left click | X |
-| Guard or deflect | K or right click | RB or RT |
-| Dash | Space or L | A |
+| Guard or deflect | K or right click | LB, RB or RT |
+| Dash | Space or L | A or B |
 | Restart room | E | Y |
 | Pause or resume | Escape | Start |
 
@@ -60,3 +60,9 @@ godot --headless --export-release Linux/X11
 ```
 
 For the browser smoke test serve the repo root on loopback port 8765 and run `node tests/web.cjs site/builds/004-ember-court/` with playwright-core and Chromium installed. The test records screenshots for inspection. See the [verification report](REPORT.md).
+
+## Controller playtest
+
+Open the HTTPS playtest in a focused browser tab, click inside the game and press a pad button. Left stick tilt controls speed. D-pad movement stays at full speed. On PlayStation use Square to attack, L1 to deflect, Cross to dash, Triangle to reset and Options to pause. The HUD detects common PlayStation names and defaults to Xbox labels for other pads. If your active controller disconnects the room pauses. Reconnect and press Start or Options to resume.
+
+Run `godot --headless --fixed-fps 60 -s tests/controller.gd` for simulated input checks. Use `node tests/gamepad-web.cjs <game-url>` with playwright-core and Chromium to capture the controller HUD and pause overlay.

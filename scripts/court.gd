@@ -10,7 +10,36 @@ var freeze = 0
 var shake = 0.0
 var paused = false
 const C = preload("res://scripts/combat/combat_config.gd")
+# Remember the last input across room resets, including a reset from the pad.
+static var pad_id := -1
+var disconnected := false
+
+func _input(event):
+	if event is InputEventJoypadMotion:
+		if event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+			if absf(event.axis_value) < InputMap.action_get_deadzone("move_left"):
+				return
+		elif not event.is_action_pressed("guard"):
+			return
+	elif event is InputEventJoypadButton:
+		if not event.pressed: return
+	elif event is InputEventKey or event is InputEventMouseButton:
+		if event.pressed: pad_id = -1
+		return
+	else:
+		return
+	pad_id = event.device
+	disconnected = false
+
+func connection_changed(device, connected):
+	if not connected and device==pad_id:
+		pad_id = -1
+		if hero.hp>0 and warden.hp>0:
+			paused = true
+			disconnected = true
+
 func _ready():
+	Input.joy_connection_changed.connect(connection_changed)
 	add_child(fx)
 	add_child(post)
 	post.plant()
@@ -61,6 +90,7 @@ func _physics_process(dt):
 		return
 	if Input.is_action_just_pressed("pause"):
 		paused = not paused
+		disconnected = false
 	if paused: return
 	$Camera3D.h_offset = randf_range(-shake,shake)
 	shake = move_toward(shake,0,C.MORTAL_SHAKE/C.HITSTOP_MORTAL_WOUND_FRAMES)

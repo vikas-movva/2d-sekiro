@@ -9,12 +9,12 @@ window.SEKIRO_DATA = {
       summary: "Train with the straw post, then cross the courtyard for a duel with the Warden.",
       image: "assets/build-004.png",
       path: "builds/004-ember-court/index.html",
-      tip: "Hold J near the straw post to practice breaking posture. Approach the Warden on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
+      tip: "Hold J or gamepad X near the straw post to practice breaking posture. Approach the Warden on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
       controls: [
         { action: "Move", keys: ["WASD", "arrows"], pad: "stick or D-pad" },
         { action: "Strike / Mortal Wound", keys: ["J", "left click"], pad: "X" },
-        { action: "Deflect / hold guard", keys: ["K", "right click"], pad: "RB or RT" },
-        { action: "Dash", keys: ["Space", "L"], pad: "A" },
+        { action: "Deflect / hold guard", keys: ["K", "right click"], pad: "LB, RB or RT" },
+        { action: "Dash", keys: ["Space", "L"], pad: "A or B" },
         { action: "Reset", keys: ["E"], pad: "Y" },
         { action: "Pause", keys: ["Esc"], pad: "Start" }
       ],

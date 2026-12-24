@@ -20,3 +20,7 @@
 The arena is an original 2304-square vector placeholder. The 1024-square atlas uses scripted pigment, shadow and ink panels saved through Blender texture paint mode. Both use code-assisted art in place of freehand brush painting. Blender exports 2,168 triangles for Heron and 2,132 for the Warden. The seven-bone rigs use rigid limb sections. The two combo cuts reuse one authored attack clip. Facing eases with yaw and bank. The posture and damage checks use code-defined arcs and a thrust capsule.
 
 Wayland reported missing window-icon support. It did not prevent rendering or input. Automated verification covers keyboard controls and audio sample peaks. Gamepad hardware and subjective audio balance were not verified. The browser test used software WebGL and establishes functionality, not a frame-rate guarantee.
+
+## Controller follow-up
+
+All [11 simulated controller checks](evidence/controller.log) passed. The Linux release [booted](evidence/controller-linux.log). The private HTTPS server returned HTTP 200 for WebAssembly and the live PCK matched the release byte for byte. Chromium ran the [hosted game](evidence/pad-web.log) with simulated Gamepad API input. Captures show [LB guard](evidence/pad.png) and [Start pause after X finished the dummy](evidence/pad-pause.png). Physical hardware and the Mac browser remain untested. Updated Web and Linux ZIPs are 13,380,342 and 34,067,726 bytes respectively.

@@ -124,3 +124,7 @@ for pause. Those bindings supersede the earlier notes. Use Chromium
 with SwiftShader to test WebGL 2 on a plain local HTTP server. Browser
 automation is test tooling only. Desktop captures use Wayland. An
 absolute capture path is needed for the exported Linux executable.
+
+## Controller playtest
+
+Keep existing guard and dash bindings. Add left shoulder and east face button as alternatives. Use a 22% radial stick deadzone for analog movement. Use the last active device for prompts and pause on its disconnection. Use the existing private Tailscale network and Serve over HTTPS on Linux, restricted to the static game directory. The Mac plays through a browser. No public hosting or firewall change. Stop the playtest on the host with `sudo tailscale serve --https=443 off`.
