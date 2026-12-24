@@ -129,3 +129,7 @@ const BLEND_FRAMES = {
 	"broken": 7, "death": 8, "mortal": 4
 }
 const STRIKE_BLEND_FRAMES = 3
+# Hand orientation differences for blending back into a cut after a pause.
+const CUT_EXTEND_ANGLE = 35.0
+const CUT_LINEAR_START = 65.0
+const CUT_LINEAR_END = 155.0

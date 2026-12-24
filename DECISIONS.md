@@ -164,3 +164,21 @@ cycles blend under lock. Guard filters movement into the lower body.
 At each transition we capture the currently displayed skeleton, including
 interrupted blends, and fade it into the incoming pose. Exclude root motion
 and events so blending never delays guard, dash distance or attack timing.
+
+## Sword motion
+
+Keep the three 6/4/12 player attacks and the existing enemy timings. Bake
+a descending cut, rising return and overhead finish with matching end and
+start poses. Use smooth curves through contact, constrain the grip relative
+to the cutting plane and let the pelvis lead the shoulders. Plant the lead
+ankle and the ball of the rear foot with two-bone leg IK in Blender. This
+keeps the footwork inexpensive on WebGL. The target still takes damage
+from the existing arc test.
+
+For immediate chains, fade out the remaining difference between poses.
+For delayed taps that enter a cut with the hand turned more than 35 degrees
+from its starting orientation, use the whole player startup to reposition.
+As the gap grows from 65 to 155 degrees, reduce easing to avoid cramming
+most of a large turn into the middle frames. Face the dummy at spawn to
+avoid a turn during the first strike. The dash distance test now supplies
+a direction clear of the dummy.

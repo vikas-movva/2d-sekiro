@@ -77,6 +77,7 @@ func _ready():
 	warden.summon()
 	add_child(preload("res://scripts/hud.gd").new())
 	add_child(hero)
+	hero.facing = C.PLAYER_START.direction_to(C.DUMMY_START)
 	hero.setup(C.PLAYER_START)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--snap="):

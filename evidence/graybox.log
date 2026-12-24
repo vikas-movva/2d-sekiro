@@ -14,5 +14,8 @@ duel: 5 checks
 PASS deflect, sidestep, break, Mortal Wound | hero 100 enemy 0
 Failures 0
 animation: 10 checks
-PASS steps while guarding 0.27 m
+PASS steps while guarding 0.33 m
 Animation failures 0
+swing: 30 checks
+PASS heavy foot drift 0.0011 m, hip travel 0.197 m
+Swing failures 0

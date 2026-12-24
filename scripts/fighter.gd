@@ -68,6 +68,8 @@ func play(clip):
 		state = clip
 		playback.start(clip,true)
 		tree.advance(0)
+		if clip.begins_with("attack") or clip in ["combo","return_cut","heavy"]:
+			pose_blend.match_cut_entry(0.0 if hostile else C.ATTACK_STARTUP_FRAMES/C.FPS)
 		pose_blend.apply(0)
 
 func animate(dt):
@@ -158,8 +160,9 @@ func duration(anim,frames):
 	event(anim,frames,"free")
 
 func swing(anim,start,span,recover):
-	# The Blender action reaches its windup at key 29 and strike at 36.
-	# Map those poses to commitment and impact, even for long recoveries.
+	# Cuts are baked at two samples per original physics tick. Retiming
+	# preserves contact and active frames for both roles and custom tuning.
+	var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.5
 	for track in anim.get_track_count():
 		var samples = []
 		for k in anim.track_get_key_count(track):
@@ -168,14 +171,13 @@ func swing(anim,start,span,recover):
 			anim.track_remove_key(track,k)
 		for sample in samples:
 			var frame = sample[0]
-			var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.5
-			var at = remap(frame,0,29,0,wind)
-			if frame>=44:
-				at = remap(frame,44,60,start+span,start+span+recover)
-			elif frame>=36:
-				at = remap(frame,36,44,start,start+span)
-			elif frame>=29:
-				at = remap(frame,29,36,wind,start)
+			var at = remap(frame,0,6,0,wind)
+			if frame>=20:
+				at = remap(frame,20,44,start+span,start+span+recover)
+			elif frame>=12:
+				at = remap(frame,12,20,start,start+span)
+			elif frame>=6:
+				at = remap(frame,6,12,wind,start)
 			anim.track_insert_key(track,at/C.FPS,sample[1])
 	anim.length = (start+span+recover)/C.FPS
 	event(anim,start+span+recover,"free")

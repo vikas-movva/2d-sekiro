@@ -45,6 +45,7 @@ func _initialize():
 	Input.action_release("attack")
 	await fresh()
 	var start=h.position
+	Input.action_press("move_right")
 	Input.action_press("dash")
 	steps(10)
 	check(h.invulnerable,"dash protected")
@@ -53,6 +54,7 @@ func _initialize():
 	steps(4)
 	check(abs(h.position.x-start.x-3.1)<.05,"root motion dash %s"%[h.position-start])
 	Input.action_release("dash")
+	Input.action_release("move_right")
 	await fresh()
 	h.receive(game.warden)
 	Input.action_press("guard")

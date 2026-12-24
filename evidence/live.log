@@ -4,7 +4,7 @@ WARNING: xdg-toplevel-icon protocol not found! Cannot set window icon.
 OpenGL API 3.3.0 NVIDIA 580.178.04 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce GTX 1060 3GB
 
 Movie Maker mode enabled, recording movie in 1152×648 @ 60 FPS...
-WARNING: Current available space on disk is low (7.58 GiB). MovieWriter will fail during movie recording if the disk runs out of available space.
+WARNING: Current available space on disk is low (7.50 GiB). MovieWriter will fail during movie recording if the disk runs out of available space.
      at: begin (servers/movie_writer/movie_writer.cpp:117)
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 arena screenshot 0
@@ -14,8 +14,8 @@ opening screenshot 0
 Live finish tick 420 mortal health 100 enemy 0
 --------------------------------------------------------------------------------
 Done recording movie at path: /tmp/prototype.avi
-530 frames at 60 FPS (movie length: 00:00:08:50), recorded in 00:00:12 (66% of real-time speed).
-CPU render time: 0.95 seconds (average: 1.79 ms/frame)
-GPU render time: 0.43 seconds (average: 0.81 ms/frame)
-Encoding time: 3.24 seconds (average: 6.12 ms/frame)
+530 frames at 60 FPS (movie length: 00:00:08:50), recorded in 00:00:11 (72% of real-time speed).
+CPU render time: 0.21 seconds (average: 0.39 ms/frame)
+GPU render time: 0.41 seconds (average: 0.77 ms/frame)
+Encoding time: 3.26 seconds (average: 6.14 ms/frame)
 --------------------------------------------------------------------------------
