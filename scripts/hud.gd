@@ -22,6 +22,15 @@ func bar(at,length,height,ratio,color):
 func _draw():
 	var game = get_parent()
 	var h = game.hero
+	if game.fx.flare>0:
+		var f = game.fx.flare
+		var center = game.get_node("Camera3D").unproject_position(game.fx.spark)
+		draw_arc(center,68-52*f,0,TAU,64,Color(1,.68,.19,f),5*f,true)
+		for i in 8:
+			var ray = Vector2.RIGHT.rotated(i*PI/4-.24)
+			var side = ray.orthogonal()*5*f
+			draw_colored_polygon([center+side,center+ray*f*(96 if i%2==0 else 45),center-side],Color(1,.95,.77,f))
+	draw_rect(Rect2(31,540,210,33),Color("171322bd"))
 	label(Vector2(91,564),"H E R O N",16,Color.WHITE)
 	bar(Vector2(48,577),222,13,float(h.hp)/h.max_hp,Color("ec4540"))
 	bar(Vector2(48,599),222,7,h.posture/C.POSTURE_MAX,GOLD)
@@ -30,13 +39,28 @@ func _draw():
 		var at = game.get_node("Camera3D").unproject_position(foe.position+Vector3.UP*2.7)
 		at.y = maxf(54,at.y)
 		bar(at-Vector2(49,0),98,6,foe.posture/C.POSTURE_MAX,GOLD)
-		if foe.stun:
+		if foe.hostile and foe.windup and foe.state=="thrust":
+			var camera = game.get_node("Camera3D")
+			var start = camera.unproject_position(foe.position)
+			var end = camera.unproject_position(foe.position+foe.facing*C.THRUST_LENGTH)
+			draw_line(start,end,Color("fa143c55"),32,true)
+			draw_line(start,end,RED,3,true)
+			var center = at-Vector2(0,26)
+			draw_colored_polygon([center+Vector2.UP*25,center+Vector2.RIGHT*21,center+Vector2.DOWN*25,center+Vector2.LEFT*21],RED)
+			label(center+Vector2(0,11),"!",31,Color.WHITE)
+		elif foe.stun:
 			draw_circle(at-Vector2(0,24),16,INK)
 			draw_circle(at-Vector2(0,24),12,RED)
 			draw_arc(at-Vector2(0,24),18,0,TAU,32,Color.WHITE,2)
 		else:
 			label(at-Vector2(0,10),"PRACTICE" if foe.dummy else "WARDEN",13)
-	if game.paused or h.hp<=0 or not game.nearest():
+	if game.paused or h.hp<=0 or game.warden.hp<=0:
+		if game.warden.hp<=0 and game.warden.playback.get_current_play_position()<0.45: return
 		draw_rect(Rect2(0,251,1152,146),Color("151324db"))
-		label(Vector2(576,316),"PAUSED" if game.paused else ("FALLEN" if h.hp<=0 else "COURT CLEARED"),33)
+		label(Vector2(576,316),"PAUSED" if game.paused else ("FALLEN" if h.hp<=0 else "WARDEN DEFEATED"),33)
 		label(Vector2(576,356),"ESC   Resume" if game.paused else "E   Try again",18,Color.WHITE)
+	elif not game.warden.awake:
+		draw_rect(Rect2(514,565,502,66),Color("171322d9"))
+		draw_line(Vector2(515,566),Vector2(1015,566),GOLD,1)
+		label(Vector2(765,594),"J   Strike      K   Guard      SPACE   Dash      E   Reset",17,Color.WHITE)
+		label(Vector2(765,620),"Approach the Warden to begin",15)

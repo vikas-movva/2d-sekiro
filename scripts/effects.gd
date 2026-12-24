@@ -1,10 +1,16 @@
 extends Node3D
 var sounds = {}
+var spark = Vector3.ZERO
+var flare = 0.0
+
+func _process(dt):
+	flare = maxf(0,flare-dt*5)
 func _ready():
 	for key in ["swish","block","ring","hit","danger","mortal","break","step"]:
 		sounds[key] = load("res://assets/audio/"+key+".wav")
 
 func cue(key, point):
+	if DisplayServer.get_name()=="headless": return
 	var audio = AudioStreamPlayer.new()
 	audio.stream = sounds[key]
 	audio.volume_db = -5 if key in ["ring","mortal","break"] else -10
@@ -37,6 +43,8 @@ func cue(key, point):
 	if key in ["mortal","break"]:
 		glow.albedo_color = Color("ff3324")
 	if key=="ring":
+		spark = point
+		flare = 1.0
 		glow.emission_enabled = true
 		glow.emission = Color("ffdc8c")
 		glow.emission_energy_multiplier = 4

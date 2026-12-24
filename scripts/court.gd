@@ -3,8 +3,9 @@ extends Node3D
 const Fighter = preload("res://scripts/fighter.gd")
 var hero = Fighter.new()
 var post = preload("res://scripts/post.gd").new()
+var warden = preload("res://scripts/warden.gd").new()
 var fx = preload("res://scripts/effects.gd").new()
-var targets = [post]
+var targets = [post,warden]
 var freeze = 0
 var shake = 0.0
 var paused = false
@@ -13,6 +14,8 @@ func _ready():
 	add_child(fx)
 	add_child(post)
 	post.plant()
+	add_child(warden)
+	warden.summon()
 	add_child(preload("res://scripts/hud.gd").new())
 	add_child(hero)
 	hero.setup(preload("res://assets/models/heron.glb"),C.PLAYER_START)
@@ -66,3 +69,4 @@ func _physics_process(dt):
 		return
 	post.tick(dt)
 	hero.control(dt)
+	warden.think(hero,dt)

@@ -46,11 +46,11 @@ func _initialize():
 	await fresh()
 	var start=h.position
 	Input.action_press("dash")
-	steps(9)
+	steps(10)
 	check(h.invulnerable,"dash protected")
 	steps(1)
 	check(not h.invulnerable,"dash exposed")
-	steps(5)
+	steps(4)
 	check(abs(h.position.x-start.x-3.1)<.05,"root motion dash %s"%[h.position-start])
 	Input.action_release("dash")
 	print("Failures ",failures)

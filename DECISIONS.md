@@ -99,3 +99,16 @@ found by the tests. Dash and execution extract the authored Root motion
 and scale it to the distance allowed by collision. A stationary straw post
 uses primitive meshes. E rebuilds the room. Eight original transient effects
 were synthesized offline with `godot --headless -s art/foley.gd`.
+
+## Pass 4 · Warden
+
+The Warden waits until Heron gets within 4.5 units, leaving practice safe.
+Once engaged it pursues without a leash. The right side is the invitation
+to duel. The cycle is cut, return cut, heavy, thrust. Windup and active
+attacks guard light strikes for reduced posture pressure. Recovery leaves
+the Warden exposed. The sword flashes seven ticks before impact. A red
+diamond, painted line and metallic squeal announce a locked thrust.
+Posture damage for clean pokes is smaller against armor than straw.
+A separate win condition lets players skip practice. The test bot reacts
+only to visible cues. The faster headless tests skip audiovisual playback.
+Run the Blender command from pass 2 with warden to export the second rig.

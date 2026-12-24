@@ -79,7 +79,9 @@ var hostile = false
 
 # Duplicate the imported clips before adding gameplay events to this rig.
 func configure_tracks():
-	var library = player.get_animation_library("")
+	var library = player.get_animation_library("").duplicate()
+	player.remove_animation_library("")
+	player.add_animation_library("",library)
 	for clip in library.get_animation_list():
 		var anim = library.get_animation(clip).duplicate()
 		library.remove_animation(clip)
@@ -94,7 +96,7 @@ func configure_tracks():
 			"hurt": duration(anim,C.HURT_FRAMES)
 			"dash":
 				duration(anim,C.DASH_DURATION_FRAMES)
-				event(anim,C.DASH_IFRAME_FRAMES,"vulnerable")
+				event(anim,C.DASH_IFRAME_FRAMES+1,"vulnerable")
 			"mortal":
 				duration(anim,C.MORTAL_STARTUP+C.MORTAL_RECOVERY)
 				event(anim,C.MORTAL_STARTUP,"finish")
@@ -111,7 +113,27 @@ func duration(anim,frames):
 	event(anim,frames,"free")
 
 func swing(anim,start,span,recover):
-	duration(anim,start+span+recover)
+	# The Blender action reaches its windup at key 29 and strike at 36.
+	# Map those poses to commitment and impact, even for long recoveries.
+	for track in anim.get_track_count():
+		var samples = []
+		for k in anim.track_get_key_count(track):
+			samples.append([anim.track_get_key_time(track,k)*60,anim.track_get_key_value(track,k)])
+		for k in range(samples.size()-1,-1,-1):
+			anim.track_remove_key(track,k)
+		for sample in samples:
+			var frame = sample[0]
+			var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.65
+			var at = remap(frame,0,29,0,wind)
+			if frame>=44:
+				at = remap(frame,44,60,start+span,start+span+recover)
+			elif frame>=36:
+				at = remap(frame,36,44,start,start+span)
+			elif frame>=29:
+				at = remap(frame,29,36,wind,start)
+			anim.track_insert_key(track,at/C.FPS,sample[1])
+	anim.length = (start+span+recover)/C.FPS
+	event(anim,start+span+recover,"free")
 	event(anim,start,"open")
 	event(anim,start+span,"close")
 
@@ -192,11 +214,11 @@ func receive(source,perilous=false):
 		blocking = not stun
 		return
 	arena.fx.cue("hit",point)
-	hp -= C.ATTACK_DAMAGE if source==arena.hero else C.ENEMY_ATTACK_DAMAGE
+	hp -= C.ATTACK_DAMAGE if source==arena.hero else source.damage()
 	if hp<=0:
 		die()
 		return
-	pressure(C.HIT_POSTURE_COST)
+	pressure(C.ENEMY_HIT_COST if hostile else C.HIT_POSTURE_COST)
 	if model and not stun and not (hostile and busy):
 		action("hurt")
 
