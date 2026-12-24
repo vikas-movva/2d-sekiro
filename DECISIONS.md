@@ -112,3 +112,15 @@ Posture damage for clean pokes is smaller against armor than straw.
 A separate win condition lets players skip practice. The test bot reacts
 only to visible cues. The faster headless tests skip audiovisual playback.
 Run the Blender command from pass 2 with warden to export the second rig.
+
+## Pass 5 · Distribution
+
+Use the existing Linux x86-64 preset and single-thread Web preset with
+tests excluded. Keep ZIPs local and place the exact static files in
+site/builds/004-ember-court for the existing Pages workflow. Preserve
+older builds. No push or deployment. The input map in the original
+project binds RB or RT for guard, X for attack, A for dash, and Start
+for pause. Those bindings supersede the earlier notes. Use Chromium
+with SwiftShader to test WebGL 2 on a plain local HTTP server. Browser
+automation is test tooling only. Desktop captures use Wayland. An
+absolute capture path is needed for the exported Linux executable.

@@ -1,73 +1,62 @@
-# 2D Sekiro (Rebuild)
+# Ember Court
 
-A top-down action game in the style of Hades II, with Sekiro's combat:
-deflection and posture-breaking instead of health trading. One room, one
-player, a training dummy, and one real enemy, built as a small, polished
-combat prototype.
+A one-room sword duel in Godot 4.8 stable. Play as Heron, the fighter in the ivory hat. Hold **J** at spawn to practice breaking and finishing the straw post. Walk right to engage the Warden.
 
-## Stack
+![Ember Court in Chromium](evidence/web.png)
 
-- **Godot 4.8**, GDScript only (C# cannot export to web; web is a target)
-- **Compatibility renderer** (WebGL 2 budget, designed for from day one)
-- **Blender** for characters (glTF export), **Krita** for painted textures
-- Real-time 3D toon-shaded characters over hand-painted 2D arenas,
-  fixed orthographic top-down camera
+## Play
 
-See `DECISIONS.md` for the full reasoning, and
-`docs/gemini-hades2-prototype-prompt.md` for the prototype brief.
-
-## Open and run
-
-Tools on Omarchy are user-local under `~/tools` (see
-`~/tools/README-tools.md`); `~/tools/bin` holds `godot`, `blender`, and
-`krita` symlinks.
+Open [project.godot](project.godot) in the standard Godot editor and press F5. For Linux x86-64 run `./build/linux/2d-sekiro.x86_64` with the matching PCK beside it. Locally built ZIPs are in `build/`. The tracked browser build runs on any static server. From the repository root run the following and open [the local game](http://localhost:8000/builds/004-ember-court/).
 
 ```sh
-cd ~/2d-sekiro
-~/tools/bin/godot --path .            # open the editor
-~/tools/bin/godot --path . --quit-after 60   # headless smoke run
+python3 -m http.server 8000 --bind 127.0.0.1 --directory site
 ```
 
-The Godot project is the repo root: `project.godot` sits next to this file.
+Click inside the game to focus it and enable sound. The game uses the Compatibility renderer and requires WebGL 2 in a browser.
 
-## Controls
+| Action | Keyboard or mouse | Xbox layout |
+|---|---|---|
+| Move | WASD or arrows | Left stick or D-pad |
+| Attack, chain, finish | J or left click | X |
+| Guard or deflect | K or right click | RB or RT |
+| Dash | Space or L | A |
+| Restart room | E | Y |
+| Pause or resume | Escape | Start |
 
-| Action | Keyboard / mouse | Gamepad |
-| --- | --- | --- |
-| Move | WASD or arrow keys | Left stick or D-pad |
-| Attack | J or left mouse button | X or RB |
-| Guard (hold; tap just before impact to deflect) | K or right mouse button | LB |
-| Dash (has i-frames) | Space or L | A or B |
-| Interact | E | Y |
-| Pause | Esc | Start |
+The red bar is your health. Gold tracks posture. Hold guard for zero chip damage. Release and tap guard again at each white flash to deflect. Expect two quick cuts and a slower heavy blow. When a **red diamond** appears, step or dash sideways out of the thrust line. The Warden guards through windup and impact. Punish recovery with a light strike. At full posture a **red circle** marks the opening. Attack within reach to lunge and finish.
 
-## Combat in one paragraph
+## Tune
 
-Blocking costs posture and deals no chip damage. Pressing guard within
-12 frames before an enemy hit lands is a **deflect**: no posture cost to
-you, heavy posture damage to the attacker. Fill an enemy's posture meter
-and it breaks, opening it to the **Mortal Wound**, a lunging finisher.
-The enemy's perilous thrust (red glyph) cannot be blocked or deflected;
-move out of its line. Every tuning number lives in
-`scripts/combat/combat_config.gd`.
+Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 physics ticks per second. Positions, ranges and speeds use Godot world units. All directions are relative to the screen. Attack automatically faces the nearest living target in reach.
 
-## Folder layout
+| System | Constants and defaults |
+|---|---|
+| Position and movement | `PLAYER_START`, `DUMMY_START`, `ENEMY_START`, `SPEED` 5.8, `BODY_RADIUS` 0.42, `TURN_RATE` 18, `GUARD_SPEED` 0.42 multiplier |
+| Light attacks | `ATTACK_*` gives 3 swings of 6 startup, 4 active, 12 recovery. Each deals 8 HP within 2.45 and 69° either side. `INPUT_BUFFER` 9 and `COMBO_GRACE` 16 support taps. Holding repeats. |
+| Defense | `DEFLECT_WINDOW_FRAMES` 12, `DEFLECT_POSTURE_DAMAGE_TO_ATTACKER` 30, `BLOCK_POSTURE_COST` 18, `PARRY_ANIM_FRAMES` 8. A block bypasses health damage entirely. |
+| Dash | `DASH_*` gives 3.1 units over 15 ticks, protected for 10, then 20 cooldown after the dash. |
+| Posture | `POSTURE_MAX` 100. `HIT_POSTURE_COST` 25 against Heron or straw. `ENEMY_HIT_COST` 10, `ENEMY_GUARD_COST` 4. `POSTURE_RECOVERY_*` gives 5–12 per second after 1 second without pressure. |
+| Health and stun | `*_MAX_HEALTH` 100 each, `HURT_FRAMES` 13, `PLAYER_BREAK_FRAMES` 60, `BREAK_FRAMES` 150 for targets. |
+| Warden | `WAKE_DISTANCE` 4.5, `ENEMY_SPEED` 3.35, `STRIKE_DISTANCE` 1.88, `BACKSTEP_DISTANCE` 1.22. `ENEMY_PATTERN` and `ENEMY_RECOVERY` pair each beat with 5, 31, 39, 44 recovery ticks. `ENEMY_*_STARTUP_FRAMES` gives 18, 18, 28, 30. `FLASH_LEAD` 7, `ENEMY_ACTIVE` 5. |
+| Enemy hits | `ENEMY_RANGE` 2.64, `ENEMY_HALF_ANGLE` 65°, `THRUST_LENGTH` 3.48, `THRUST_RADIUS` 0.55. `ENEMY_ATTACK_DAMAGE`, `HEAVY_DAMAGE`, `THRUST_DAMAGE` deal 10, 23 and 28. |
+| Impact and finish | `HITSTOP_*` 2 normal, 3 deflect, 10 finish. `MORTAL_RANGE` 3.65, `MORTAL_STARTUP` 9, `MORTAL_RECOVERY` 12, `MORTAL_WOUND_DAMAGE` 9999, `MORTAL_SHAKE` 0.12. |
 
-| Folder | Contents |
-| --- | --- |
-| `scenes/` | Godot scenes (`main.tscn` is the arena placeholder) |
-| `scripts/` | GDScript code |
-| `scripts/combat/` | Combat code and `combat_config.gd` (all tuning numbers) |
-| `assets/models/` | Imported .glb character models |
-| `assets/textures/` | Game-ready textures |
-| `assets/audio/` | Game-ready sound and music |
-| `art/` | Source art: .blend files and painted texture sources |
-| `tests/` | Test scenes and scripts |
-| `docs/` | Design and research documents |
-| `build/` | Export outputs (gitignored) |
+## Rebuild and test
 
-## Exports
+Use the matching standard 4.8 templates. On this machine add `~/tools/bin` to PATH. Art sources are under `art/` and their commands are in [DECISIONS.md](DECISIONS.md). The GLBs, textures and WAVs are already checked in.
 
-Two presets in `export_presets.cfg`: **Web** (single-threaded, runs on
-plain static hosting) and **Linux/X11**. Export templates for Godot 4.8
-are installed under `~/.local/share/godot/export_templates/4.8.stable/`.
+```sh
+export PATH="$HOME/tools/bin:$PATH"
+godot --headless --import
+godot --headless --quit-after 60
+godot --headless -s tests/move.gd
+godot --headless -s tests/core.gd
+godot --headless --fixed-fps 60 -s tests/duel.gd
+godot -s tests/live.gd
+mkdir -p build/web build/linux
+touch build/.gdignore
+godot --headless --export-release Web
+godot --headless --export-release Linux/X11
+```
+
+For the browser smoke test serve the repo root on loopback port 8765 and run `node tests/web.cjs site/builds/004-ember-court/` with playwright-core and Chromium installed. The test records screenshots for inspection. See the [verification report](REPORT.md).

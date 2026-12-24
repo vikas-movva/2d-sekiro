@@ -2,6 +2,29 @@
 window.SEKIRO_DATA = {
   builds: [
     {
+      id: "004-ember-court",
+      number: "004",
+      title: "Ember Court",
+      date: "2026-12-24",
+      summary: "Train with the straw post, then cross the courtyard for a duel with the Warden.",
+      image: "assets/build-004.png",
+      path: "builds/004-ember-court/index.html",
+      tip: "Hold J near the straw post to practice breaking posture. Approach the Warden on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
+      controls: [
+        { action: "Move", keys: ["WASD", "arrows"], pad: "stick or D-pad" },
+        { action: "Strike / Mortal Wound", keys: ["J", "left click"], pad: "X" },
+        { action: "Deflect / hold guard", keys: ["K", "right click"], pad: "RB or RT" },
+        { action: "Dash", keys: ["Space", "L"], pad: "A" },
+        { action: "Reset", keys: ["E"], pad: "Y" },
+        { action: "Pause", keys: ["Esc"], pad: "Start" }
+      ],
+      changes: [
+        "A new painted court with two animated Blender fighters and a practice post.",
+        "Deflect two cuts and a heavy slash, then sidestep the unblockable thrust. This build has no thrust counter.",
+        "Break posture to open a Mortal Wound. Press E for another round."
+      ]
+    },
+    {
       id: "003-telegraph-guard",
       number: "003",
       title: "Telegraphs and the held guard",

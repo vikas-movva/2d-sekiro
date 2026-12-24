@@ -1,0 +1,6 @@
+status 200 crossOriginIsolated false
+log Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+log OpenGL API OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) - Compatibility - Using Device: WebKit - WebKit WebGL
+log Build configuration: Emscripten 6.0.12, single-threaded, no GDExtension support.
+log Court ready | 4 walls, 4 lanterns | gl_compatibility
+Browser captured attack and pause, no page or console errors
