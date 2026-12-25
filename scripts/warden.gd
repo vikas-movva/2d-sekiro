@@ -22,7 +22,7 @@ func configure_tracks():
 		var start = C.ENEMY_COMBO_STARTUP_FRAMES
 		if key=="heavy": start = C.ENEMY_HEAVY_STARTUP_FRAMES
 		if key=="thrust": start = C.ENEMY_PERILOUS_STARTUP_FRAMES
-		swing(anim,start,C.ENEMY_ACTIVE,C.ENEMY_RECOVERY[i])
+		swing(anim,start,C.ENEMY_ACTIVE,C.ENEMY_RECOVERY[i],key=="thrust")
 		event(anim,start-C.FLASH_LEAD,"commit")
 
 func signal_frame(key):

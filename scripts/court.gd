@@ -131,5 +131,7 @@ func _physics_process(dt):
 	post.animate(dt)
 	hero.control(dt)
 	warden.think(hero,dt)
+	hero.trail.advance(hero.state=="mortal")
+	warden.trail.advance(warden.state=="thrust")
 	if locked and (locked.hp<=0 or hero.hp<=0 or warden.hp<=0):
 		locked = null

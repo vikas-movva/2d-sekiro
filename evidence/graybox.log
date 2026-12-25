@@ -19,3 +19,6 @@ Animation failures 0
 swing: 32 checks
 PASS heavy foot drift 0.0011 m, hip travel 0.197 m
 Swing failures 0
+trail: 32 checks
+PASS interrupt leaves stroke behind
+Trail failures 0

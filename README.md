@@ -43,6 +43,7 @@ Edit [combat_config.gd](scripts/combat/combat_config.gd). Frame counts use 60 ph
 | Health and stun | `*_MAX_HEALTH` 100 each, `HURT_FRAMES` 13, `PLAYER_BREAK_FRAMES` 60, `BREAK_FRAMES` 150 for targets. |
 | Enemy | `WAKE_DISTANCE` 4.5, `ENEMY_SPEED` 3.35, `STRIKE_DISTANCE` 1.88, `BACKSTEP_DISTANCE` 1.22. `ENEMY_PATTERN` and `ENEMY_RECOVERY` pair each beat with 5, 31, 39, 44 recovery ticks. `ENEMY_*_STARTUP_FRAMES` gives 18, 18, 28, 30. `FLASH_LEAD` 7, `ENEMY_ACTIVE` 5. |
 | Enemy hits | `ENEMY_RANGE` 2.64, `ENEMY_HALF_ANGLE` 65°, `THRUST_LENGTH` 3.48, `THRUST_RADIUS` 0.55. `ENEMY_ATTACK_DAMAGE`, `HEAVY_DAMAGE`, `THRUST_DAMAGE` deal 10, 23 and 28. |
+| White sword trails | `TRAIL_FRAMES` 8 ticks of history and `TRAIL_OPACITY` 0.82 maximum alpha. [Watch the combo](evidence/trails.mp4). |
 | Impact and finish | `HITSTOP_*` 2 normal, 3 deflect, 10 finish. `MORTAL_RANGE` 3.65, `MORTAL_STARTUP` 9, `MORTAL_RECOVERY` 12, `MORTAL_WOUND_DAMAGE` 9999, `MORTAL_SHAKE` 0.12. |
 
 ## Rebuild and test
@@ -57,6 +58,7 @@ godot --headless --import
 godot --headless --quit-after 60
 godot --headless --fixed-fps 60 -s tests/animation.gd
 godot --headless --fixed-fps 60 -s tests/swing.gd
+godot --headless --fixed-fps 60 -s tests/trail.gd
 godot --headless -s tests/move.gd
 godot --headless --fixed-fps 60 -s tests/lock.gd
 godot --headless -s tests/core.gd

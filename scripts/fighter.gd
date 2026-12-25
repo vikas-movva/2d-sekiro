@@ -5,6 +5,8 @@ var step_direction = Vector2.UP
 var model
 var blade = StandardMaterial3D.new()
 var pose_blend
+const SwordTrail = preload("res://scripts/sword_trail.gd")
+var trail: SwordTrail
 const PLAYER_CLIPS = ["idle","run","attack1","attack2","attack3","guard","block","deflect","dash","hurt","broken","mortal","death"]
 const ENEMY_CLIPS = ["idle","walk","combo","return_cut","heavy","thrust","hurt","broken","death"]
 const DUMMY_CLIPS = ["idle","hurt","broken","death"]
@@ -35,6 +37,9 @@ func setup(start):
 	blade.emission_energy_multiplier = 2.0
 	rig.get_node("Blade").material_override = blade
 	rig.get_node("Blade").visible = not dummy
+	if not dummy:
+		trail = SwordTrail.new(rig)
+		add_child(trail)
 	player = model.get_node("AnimationPlayer")
 	configure_tracks()
 	var machine = AnimationNodeStateMachine.new()
@@ -63,6 +68,7 @@ func setup(start):
 
 func play(clip):
 	if state != clip:
+		if trail: trail.drawing = false
 		if playback.is_playing():
 			pose_blend.begin(C.BLEND_FRAMES.get(clip,C.STRIKE_BLEND_FRAMES)/C.FPS)
 		state = clip
@@ -146,7 +152,9 @@ func configure_tracks():
 				event(anim,C.DASH_IFRAME_FRAMES+1,"vulnerable")
 			"mortal":
 				duration(anim,C.MORTAL_STARTUP+C.MORTAL_RECOVERY)
+				event(anim,C.MORTAL_STARTUP*0.66,"brush")
 				event(anim,C.MORTAL_STARTUP,"finish")
+				event(anim,C.MORTAL_STARTUP+1,"lift")
 
 func duration(anim,frames):
 	var length = frames/C.FPS
@@ -159,7 +167,7 @@ func duration(anim,frames):
 	anim.length = length
 	event(anim,frames,"free")
 
-func swing(anim,start,span,recover):
+func swing(anim,start,span,recover,straight=false):
 	# Cuts are baked at two samples per original physics tick. Retiming
 	# preserves contact and active frames for both roles and custom tuning.
 	var wind = maxf(1,start-C.FLASH_LEAD) if hostile else start*0.5
@@ -181,6 +189,8 @@ func swing(anim,start,span,recover):
 			anim.track_insert_key(track,at/C.FPS,sample[1])
 	anim.length = (start+span+recover)/C.FPS
 	event(anim,start+span+recover,"free")
+	event(anim,maxf(wind,start-3) if straight else wind,"brush")
+	if straight: event(anim,start+1,"lift")
 	event(anim,start,"open")
 	event(anim,start+span,"close")
 
@@ -191,10 +201,14 @@ func event(anim,frame,key):
 
 func signal_frame(key):
 	match key:
+		"brush": trail.begin()
+		"lift": trail.drawing = false
 		"open":
 			active = true
 			get_parent().fx.cue("swish",position)
-		"close": active = false
+		"close":
+			active = false
+			trail.drawing = false
 		"parry_on": parry = true
 		"parry_off": parry = false
 		"free":

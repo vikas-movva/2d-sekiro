@@ -192,3 +192,14 @@ along its original approach line from 2.24 m to 1.68 m away so a stationary
 opening cut reaches the dummy. Keep the existing hitboxes and timings.
 Test the weapon span and the direction of the extended hand separately so
 the contact test no longer assumes a particular blade length.
+
+## White brush trails
+
+Record world-space sword positions after animation blending and root motion.
+Each armed fighter draws one translucent strip with a tapered white core
+and uneven bristles. Keep the grain fixed to the stroke and use combat
+ticks for fading so pause and hitstop hold the image. Keep the trail for
+eight ticks with 82% maximum alpha. Use a narrower line from release to
+impact for the thrust and finisher to avoid a hook from the wrist turn.
+Leave the training dummy, locomotion and defensive actions clear. The
+effect has no influence on hit detection, timing, reach or damage.

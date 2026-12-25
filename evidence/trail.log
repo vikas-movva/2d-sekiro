@@ -1,0 +1,37 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS no dummy or idle trail
+PASS no stroke during run
+PASS no stroke during dash
+PASS no stroke during guard
+PASS no stroke during deflect
+PASS attack1 visible from tick 4 through contact 6
+PASS attack1 follows tip in world space
+PASS attack1 fades completely
+PASS attack2 visible from tick 4 through contact 6
+PASS attack2 follows tip in world space
+PASS attack2 fades completely
+PASS attack3 visible from tick 4 through contact 6
+PASS attack3 follows tip in world space
+PASS attack3 fades completely
+PASS combo visible from tick 12 through contact 18
+PASS combo follows tip in world space
+PASS combo fades completely
+PASS return_cut visible from tick 12 through contact 18
+PASS return_cut follows tip in world space
+PASS return_cut fades completely
+PASS heavy visible from tick 22 through contact 28
+PASS heavy follows tip in world space
+PASS heavy fades completely
+PASS thrust visible from tick 28 through contact 30
+PASS thrust follows tip in world space
+PASS thrust fades completely
+PASS mortal visible from tick 7 through contact 9
+PASS mortal follows tip in world space
+PASS mortal fades completely
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS opening hit draws a stroke
+PASS hitstop and pause preserve stroke
+PASS interrupt leaves stroke behind
+Trail failures 0

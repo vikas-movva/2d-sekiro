@@ -4,10 +4,10 @@ build/web/index.audio.worklet.js 7298
 build/web/index.html 5446
 build/web/index.icon.png 5687
 build/web/index.js 282807
-build/web/index.pck 589136
+build/web/index.pck 594568
 build/web/index.png 21443
 build/web/index.wasm 32012415
-web total 32939128 archive 10232113
-build/linux/2d-sekiro.pck 589136
+web total 32944560 archive 10236704
+build/linux/2d-sekiro.pck 594568
 build/linux/2d-sekiro.x86_64 75827976
-linux total 76417112 archive 30919494
+linux total 76422544 archive 30924085

@@ -133,3 +133,7 @@ const STRIKE_BLEND_FRAMES = 3
 const CUT_EXTEND_ANGLE = 35.0
 const CUT_LINEAR_START = 65.0
 const CUT_LINEAR_END = 155.0
+
+# Translucent brush trail lifetime in combat ticks and maximum alpha.
+const TRAIL_FRAMES = 8
+const TRAIL_OPACITY = 0.82
