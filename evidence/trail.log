@@ -21,6 +21,9 @@ PASS combo fades completely
 PASS return_cut visible from tick 12 through contact 18
 PASS return_cut follows tip in world space
 PASS return_cut fades completely
+PASS single visible from tick 16 through contact 22
+PASS single follows tip in world space
+PASS single fades completely
 PASS heavy visible from tick 22 through contact 28
 PASS heavy follows tip in world space
 PASS heavy fades completely

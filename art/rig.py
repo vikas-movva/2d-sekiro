@@ -28,9 +28,10 @@ def load_pose(clip,t):
 # Weight a simple practice blade to the gripping hand. Store its axis in hand space.
 load_pose('Sword_Idle',0)
 hand=bones['hand_r']
-grip=(bones['middle_01_r'].head+hand.head)*.5
-axis=(bones['index_01_r'].head-bones['pinky_01_r'].head).normalized()
-local_axis=hand.matrix.to_quaternion().inverted() @ axis
+# Grip through the curled fingers, with room for the pommel hand.
+palm={'r':V((-.028,.100,-.004)), 'l':V((.028,.100,-.004))}
+grip=hand.matrix @ palm['r']
+axis=hand.matrix.to_quaternion() @ V((0,.27,.963)).normalized()
 bind=hand.bone.matrix_local @ hand.matrix.inverted()
 verts=[]; faces=[]
 def box(center,dims):
@@ -43,10 +44,10 @@ def box(center,dims):
         faces.append([first+i for i in face])
 # Dimensions in metres, measured from the palm along the sword axis.
 # Keep the grip centred in the fist when changing the blade length.
-grip_length=.23
-blade_length=.90
-guard_at=grip_length/2
-box(0,(.04,.04,grip_length))
+grip_length=.26
+blade_length=.87
+guard_at=.065
+box(guard_at-grip_length/2,(.034,.034,grip_length))
 box(guard_at,(.20,.05,.035))
 box(guard_at+blade_length/2,(.056,.032,blade_length))
 mesh=b.data.meshes.new('Blade')
@@ -67,34 +68,11 @@ def aim(name,child,direction):
     delta=bones[child].head-bones[name].head
     turn(name,delta.rotation_difference(V(direction)))
 
-# World directions for shoulder, elbow and blade, in Blender (-Y forward).
-ready=((-0.48,-.39,-1),(.12,-1,.25),(-.24,-1,.62))
-guard=((-.27,-.7,-1),(.78,-.72,.57),(.54,-.16,1))
-parry=((-1,-.44,-.28),(.2,-1,.48),(-.6,-.49,.84))
-recoil=((-1,-.28,-.56),(.9,-.55,.62),(.76,.1,.9))
-pull=((-1,.69,-.63),(.4,-1,.36),(.17,-1,0))
-point=((.26,-1,-.22),(.34,-1,.03),(.06,-1,0))
-trail=((-0.63,.52,-1),(-.66,-.94,-.33),(-1,-.53,.19))
-low=((-0.54,.26,-1),(-.28,-.41,-1),(-.65,-.61,-.12))
+# The mirrored skeleton has opposite local X axes on the fingers.
+for name,q in list(fist.items()):
+    fist[name[:-1]+'l']=Q((q.w,q.x,-q.y,-q.z))
 poses={}
-def pose(src,t,stance=None,twist=0,lean=0,travel=0):
-    load_pose(src,t)
-    if lean or twist:
-        for joint in ('spine_01','spine_02','spine_03'):
-            turn(joint,Q((0,0,1),math.radians(twist/3)) @ Q((1,0,0),math.radians(lean/3)))
-    if stance:
-        if src=='Sword_Idle':
-            # Draw the off hand clear of the cutting arc and counterbalance.
-            aim("upperarm_l","lowerarm_l",(.74,.43+twist*.01,-1))
-            aim("lowerarm_l","hand_l",(.25,-1,.08))
-        upper,fore,tip=stance
-        aim('upperarm_r','lowerarm_r',upper)
-        aim('lowerarm_r','hand_r',fore)
-        turn('hand_r',(hand.matrix.to_quaternion() @ local_axis).rotation_difference(V(tip)))
-        for key,value in fist.items(): bones[key].rotation_quaternion=value
-    root=bones['root']
-    root.matrix=M.Translation((0,-travel,0)) @ root.matrix
-    update()
+def snapshot():
     return {p.name:(p.location.copy(),p.rotation_quaternion.copy()) for p in bones}
 
 def clip(name,keys):
@@ -116,38 +94,6 @@ def clip(name,keys):
                 p.keyframe_insert('location',frame=frame)
     anim.action=None
 
-def base(stance,twist=0,lean=0,travel=0,t=0):
-    return pose('Sword_Idle',t,stance,twist,lean,travel)
-rest=base(ready)
-clip('idle',[(n,base(ready,t=n)) for n in range(0,101,10)])
-clip('dummy',[(n,pose('Idle_Loop',0)) for n in [0,60]])
-for label,src,span,length,stance in [
-    ('hurt','Hit_Chest',20,14,low),('death','Death01',144,72,None)]:
-    span=span or source[src].frame_range[1]
-    clip(label,[(i,pose(src,i*span/length,stance)) for i in sorted(set(range(0,length,2))|{length})])
-
-# Rotate the stride around the planted character. Counter the pelvis at
-# the spine so the shoulders and weapon continue to point at the opponent.
-for name,src,length,stance in [('run','Sprint_Loop',31,trail),('walk','Jog_Fwd_Loop',39,ready)]:
-    for suffix,angle,rev in [('',0,False),('_back',0,True),('_left',76,False),('_right',-76,False)]:
-        keys=[]
-        for i in sorted(set(range(0,length,2))|{length}):
-            phase=(1-i/length if rev else i/length)
-            data=pose(src,phase*source[src].frame_range[1],stance)
-            if angle:
-                correction=Q((0,0,1),math.radians(angle))
-                turn('pelvis',correction.slerp(Q(),.5))
-                turn('spine_01',correction.inverted().slerp(Q(),.5))
-                for leg in ('thigh_l','thigh_r'):
-                    turn(leg,correction.slerp(Q(),.5))
-                for part in ('pelvis','spine_01','thigh_l','thigh_r'):
-                    data[part]=(bones[part].location.copy(),bones[part].rotation_quaternion.copy())
-            keys.append((i,data))
-        clip(name+suffix,keys)
-
-# A continuous three-cut phrase, keyed at half-tick resolution. At each
-# handoff the shoulder, wrist, blade and stance already match the next cut.
-# Blade yaw is measured from -Y. The wrist follows the torso with a delay.
 def radians(degrees):
     return math.radians(degrees)
 
@@ -157,15 +103,9 @@ def blade_basis(yaw,elevation):
 def frame(name):
     return bones[name].matrix.to_quaternion()
 
-base(ready)
-initial_yaw=math.degrees(math.atan2(ready[2][0],-ready[2][1]))
-initial_pitch=math.degrees(math.asin(V(ready[2]).normalized().z))
-grasp=blade_basis(initial_yaw,initial_pitch).inverted() @ frame('hand_r')
-
-def plant(leg,anchor,rot,pole):
-    # Analytical two-link IK. Move the pelvis over the lead leg without
-    # dragging the contact foot with it. Preserve each foot's orientation.
-    femur,shin,ankle=[name+'_'+leg for name in ('thigh','calf','foot')]
+def solve(chain,anchor,rot,pole):
+    # Analytical two-link IK with separate poles for knees and elbows.
+    femur,shin,ankle=chain
     hip=bones[femur].head.copy()
     a=(bones[shin].head-hip).length
     b=(bones[ankle].head-bones[shin].head).length
@@ -194,85 +134,172 @@ def curve(keys,t):
     return [l[k]+(r[k]-l[k])*u*u*(3-2*u)+span*u*(1-u)*(
         (1-u)*slope(i,k)-u*slope(i+1,k)) for k in range(1,len(l))]
 
-# Yaw, pitch, forearm roll, torso turn, forward lean, weight shift, sink,
-# upper arm and forearm direction. The lead foot accepts the weight as the
-# trailing heel lifts. The free arm draws back to counter the cutting arm.
-start=(initial_yaw,initial_pitch,0,0,0,0,0,*ready[0],*ready[1])
-crossed=(53,8,23,45,6,.058,.02, .53,-1,-.51, .48,-1,.26)
-loaded=(-28,55,-9,-10,-3,-.035,.012, -.59,-.74,.04, -.07,-.44,.91)
-cuts=[
- [(0,*start),
-  (2,-43,36,-12,-16,-5,-.047,.024, -.78,-.27,-.69, -.08,-1,.61),
-  (3,-52,31,-12,-9,-2,-.015,.036, -.85,-.54,-.49, -.1,-1,.47),
-  (6,3,0,12,31,11,.124,.043, .01,-1,-.28, .26,-1,.01),
-  (10,72,-15,36,60,15,.145,.07, .56,-1,-.52, .88,-1,-.27),
-  (15,81,-9,34,52,10,.098,.042, .64,-1,-.6, .9,-1,-.09),
-  (22,*crossed)],
- [(0,*crossed),
-  (3,67,-18,34,42,13,.075,.068, .58,-1,-.86, .92,-1,-.32),
-  (6,6,-1,4,23,10,.139,.046, .14,-1,-.42, .26,-1,.06),
-  (10,-64,24,-26,-12,1,.043,.02, -1,-.71,.05, -.62,-1,.36),
-  (14,-70,39,-25,-22,-5,-.021,.008, -1,-.6,.26, -.42,-.55,.66),
-  (22,*loaded)],
- [(0,*loaded),
-  (1.75,-16,73,-4,1,-7,-.02,.006, -.45,-1,.38, .15,-.17,1),
-  (4,-5,46,-1,18,4,.074,.027, -.18,-1,.07, .19,-.76,.64),
-  (6,3,0,0,33,17,.158,.066, .09,-1,-.27, .2,-1,.08),
-  (9,19,-26,13,42,23,.169,.087, .06,-1,-.84, .37,-1,-.29),
-  (13,29,-21,21,32,17,.12,.067, .13,-1,-1, .54,-1,-.23),
-  (18,2,14,8,9,4,.022,.015, -.23,-.56,-1, .28,-1,.17),
-  (22,*start)]]
+# Each pose defines one sword, never two independent arm animations.
+# Blade yaw/pitch/roll, front palm X/forward/height, torso turn, lean,
+# hip drive and knee compression. Coordinates are metres from the stance.
+ready=(0,21,0, 0,.375,1.075, 0,4,0,0)
+guard=(12,42,10, -.045,.365,1.175, -7,5,-.008,.026)
+parry=(-34,56,-20, .055,.435,1.34, 8,3,-.022,.043)
+block=(23,57,17, -.085,.31,1.28, -11,-3,-.065,.068)
+low=(30,-31,19, .14,.32,.91, 14,30,.02,.12)
+pull=(-5,7,-28, -.19,.26,1.18, -16,2,-.047,.037)
+point=(0,0,0, 0,.69,1.25, 9,15,.129,.065)
+crossed=(46,4,22, .19,.32,1.085, 24,6,.058,.02)
+loaded=(-25,56,-14, -.16,.33,1.395, -16,0,-.035,.012)
 
-def cut(values):
-    yaw,pitch,roll,twist,lean,drive,sink,*arm_dirs=values
-    base(ready)
-    feet={}
-    for side in ('r','l'):
-        ankle='foot_'+side
-        feet[side]=(bones[ankle].head.copy(),frame(ankle),
-                    bones['calf_'+side].head-bones['thigh_'+side].head)
-    # Lead with the hips. Spare the lumbar spine from taking all the turn.
-    hip_yaw=twist*.46
-    turn('pelvis',Q((0,0,1),radians(hip_yaw)))
-    bones['pelvis'].matrix=M.Translation((drive*.32,-drive,-sink)) @ bones['pelvis'].matrix
+def wield(values):
+    yaw,pitch,roll,x,forward,height=values[:6]
+    blade=blade_basis(yaw,pitch) @ Q((0,-1,0),radians(roll))
+    direction=blade @ V((0,-1,0))
+    center=V((x,-forward,height))
+    hands=[]
+    for side,sign in [('r',-1),('l',1)]:
+        # Tilt the knuckle line into the grip. The right thumb sits at the
+        # guard, and the left hand drives the bottom of the handle.
+        axes=M(((-1,0,0),(0,0,-1),(0,-1,0))).transposed().to_quaternion()
+        orientation=blade @ Q((0,-1,0),radians(-sign*52)) @ axes @ Q((1,0,0),radians(15.66))
+        offset=orientation @ palm[side]+direction*(.134 if side=='l' else 0)
+        chain=[part+'_'+side for part in ('upperarm','lowerarm','hand')]
+        hands.append((chain,orientation,offset,V((sign*.55,.22,-1))))
+    # Limit the whole hilt to the reach of both arms, preserving hand spacing.
+    for _ in range(3):
+        for chain,rot,offset,pole in hands:
+            shoulder=bones[chain[0]].head
+            delta=center-offset-shoulder
+            if delta.length>.537: center-=delta.normalized()*(delta.length-.537)
+    for chain,rot,offset,pole in hands:
+        solve(chain,center-offset,rot,pole)
+    for name,q in fist.items(): bones[name].rotation_quaternion=q
     update()
-    for side,(anchor,rot,pole) in feet.items():
-        if side=='r':
-            toe=bones['ball_r'].bone.head_local-bones['foot_r'].bone.head_local
-            pivot=rot @ (bones['foot_r'].bone.matrix_local.to_quaternion().inverted() @ toe)
-            lift=Q((1,0,0),max(0,drive)*1.7)
+
+def stance(values,travel=0,steps=None):
+    for p in bones: p.matrix_basis=M.Identity(4)
+    update()
+    twist,lean,drive,sink=values[6:]
+    root=bones['pelvis']
+    root.matrix=M.Translation((-.12*drive,-drive,-.078-sink)) @ root.matrix
+    update()
+    turn('pelvis',Q((0,0,1),radians(twist*.36)))
+    for joint in ('spine_01','spine_02','spine_03'):
+        turn(joint,Q((0,0,1),radians(twist*.64/3)) @ Q((1,0,0),radians(lean/3)))
+    turn('neck_01',Q((0,0,1),radians(-twist*.85)) @ Q((1,0,0),radians(-lean*.88)))
+    for side,sign in [('r',-1),('l',1)]:
+        foot='foot_'+side
+        anchor=V((sign*.125,.035+sign*.195,.104))
+        rot=bones[foot].bone.matrix_local.to_quaternion()
+        if side=='l':
+            # Rear heel rolls up as the lead foot receives the weight.
+            pivot=V((0,-.149,-.0885))
+            lift=Q((1,0,0),.09+max(0,drive)*1.8)
             anchor+=pivot-lift @ pivot
             rot=lift @ rot
-        plant(side,anchor,rot,pole)
-    for joint in ('spine_01','spine_02','spine_03'):
-        turn(joint,Q((0,0,1),radians((twist-hip_yaw)/3)) @ Q((1,0,0),radians(lean/3)))
-    turn('neck_01',Q((0,0,1),radians(-twist*.76)) @ Q((1,0,0),radians(-lean*.8)))
-    balance=twist/55
-    aim('upperarm_l','lowerarm_l',(.74,.43+balance*1.1,-1))
-    aim('lowerarm_l','hand_l',(.25+balance*.68,-1+balance*.85,.08-balance*.22))
-    aim('upperarm_r','lowerarm_r',arm_dirs[:3])
-    aim('lowerarm_r','hand_r',arm_dirs[3:])
-    # Fix the roll relative to the cutting plane. A shortest arc from a
-    # changing forearm basis can otherwise flip the wrist around the grip.
-    target=blade_basis(yaw,pitch) @ Q((0,-1,0),radians(roll)) @ grasp
-    turn('hand_r',target @ frame('hand_r').inverted())
-    return {p.name:(p.location.copy(),p.rotation_quaternion.copy()) for p in bones}
+        if steps: anchor+=steps[side]
+        solve(['thigh_'+side,'calf_'+side,foot],anchor,rot,V((sign*.12,-1,0)))
+    wield(values)
+    if travel:
+        bones['root'].matrix=M.Translation((0,-travel,0)) @ bones['root'].matrix
+        update()
+    return snapshot()
 
-for i,keys in enumerate(cuts):
-    clip('attack'+str(i+1),[(n,cut(curve(keys,n/2))) for n in range(45)])
+def phrase(name,keys,root=None):
+    clip(name,[(t,stance(curve(keys,t),root(t) if root else 0)) for t in range(keys[-1][0]+1)])
 
-# Thrust retains its long, straight telegraph on the same phase markers.
-clip('thrust',[(0,rest),(5,base(pull,-17,-6)),(6,base(pull,-17,-8)),
-               (9,base(pull,-3)),(12,base(point,24,21)),(20,base(point,32,25)),
-               (30,base(point,23,21)),(44,rest)])
-clip('guard',[(0,base(guard,16,7)),(24,base(guard,18,8,t=26)),(48,base(guard,16,7))])
-for label,stance,twist in [('block',recoil,27),('deflect',parry,-14)]:
-    clip(label,[(0,base(guard,16,7)),(3,base(stance,twist,-9)),(8,base(guard,16,7))])
-clip('broken',[(0,base(low,8,37)),(24,base(low,11,43,t=31)),(48,base(low,8,37))])
-clip('dash',[(0,rest),(4,pose('Sprint_Loop',3,trail,0,23,.38)),
-             (9,pose('Sprint_Loop',11,trail,0,17,.84)),(15,base(ready,travel=1))])
-clip('mortal',[(0,base(pull,-16)),(4,base(pull,-23,-5,.27)),(9,base(point,25,24,1)),
-               (13,base(point,31,27,1)),(21,base(ready,travel=1))])
+def breathe(name,values):
+    keys=[]
+    for n in range(0,101,10):
+        phase=math.sin(math.tau*n/100)
+        pose=list(values)
+        pose[1]+=1.3*phase
+        pose[5]+=.009*phase
+        pose[9]+=.005*phase
+        keys.append((n,stance(pose)))
+    clip(name,keys)
+breathe('idle',ready)
+breathe('guard',guard)
+breathe('broken',low)
+for name,reaction in [('deflect',parry),('block',block)]:
+    phrase(name,[(0,*guard),(3,*reaction),(8,*guard)])
+phrase('hurt',[(0,*ready),(4, 36,11,16, .15,.25,1.18, 23,-15,-.105,.076),
+               (8, 39,-12,17, .18,.265,.96, 18,-8,-.085,.09),(18,*ready)])
+
+for name,src,span,length in [('dummy','Idle_Loop',60,60),('death','Death01',144,72)]:
+    keys=[]
+    for i in range(0,length+1,2):
+        load_pose(src,i*span/length)
+        keys.append((i,snapshot()))
+    clip(name,keys)
+
+# Retain the source gait below the hips. Keep the torso and hands in the
+# same moving middle guard for all four directions, including strafing.
+for name,src,length in [('run','Sprint_Loop',31),('walk','Jog_Fwd_Loop',39)]:
+    for suffix,angle,rev in [('',0,False),('_back',0,True),('_left',76,False),('_right',-76,False)]:
+        keys=[]
+        for i in sorted(set(range(0,length,2))|{length}):
+            phase=(1-i/length if rev else i/length)
+            load_pose(src,phase*source[src].frame_range[1])
+            old=bones['pelvis'].matrix.copy()
+            legs={key:bones[key].matrix.copy() for key in ['thigh_l','thigh_r']}
+            data=snapshot()
+            pose=list(ready)
+            pose[1]=14+3*math.cos(phase*math.tau)
+            pose[7]=11 if name=='run' else 6
+            pose[5]+=.025*math.sin(phase*math.tau)
+            top=stance(pose)
+            # Only copy the stride's legs and vertical bob.
+            for side in ('l','r'):
+                joint='thigh_'+side
+                correction=Q((0,0,1),radians(angle))
+                turn(joint,correction @ legs[joint].to_quaternion() @ frame(joint).inverted())
+                top[joint]=(bones[joint].location.copy(),bones[joint].rotation_quaternion.copy())
+                for segment in ('calf','foot','ball'):
+                    key=segment+'_'+side
+                    top[key]=data[key]
+            offset=old.translation-bones['pelvis'].head
+            top['pelvis']=(top['pelvis'][0]+bones['pelvis'].bone.matrix_local.to_quaternion().inverted() @ V((0,0,offset.z)),top['pelvis'][1])
+            keys.append((i,top))
+        clip(name+suffix,keys)
+
+# Half-tick cut keys share their endpoints. The hips initiate the cut,
+# then the hands extend through the target and settle into the next guard.
+phrase('attack1',[(0,*ready),(5,-47,48,-24,-.23,.28,1.39,-24,0,-.04,.02),
+    (12,2,2,6,0,.66,1.24,12,12,.123,.049),
+    (20,67,-16,38,.305,.39,1.04,32,13,.148,.072),
+    (28,72,-10,34,.285,.33,1.01,33,10,.108,.048),(44,*crossed)])
+phrase('attack2',[(0,*crossed),(5,59,-14,34,.24,.33,.985,25,10,.063,.061),
+    (12,2,1,0,0,.66,1.23,4,11,.138,.045),
+    (20,-58,29,-32,-.29,.36,1.38,-28,3,.034,.024),
+    (29,-60,43,-28,-.225,.325,1.45,-25,0,-.025,.007),(44,*loaded)])
+phrase('attack3',[(0,*loaded),(4,-9,81,0,-.045,.29,1.625,-4,-3,-.023,.012),
+    (8,-3,46,0,-.03,.52,1.53,2,6,.067,.032),
+    (12,0,0,0,0,.70,1.28,5,15,.155,.064),
+    (19,5,-29,2,.045,.59,1.0,9,19,.166,.084),
+    (27,9,-21,2,.067,.47,.965,7,13,.126,.053),(44,*ready)])
+phrase('thrust',[(0,*ready),(6,*pull),(9,*pull),(12,*point),(20,*point),(44,*ready)])
+phrase('mortal',[(0,*ready),(4,*pull),(9,*point),(13,*point),(21,*ready)],
+       lambda t:curve([(0,0),(4,.23),(9,1),(21,1)],t)[0])
+
+# A low push, passing step and catch. Spread the displacement over the
+# whole action, preserving physical collisions and the exact start tick.
+for suffix,direction,lead in [('',(0,-1,0),'r'),('_back',(0,1,0),'l'),
+                              ('_left',(1,0,0),'l'),('_right',(-1,0,0),'r')]:
+    keys=[]
+    for i in range(23):
+        path=curve([(0,0),(4,.11),(10,.49),(16,.856),(22,1)],i)[0]
+        sink,lean=curve([(0,0,4),(3,.11,12),(10,.036,14),(16,.087,9),(22,0,4)],i)
+        stride=curve([(0,0,0,0,0),(4,.11,.10,-.19,.015),(8,.22,.05,-.22,.078),
+                      (13,-.085,.016,.07,.135),(17,-.16,.076,.13,.032),(22,0,0,0,0)],i)
+        steps={}
+        for side in ['r','l']:
+            k=0 if side==lead else 2
+            steps[side]=V(direction)*stride[k]+V((0,0,stride[k+1]))
+        pose=list(ready)
+        pose[9]=sink
+        pose[7]=lean if not suffix else 5
+        pose[5]-=sink
+        pose[1]-=sink*90
+        keys.append((i,stance(pose,path,steps)))
+    clip('dash'+suffix,keys)
+
 for old in source.values(): b.data.actions.remove(old)
 # Rest transforms must be exported without a leftover posed hip or hand.
 for p in bones: p.matrix_basis=M.Identity(4)

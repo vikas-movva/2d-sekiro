@@ -7,6 +7,8 @@ func capture(key):
 	print(key," screenshot ",root.get_texture().get_image().save_png("evidence/"+key+".png"))
 
 func _initialize():
+	# Movie captures must still draw when the host display is asleep.
+	process_frame.connect(func(): RenderingServer.force_draw(false,1.0/60))
 	change_scene_to_file("res://scenes/main.tscn")
 	await scene_changed
 	var w=current_scene.warden

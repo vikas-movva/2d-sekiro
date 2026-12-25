@@ -1,6 +1,8 @@
 extends "res://scripts/fighter.gd"
 var awake = false
 var last_attack := ""
+var previous_opener := ""
+var opener := ""
 var follow_up := false
 var thrust_wait := 0
 var pressure_ticks := 0
@@ -89,6 +91,16 @@ func reaches(other):
 # Decide at the start of an exchange from observed behavior. Once the
 # warning starts the move and its commitment frame cannot change.
 func choose_attack(distance,flanking=false):
+	var choice = preferred_attack(distance,flanking)
+	if exchange==0 and choice==previous_opener:
+		# Vary the first exchange on a room retry, even on the same approach.
+		if choice=="combo": return "heavy" if not flanking else "single"
+		if choice=="thrust": return "heavy"
+		if choice=="heavy": return "single"
+		return "combo"
+	return choice
+
+func preferred_attack(distance,flanking):
 	if follow_up: return "return_cut"
 	if not thrust_wait and (guard_ticks>=C.ENEMY_HESITATION or distance>C.STRIKE_DISTANCE or pressure_ticks>0 or posture>=2*C.DEFLECT_POSTURE_DAMAGE_TO_ATTACKER):
 		return "thrust"
@@ -101,6 +113,7 @@ func choose_attack(distance,flanking=false):
 
 func start_attack(key):
 	if not follow_up:
+		if exchange==0: opener = key
 		exchange += 1
 		last_attack = key
 		thrust_wait = C.ENEMY_THRUST_COOLDOWN if key=="thrust" else maxi(thrust_wait-1,0)

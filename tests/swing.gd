@@ -8,9 +8,9 @@ func check(ok, description):
 func sample(actor, clips, contacts):
 	var rig=actor.pose_blend.skeleton
 	var hand=rig.find_bone("hand_r")
-	var foot=rig.find_bone("foot_l")
+	var foot=rig.find_bone("foot_r")
 	var pelvis=rig.find_bone("pelvis")
-	var toe=rig.find_bone("ball_r")
+	var toe=rig.find_bone("ball_l")
 	var inverse=rig.get_bone_global_rest(hand).affine_inverse()
 	var end=Vector3.ZERO
 	var vertices=rig.get_node("Blade").mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

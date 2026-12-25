@@ -7,7 +7,7 @@ var blade = StandardMaterial3D.new()
 var pose_blend
 const SwordTrail = preload("res://scripts/sword_trail.gd")
 var trail: SwordTrail
-const PLAYER_CLIPS = ["idle","run","attack1","attack2","attack3","guard","block","deflect","dash","hurt","broken","mortal","death"]
+const PLAYER_CLIPS = ["idle","run","attack1","attack2","attack3","guard","block","deflect","dash","dash_back","dash_left","dash_right","hurt","broken","mortal","death"]
 const ENEMY_CLIPS = ["idle","walk","combo","return_cut","single","heavy","thrust","hurt","broken","death"]
 const DUMMY_CLIPS = ["idle","hurt","broken","death"]
 var tree
@@ -100,6 +100,7 @@ func animate(dt):
 		rate = clampf(velocity.length()/stride_speed,0.2,1.1)
 	tree.advance(dt*rate)
 	pose_blend.apply(dt)
+	if not dummy and state!="death": pose_blend.hold_hilt()
 
 var hp = C.PLAYER_MAX_HEALTH
 var max_hp = hp
@@ -147,7 +148,7 @@ func configure_tracks():
 				event(anim,C.DEFLECT_WINDOW_FRAMES+1,"parry_off")
 			"block","deflect": duration(anim,C.PARRY_ANIM_FRAMES)
 			"hurt": duration(anim,C.ENEMY_STAGGER if hostile else C.HURT_FRAMES)
-			"dash":
+			"dash","dash_left","dash_right","dash_back":
 				duration(anim,C.DASH_DURATION_FRAMES)
 				event(anim,C.DASH_IFRAME_FRAMES+1,"vulnerable")
 			"mortal":
@@ -301,8 +302,13 @@ func control(dt):
 		var near = lock if lock else get_parent().nearest()
 		if lock: facing = position.direction_to(lock.position)
 		if Input.is_action_just_pressed("dash") and not cooldown:
-			action("dash")
 			dash_dir = dir if dir else facing
+			var local = dash_dir.rotated(Vector3.UP,-atan2(facing.x,facing.z))
+			var dash_clip = "dash" if local.z>0 else "dash_back"
+			if absf(local.x)>absf(local.z):
+				dash_clip = "dash_left" if local.x>0 else "dash_right"
+			tree.tree_root.get_node("dash").animation = dash_clip
+			action("dash")
 			travel = C.DASH_DISTANCE
 			cooldown = C.DASH_COOLDOWN_FRAMES+C.DASH_DURATION_FRAMES
 			invulnerable = true

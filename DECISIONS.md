@@ -214,3 +214,26 @@ guard until the enemy completes a strike. A posture break supersedes guard.
 Give posture 2.25 seconds before recovery at 1.5–5 per second on both sides.
 Show enemy health in red above gold posture. Normalize the blended joint
 rotations to prevent drift on repeated interruptions.
+
+## Sword handling and directional step
+
+The [front and side stance photographs](https://kenshi247.net/blog/2016/03/15/march-book-project-5/)
+informed the centered weapon, bent elbows and level head. I sampled
+[Clément Bucco-Lechat’s 2013 Kasahara Cup footage](https://commons.wikimedia.org/wiki/File:Kasahara_Cup_2013_-_20130929_-_Combat_Kendo_9.webm)
+at four frames per second around 00:25–00:31 to study the shift from
+close guard to rapid separation. I also consulted the [Chiba demonstration
+notes](https://industrykendo.com/Articles/Chiba_Sensei_Perfect_Master.pdf)
+for hand placement and recovery. The animation adapts these references to a
+fast game. No reference footage or photographs are game assets.
+
+Both fighters take a two-handed middle guard with the right foot leading.
+Keep the overall 1.13 m weapon by giving 26 cm to the grip and 87 cm to the
+blade. Space the hands 13.4 cm apart. Solve both arms toward the hilt when
+baking, then correct the rear palm after blending in Godot. Plant the
+right foot and pivot on the rear toes during cuts. Dash in four directions
+relative to facing over 22 ticks with a push, passing step and catch. The
+first ten ticks retain protection. Distance drops from 3.1 to 2.55 units.
+
+Remember the previous opener on room restart. If the same approach would
+produce the same opener, change the first move. The enemy still decides
+before the warning begins. Refreshing the page clears this memory.

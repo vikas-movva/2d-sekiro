@@ -12,6 +12,7 @@ var paused = false
 const C = preload("res://scripts/combat/combat_config.gd")
 # Remember the last input across room resets, including a reset from the pad.
 static var pad_id := -1
+static var rematch_opener := ""
 var disconnected := false
 
 var locked
@@ -75,6 +76,7 @@ func _ready():
 	post.plant()
 	add_child(warden)
 	warden.summon()
+	warden.previous_opener = rematch_opener
 	add_child(preload("res://scripts/hud.gd").new())
 	add_child(hero)
 	hero.facing = C.PLAYER_START.direction_to(C.DUMMY_START)
@@ -95,8 +97,8 @@ func wall(x, z, width, depth):
 	$GroundBody.add_child(collider)
 
 func snapshot(path):
-	for i in 12:
-		await RenderingServer.frame_post_draw
+	for i in 12: await get_tree().process_frame
+	RenderingServer.force_draw(false)
 	print("Capture ",path," result ",get_viewport().get_texture().get_image().save_png(path))
 
 func nearest():
@@ -115,6 +117,7 @@ func execute(target):
 
 func _physics_process(dt):
 	if Input.is_action_just_pressed("interact"):
+		if warden.opener: rematch_opener = warden.opener
 		get_tree().reload_current_scene()
 		return
 	if Input.is_action_just_pressed("pause"):

@@ -36,8 +36,8 @@ const BLOCK_POSTURE_COST: float = 18.0
 # ---------------------------------------------------------------------------
 # Dash.
 # ---------------------------------------------------------------------------
-const DASH_DURATION_FRAMES: int = 15
-const DASH_IFRAME_FRAMES: int = 10 ## Invulnerable for the first 10 of 15.
+const DASH_DURATION_FRAMES: int = 22
+const DASH_IFRAME_FRAMES: int = 10 ## Invulnerable for the first 10 of 22.
 const DASH_COOLDOWN_FRAMES: int = 20
 
 # ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ const BODY_RADIUS = 0.42
 const PLAYER_START = Vector3(-2,0,1)
 const FPS = 60.0
 const DUMMY_START = Vector3(-3.5,0,0.25)
-const DASH_DISTANCE = 3.1
+const DASH_DISTANCE = 2.55
 const ATTACK_RANGE = 2.45
 const ATTACK_HALF_ANGLE = 69.0
 const COMBO_GRACE = 16

@@ -1,4 +1,4 @@
-core: 16 checks
+core: 17 checks
 PASS holding guard after recoil stays a block
 Failures 0
 move: input smoke test
@@ -14,11 +14,17 @@ duel: 5 checks
 PASS deflect, sidestep, break, Mortal Wound | hero 100 enemy 0
 Failures 0
 animation: 10 checks
-PASS steps while guarding 0.33 m
+PASS steps while guarding 0.36 m
 Animation failures 0
 swing: 32 checks
-PASS heavy foot drift 0.0011 m, hip travel 0.197 m
+PASS heavy foot drift 0.0009 m, hip travel 0.186 m
 Swing failures 0
-trail: 32 checks
+trail: 35 checks
 PASS interrupt leaves stroke behind
 Trail failures 0
+exchanges: 14 checks
+PASS thrust recovery 60 ticks
+Exchange failures 0
+handling: 28 checks
+PASS down velocity ramps 0.046 to 0.176 to 0.028 m/tick
+Handling failures 0

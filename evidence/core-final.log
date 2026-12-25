@@ -15,11 +15,11 @@ PASS startup
 PASS frame 6 active, dummy hp 92
 PASS frame 10 closed, no double hit
 PASS dummy broken at 100.0 posture
-PASS mortal wound dummy hp 0 player (-2.72946, 0.0, 0.63527)
+PASS mortal wound dummy hp 0 player (-2.723719, 0.0, 0.63814)
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS dash protected
 PASS dash exposed
-PASS root motion dash (3.1, 0.0, 0.0)
+PASS root motion dash (2.55, 0.0, 0.0)
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS guard after impact cannot reverse hit, hp 90 posture 25.0
 Arena ready | 4 walls, 3 rigs | gl_compatibility

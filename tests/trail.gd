@@ -46,8 +46,8 @@ func _initialize():
 		check(not trail.visible,"no stroke during "+clip)
 	for clip in ["attack1","attack2","attack3"]:
 		sample(h,clip,C.ATTACK_STARTUP_FRAMES)
-	for clip in ["combo","return_cut","heavy","thrust"]:
-		sample(room.warden,clip,{"combo":18,"return_cut":18,"heavy":28,"thrust":30}[clip])
+	for clip in ["combo","return_cut","single","heavy","thrust"]:
+		sample(room.warden,clip,{"combo":18,"return_cut":18,"single":22,"heavy":28,"thrust":30}[clip])
 	h.target=room.post
 	sample(h,"mortal",C.MORTAL_STARTUP)
 	change_scene_to_file("res://scenes/main.tscn")

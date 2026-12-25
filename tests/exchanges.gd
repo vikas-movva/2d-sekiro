@@ -27,6 +27,8 @@ func _initialize():
 	decisions.append(w.choose_attack(1.65))
 	w.guard_ticks=0
 	check(decisions==["combo","single","thrust","heavy"],"approach, flank, range, block: "+str(decisions))
+	w.previous_opener = "combo"
+	check(w.choose_attack(1.65)!="combo","rematch changes the opener on the same approach")
 	w.start_attack("heavy")
 	step(6)
 	w.receive(h)

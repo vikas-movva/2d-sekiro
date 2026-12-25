@@ -48,10 +48,10 @@ func _initialize():
 	check(h.velocity.z>0 and h.facing.x>0,"strafe while tracking")
 	var start=h.position
 	button(JOY_BUTTON_A,true)
-	await frames(17)
+	await frames(h.C.DASH_DURATION_FRAMES+2)
 	button(JOY_BUTTON_A,false)
 	button(JOY_BUTTON_DPAD_DOWN,false)
-	check(h.position.z-start.z>3 and h.facing.x>0,"side dash preserves target")
+	check(h.position.z-start.z>h.C.DASH_DISTANCE-.05 and h.facing.x>0,"side dash preserves target")
 	tap(KEY_C)
 	game.post.die()
 	await frames(2)

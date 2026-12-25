@@ -1,0 +1,36 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS idle peak grip gap 0.89 mm
+PASS run peak grip gap 0.26 mm
+PASS guard peak grip gap 1.00 mm
+PASS deflect peak grip gap 0.01 mm
+PASS attack1 peak grip gap 0.05 mm
+PASS attack2 peak grip gap 0.10 mm
+PASS attack3 peak grip gap 0.27 mm
+PASS dash peak grip gap 0.26 mm
+PASS hurt peak grip gap 0.90 mm
+PASS broken peak grip gap 0.98 mm
+PASS mortal peak grip gap 0.75 mm
+PASS idle peak grip gap 0.89 mm
+PASS walk peak grip gap 0.12 mm
+PASS combo peak grip gap 0.87 mm
+PASS return_cut peak grip gap 0.91 mm
+PASS heavy peak grip gap 0.89 mm
+PASS single peak grip gap 0.85 mm
+PASS thrust peak grip gap 0.99 mm
+PASS hurt peak grip gap 0.30 mm
+PASS broken peak grip gap 0.98 mm
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS dash distance 2.550
+PASS right velocity ramps 0.046 to 0.176 to 0.028 m/tick
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS dash_back distance 2.550
+PASS left velocity ramps 0.046 to 0.176 to 0.028 m/tick
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS dash_left distance 2.550
+PASS up velocity ramps 0.046 to 0.176 to 0.028 m/tick
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS dash_right distance 2.550
+PASS down velocity ramps 0.046 to 0.176 to 0.028 m/tick
+Handling failures 0

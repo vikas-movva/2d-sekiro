@@ -4,14 +4,14 @@ Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS live tree, player and 65 bones
 PASS states ["idle", "run", "guard", "block", "guard", "deflect", "attack1", "attack2", "attack3", "hurt", "broken", "dash", "idle", "mortal", "death"]
 PASS largest joint discontinuity at change 0.000000 m
-Peak per-tick travel including weapon-hand attacks 0.368 m
+Peak per-tick travel including weapon-hand attacks 0.416 m
 PASS live tree, player and 65 bones
 PASS states ["idle", "walk", "combo", "return_cut", "heavy", "thrust", "hurt", "broken", "death"]
 PASS largest joint discontinuity at change 0.000000 m
-Peak per-tick travel including weapon-hand attacks 0.229 m
+Peak per-tick travel including weapon-hand attacks 0.307 m
 PASS live tree, player and 65 bones
 PASS states ["idle", "hurt", "broken", "death"]
 PASS largest joint discontinuity at change 0.000000 m
-Peak per-tick travel including weapon-hand attacks 0.112 m
-PASS steps while guarding 0.33 m
+Peak per-tick travel including weapon-hand attacks 0.324 m
+PASS steps while guarding 0.36 m
 Animation failures 0
