@@ -1,0 +1,18 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS approach, flank, range, block: ["combo", "single", "thrust", "heavy"]
+PASS rematch changes the opener on the same approach
+PASS interrupt early heavy
+PASS recoil 0.09972959756851
+PASS second consecutive hit staggers
+PASS cannot chain stun indefinitely
+PASS committed attack resists interruption
+PASS defense drops in recovery
+PASS recovery hit staggers
+PASS posture break takes priority over recoil
+PASS return_cut recovery 46 ticks
+PASS heavy recovery 56 ticks
+PASS single recovery 38 ticks
+PASS thrust recovery 60 ticks
+Exchange failures 0

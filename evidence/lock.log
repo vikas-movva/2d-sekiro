@@ -1,0 +1,18 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS R3 selects closest training target
+PASS right stick cycles to Warden
+PASS held stick does not repeat
+PASS left flick returns to post
+PASS Q unlock
+PASS previous wraps
+PASS next wraps
+PASS wheel cycles
+PASS locked swing ignores closer post behind player
+PASS strafe while tracking
+PASS side dash preserves target
+PASS death clears lock
+PASS cycling skips dead targets
+PASS pause prevents selection changes
+Failures 0

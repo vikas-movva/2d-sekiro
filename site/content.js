@@ -2,26 +2,28 @@
 window.SEKIRO_DATA = {
   builds: [
     {
-      id: "004-rebuild-scaffold",
+      id: "004-ember-court",
       number: "004",
-      title: "Rebuild scaffold",
+      title: "Combat prototype",
       date: "2026-12-24",
-      summary: "The from-scratch rebuild begins: a new Godot 4.8 project, real-time 3D characters over painted backgrounds in the Hades II approach. This build is the scaffold only, an empty arena scene running in the browser.",
+      summary: "Test movement, timing and posture against a dummy and one active enemy.",
       image: "assets/build-004.png",
-      path: "builds/004-rebuild-scaffold/index.html",
-      tip: "Nothing to fight yet: this is the empty arena scaffold of the rebuild. The controls below are the input map registered in the project; the combat prototype is the next step.",
+      path: "builds/004-ember-court/index.html",
+      tip: "Hold J or gamepad X near the white dummy to practice breaking posture. Approach the red enemy on the right. Tap guard on each sword flash. Step sideways when the red diamond appears. Strike the red circle to finish.",
       controls: [
-        { action: "Move", keys: ["WASD", "arrows"], pad: "left stick / D-pad" },
-        { action: "Attack", keys: ["J", "left click"], pad: "X" },
-        { action: "Guard", keys: ["K", "right click"], pad: "RT" },
-        { action: "Dash", keys: ["Space", "L"], pad: "A" },
-        { action: "Interact", keys: ["E"], pad: "Y" },
+        { action: "Move", keys: ["WASD", "arrows"], pad: "stick or D-pad" },
+        { action: "Strike / Mortal Wound", keys: ["J", "left click"], pad: "X" },
+        { action: "Deflect / hold guard", keys: ["K", "right click"], pad: "LB, RB or RT" },
+        { action: "Dash", keys: ["Space", "L"], pad: "A or B" },
+        { action: "Lock on", keys: ["Q", "middle click"], pad: "R3" },
+        { action: "Cycle target", keys: ["Z / C", "wheel"], pad: "right stick left / right" },
+        { action: "Reset", keys: ["E"], pad: "Y" },
         { action: "Pause", keys: ["Esc"], pad: "Start" }
       ],
       changes: [
-        "New project from scratch: Godot 4.8, GDScript, Compatibility renderer, real-time 3D characters over painted 2D backgrounds in the Hades II approach.",
-        "Combat design carried over in one config file: 3-hit combo frame data, a 12-frame deflect window, posture as the primary kill path, the finisher renamed Mortal Wound, and no Mikiri counter.",
-        "This build is the scaffold: one empty arena room with a shadow-casting directional light and a tilted orthographic camera, exported single-threaded so it runs on GitHub Pages."
+        "The three roles share a plain training mannequin with separate animation sets.",
+        "Deflect two cuts and a heavy slash, then sidestep the unblockable thrust. This build has no thrust counter.",
+        "Break posture to open a Mortal Wound. Press E for another round."
       ]
     },
     {

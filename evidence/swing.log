@@ -1,0 +1,36 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS attack1 sword 1.131 m, actor 1.829 m
+PASS attack1 contact at tick 6, tip (0.05, 1.25, 1.59)
+PASS attack1 peak tip movement 0.609 m/tick
+PASS attack1 foot drift 0.0003 m, hip travel 0.166 m
+PASS attack2 contact at tick 6, tip (0.05, 1.22, 1.59)
+PASS attack2 peak tip movement 0.524 m/tick
+PASS attack2 foot drift 0.0030 m, hip travel 0.146 m
+PASS attack3 contact at tick 6, tip (0.02, 1.25, 1.63)
+PASS attack3 peak tip movement 0.567 m/tick
+PASS attack3 foot drift 0.0009 m, hip travel 0.187 m
+PASS idle to attack1 startup peak 0.597 m/tick
+PASS idle to attack2 startup peak 0.421 m/tick
+PASS idle to attack3 startup peak 0.428 m/tick
+PASS run to attack1 startup peak 0.677 m/tick
+PASS run to attack2 startup peak 0.428 m/tick
+PASS run to attack3 startup peak 0.411 m/tick
+PASS guard to attack1 startup peak 0.566 m/tick
+PASS guard to attack2 startup peak 0.433 m/tick
+PASS guard to attack3 startup peak 0.449 m/tick
+PASS deflect to attack1 startup peak 0.564 m/tick
+PASS deflect to attack2 startup peak 0.421 m/tick
+PASS deflect to attack3 startup peak 0.459 m/tick
+PASS combo sword 1.131 m, actor 1.829 m
+PASS combo contact at tick 18, tip (0.05, 1.25, 1.59)
+PASS combo peak tip movement 0.379 m/tick
+PASS combo foot drift 0.0015 m, hip travel 0.166 m
+PASS return_cut contact at tick 18, tip (0.05, 1.22, 1.59)
+PASS return_cut peak tip movement 0.370 m/tick
+PASS return_cut foot drift 0.0040 m, hip travel 0.146 m
+PASS heavy contact at tick 28, tip (0.02, 1.25, 1.63)
+PASS heavy peak tip movement 0.245 m/tick
+PASS heavy foot drift 0.0009 m, hip travel 0.186 m
+Swing failures 0

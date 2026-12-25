@@ -1,0 +1,23 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS guard after 1 ticks | hp 100 posture 0.0 attacker 30.0 stop 3
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS guard after 11 ticks | hp 100 posture 0.0 attacker 30.0 stop 3
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS guard after 12 ticks | hp 100 posture 0.0 attacker 30.0 stop 3
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS guard after 13 ticks | hp 100 posture 18.0 attacker 0.0 stop 2
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS guard after 17 ticks | hp 100 posture 18.0 attacker 0.0 stop 2
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS startup
+PASS frame 6 active, dummy hp 92
+PASS frame 10 closed, no double hit
+PASS dummy broken at 100.0 posture
+PASS mortal wound dummy hp 0 player (-3.227271, 0.0, 0.386365)
+Court ready | 4 walls, 4 lanterns | gl_compatibility
+PASS dash protected
+PASS dash exposed
+PASS root motion dash (3.1, 0.0, 0.0)
+Failures 0

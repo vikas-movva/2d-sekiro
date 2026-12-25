@@ -36,8 +36,8 @@ const BLOCK_POSTURE_COST: float = 18.0
 # ---------------------------------------------------------------------------
 # Dash.
 # ---------------------------------------------------------------------------
-const DASH_DURATION_FRAMES: int = 15
-const DASH_IFRAME_FRAMES: int = 10 ## Invulnerable for the first 10 of 15.
+const DASH_DURATION_FRAMES: int = 22
+const DASH_IFRAME_FRAMES: int = 10 ## Invulnerable for the first 10 of 22.
 const DASH_COOLDOWN_FRAMES: int = 20
 
 # ---------------------------------------------------------------------------
@@ -47,12 +47,12 @@ const POSTURE_MAX: float = 100.0
 ## Posture damage taken when a clean (unguarded) hit lands.
 const HIT_POSTURE_COST: float = 25.0
 ## Seconds with no incoming pressure before posture starts recovering.
-const POSTURE_RECOVERY_DELAY: float = 1.0
+const POSTURE_RECOVERY_DELAY: float = 2.25
 ## Posture recovered per second. The live rate scales with the owner's health
 ## fraction between these two rates: posture recovers faster at high health,
 ## slower when hurt (Sekiro's rule).
-const POSTURE_RECOVERY_RATE_AT_FULL_HEALTH: float = 12.0
-const POSTURE_RECOVERY_RATE_AT_LOW_HEALTH: float = 5.0
+const POSTURE_RECOVERY_RATE_AT_FULL_HEALTH: float = 5.0
+const POSTURE_RECOVERY_RATE_AT_LOW_HEALTH: float = 1.5
 
 # ---------------------------------------------------------------------------
 # Health (posture is the primary kill path; health is the slow path).
@@ -62,7 +62,7 @@ const ENEMY_MAX_HEALTH: int = 100
 const DUMMY_MAX_HEALTH: int = 100
 
 # ---------------------------------------------------------------------------
-# Enemy starting values (placeholder tuning for the first real enemy).
+# Enemy attack timing.
 # ---------------------------------------------------------------------------
 const ENEMY_ATTACK_DAMAGE: int = 10
 const ENEMY_COMBO_STARTUP_FRAMES: int = 18
@@ -78,3 +78,70 @@ const HITSTOP_MORTAL_WOUND_FRAMES: int = 10
 ## Attacking a posture-broken enemy performs the mortal wound: a lunging
 ## finisher that kills outright, so its damage is effectively unbounded.
 const MORTAL_WOUND_DAMAGE: int = 9999
+
+const SPEED = 5.8
+const TURN_RATE = 18.0
+const BODY_RADIUS = 0.42
+const PLAYER_START = Vector3(-2,0,1)
+const FPS = 60.0
+const DUMMY_START = Vector3(-3.5,0,0.25)
+const DASH_DISTANCE = 2.55
+const ATTACK_RANGE = 2.45
+const ATTACK_HALF_ANGLE = 69.0
+const COMBO_GRACE = 16
+const INPUT_BUFFER = 9
+const GUARD_SPEED = 0.42
+const BREAK_FRAMES = 150
+const PLAYER_BREAK_FRAMES = 60
+const MORTAL_RANGE = 3.65
+const MORTAL_STARTUP = 9
+const MORTAL_RECOVERY = 12
+const MORTAL_SHAKE = 0.12
+const HURT_FRAMES = 13
+const PARRY_ANIM_FRAMES = 8
+
+const ENEMY_START = Vector3(4,0,-1)
+const WAKE_DISTANCE = 4.5
+const ENEMY_SPEED = 3.35
+const STRIKE_DISTANCE = 1.88
+const BACKSTEP_DISTANCE = 1.22
+const ENEMY_RANGE = 2.64
+const ENEMY_HALF_ANGLE = 65.0
+const THRUST_LENGTH = 3.48
+const THRUST_RADIUS = 0.55
+const ENEMY_SINGLE_STARTUP_FRAMES = 22
+const ENEMY_STAGGER = 18
+const STAGGER_LIMIT = 2
+const STAGGER_DECELERATION = 0.28
+const STAGGER_PUSH = 0.10
+const ENEMY_THRUST_DISTANCE = 2.35
+const ENEMY_HESITATION = 14
+const ENEMY_PRESSURE_WINDOW = 45
+const ENEMY_THRUST_COOLDOWN = 2
+const ENEMY_ACTIVE = 5
+const ENEMY_RECOVERY = {"combo":6,"return_cut":46,"single":38,"heavy":56,"thrust":60}
+const FLASH_LEAD = 7
+const ENEMY_GUARD_COST = 4.0
+const ENEMY_HIT_COST = 10.0
+const HEAVY_DAMAGE = 23
+const THRUST_DAMAGE = 28
+
+const CYCLE_FLICK = 0.65
+const CYCLE_RELEASE = 0.3
+
+# Pose crossfades in physics ticks. The action clock starts immediately.
+const BLEND_FRAMES = {
+	"idle": 9, "walk": 7, "run": 6, "guard": 5,
+	"block": 4, "deflect": 3, "hurt": 4, "dash": 4,
+	"combo": 6, "return_cut": 6, "heavy": 6, "thrust": 6,
+	"broken": 7, "death": 8, "mortal": 4
+}
+const STRIKE_BLEND_FRAMES = 3
+# Hand orientation differences for blending back into a cut after a pause.
+const CUT_EXTEND_ANGLE = 35.0
+const CUT_LINEAR_START = 65.0
+const CUT_LINEAR_END = 155.0
+
+# Translucent brush trail lifetime in combat ticks and maximum alpha.
+const TRAIL_FRAMES = 8
+const TRAIL_OPACITY = 0.82

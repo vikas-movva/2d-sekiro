@@ -1,0 +1,16 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS ignore drift
+PASS analog speed 2.45384669303894 to 5.80000019073486 on pad 1
+PASS D-pad left
+PASS LB deflection
+PASS RT held guard
+PASS B dash
+PASS Start pause
+PASS Start resume
+PASS pause on disconnect
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+PASS Y restart
+PASS X combo and Mortal Wound
+Failures 0

@@ -1,0 +1,28 @@
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Strategy idle
+PASS ignoring attacks lethal once engaged
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Strategy hold
+PASS thrust penetrates held guard hp 72
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Strategy timed
+PASS thrust penetrates timed guard hp 72
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Strategy poke
+PASS block and poke, tick 938 hero hp 100 enemy 0
+Arena ready | 4 walls, 3 rigs | gl_compatibility
+Strategy evade
+0 idle hp=100 posture=0.0 hero=idle
+21 walk hp=100 posture=0.0 hero=run
+67 combo hp=100 posture=0.0 hero=idle
+99 return_cut hp=100 posture=30.0 hero=idle
+171 thrust hp=100 posture=60.0 hero=idle
+266 walk hp=100 posture=59.0 hero=idle
+294 combo hp=100 posture=56.67 hero=idle
+326 return_cut hp=100 posture=85.25 hero=idle
+343 broken hp=100 posture=100.0 hero=deflect
+363 death hp=100 posture=100.0 hero=mortal
+PASS deflect, sidestep, break, Mortal Wound | hero 100 enemy 0
+Failures 0

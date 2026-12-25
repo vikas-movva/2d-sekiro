@@ -1,11 +1,13 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
-albedo_color = Color(0.32, 0.29, 0.26, 1)
+[ext_resource type="Shader" path="res://scripts/grid.gdshader" id="1"]
+[ext_resource type="Script" path="res://scripts/court.gd" id="2"]
+[sub_resource type="ShaderMaterial" id="StandardMaterial3D_1"]
+shader = ExtResource("1")
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_1"]
 material = SubResource("StandardMaterial3D_1")
-size = Vector2(30, 30)
+size = Vector2(22, 22)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(30, 0.1, 30)
@@ -15,16 +17,21 @@ background_mode = 1
 background_color = Color(0.08, 0.08, 0.1, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.55, 0.6, 1)
-ambient_light_energy = 0.7
+ambient_light_energy = 0.96
+
 
 [node name="Main" type="Node3D"]
+script = ExtResource("2")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_1")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.8253, 0, 0.5646, 0.4897, 0.4976, -0.7158, -0.281, 0.8674, 0.4107, 0, 0, 0)
+transform = Transform3D(0.8253, 0, 0.5646, -0.4897, 0.4976, 0.7158, -0.281, -0.8674, 0.4107, 0, 0, 0)
 shadow_enabled = true
+directional_shadow_max_distance = 40.0
+shadow_blur = 0.4
+light_energy = 0.76
 
 [node name="Ground" type="MeshInstance3D" parent="."]
 mesh = SubResource("PlaneMesh_1")
@@ -36,7 +43,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
 shape = SubResource("BoxShape3D_1")
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.5735, -0.8192, 0, 0.8192, 0.5735, 0, 16, 11)
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573576, 0, -0.573576, 0.819152, 0, 14.3394, 20.4788)
 current = true
 projection = 1
-size = 16.0
+size = 10.8
