@@ -61,4 +61,4 @@ func apply(dt: float):
 		var index = bones[k]
 		var end = skeleton.get_bone_pose_rotation(index)
 		var start = rotations[k]*end if relative else rotations[k]
-		skeleton.set_bone_pose_rotation(index,start.slerp(end,t))
+		skeleton.set_bone_pose_rotation(index,start.normalized().slerp(end.normalized(),t).normalized())

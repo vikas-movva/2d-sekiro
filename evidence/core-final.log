@@ -23,7 +23,8 @@ PASS root motion dash (3.1, 0.0, 0.0)
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS guard after impact cannot reverse hit, hp 90 posture 25.0
 Arena ready | 4 walls, 3 rigs | gl_compatibility
-PASS high health recovers faster 43.8 vs 46.69
+PASS posture held for two seconds
+PASS high health recovers faster 45.0 vs 47.8
 Arena ready | 4 walls, 3 rigs | gl_compatibility
 PASS holding guard after recoil stays a block
 Failures 0

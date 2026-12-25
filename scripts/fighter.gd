@@ -8,7 +8,7 @@ var pose_blend
 const SwordTrail = preload("res://scripts/sword_trail.gd")
 var trail: SwordTrail
 const PLAYER_CLIPS = ["idle","run","attack1","attack2","attack3","guard","block","deflect","dash","hurt","broken","mortal","death"]
-const ENEMY_CLIPS = ["idle","walk","combo","return_cut","heavy","thrust","hurt","broken","death"]
+const ENEMY_CLIPS = ["idle","walk","combo","return_cut","single","heavy","thrust","hurt","broken","death"]
 const DUMMY_CLIPS = ["idle","hurt","broken","death"]
 var tree
 var playback
@@ -74,7 +74,7 @@ func play(clip):
 		state = clip
 		playback.start(clip,true)
 		tree.advance(0)
-		if clip.begins_with("attack") or clip in ["combo","return_cut","heavy"]:
+		if clip.begins_with("attack") or clip in ["combo","return_cut","single","heavy"]:
 			pose_blend.match_cut_entry(0.0 if hostile else C.ATTACK_STARTUP_FRAMES/C.FPS)
 		pose_blend.apply(0)
 
@@ -127,7 +127,7 @@ func configure_tracks():
 	var source = player.get_animation_library("")
 	var library = AnimationLibrary.new()
 	var roles = DUMMY_CLIPS if dummy else (ENEMY_CLIPS if hostile else PLAYER_CLIPS)
-	var aliases = {"combo":"attack1","return_cut":"attack2","heavy":"attack3"}
+	var aliases = {"single":"attack1","combo":"attack1","return_cut":"attack2","heavy":"attack3"}
 	if dummy: aliases["idle"] = "dummy"
 	player.remove_animation_library("")
 	player.add_animation_library("",library)
@@ -146,7 +146,7 @@ func configure_tracks():
 				event(anim,0,"parry_on")
 				event(anim,C.DEFLECT_WINDOW_FRAMES+1,"parry_off")
 			"block","deflect": duration(anim,C.PARRY_ANIM_FRAMES)
-			"hurt": duration(anim,C.HURT_FRAMES)
+			"hurt": duration(anim,C.ENEMY_STAGGER if hostile else C.HURT_FRAMES)
 			"dash":
 				duration(anim,C.DASH_DURATION_FRAMES)
 				event(anim,C.DASH_IFRAME_FRAMES+1,"vulnerable")
@@ -280,7 +280,7 @@ func receive(source,perilous=false):
 		die()
 		return
 	pressure(C.ENEMY_HIT_COST if hostile else C.HIT_POSTURE_COST)
-	if model and not stun and not (hostile and busy):
+	if model and not stun:
 		action("hurt")
 
 func reaches(other):

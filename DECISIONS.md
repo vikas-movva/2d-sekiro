@@ -203,3 +203,14 @@ eight ticks with 82% maximum alpha. Use a narrower line from release to
 impact for the thrust and finisher to avoid a hook from the wrist turn.
 Leave the training dummy, locomotion and defensive actions clear. The
 effect has no influence on hit detection, timing, reach or damage.
+
+## Duel pacing
+
+Choose attacks from distance, flanking, guard duration, recent pressure,
+posture and the last exchange. Keep commitment and active frames protected.
+Allow early interruptions, show OPEN during longer punish windows and
+stagger for 18 ticks on a clean hit. Two consecutive staggers force a
+guard until the enemy completes a strike. A posture break supersedes guard.
+Give posture 2.25 seconds before recovery at 1.5–5 per second on both sides.
+Show enemy health in red above gold posture. Normalize the blended joint
+rotations to prevent drift on repeated interruptions.

@@ -47,12 +47,12 @@ const POSTURE_MAX: float = 100.0
 ## Posture damage taken when a clean (unguarded) hit lands.
 const HIT_POSTURE_COST: float = 25.0
 ## Seconds with no incoming pressure before posture starts recovering.
-const POSTURE_RECOVERY_DELAY: float = 1.0
+const POSTURE_RECOVERY_DELAY: float = 2.25
 ## Posture recovered per second. The live rate scales with the owner's health
 ## fraction between these two rates: posture recovers faster at high health,
 ## slower when hurt (Sekiro's rule).
-const POSTURE_RECOVERY_RATE_AT_FULL_HEALTH: float = 12.0
-const POSTURE_RECOVERY_RATE_AT_LOW_HEALTH: float = 5.0
+const POSTURE_RECOVERY_RATE_AT_FULL_HEALTH: float = 5.0
+const POSTURE_RECOVERY_RATE_AT_LOW_HEALTH: float = 1.5
 
 # ---------------------------------------------------------------------------
 # Health (posture is the primary kill path; health is the slow path).
@@ -109,9 +109,17 @@ const ENEMY_RANGE = 2.64
 const ENEMY_HALF_ANGLE = 65.0
 const THRUST_LENGTH = 3.48
 const THRUST_RADIUS = 0.55
-const ENEMY_PATTERN = ["combo","combo","heavy","thrust"]
+const ENEMY_SINGLE_STARTUP_FRAMES = 22
+const ENEMY_STAGGER = 18
+const STAGGER_LIMIT = 2
+const STAGGER_DECELERATION = 0.28
+const STAGGER_PUSH = 0.10
+const ENEMY_THRUST_DISTANCE = 2.35
+const ENEMY_HESITATION = 14
+const ENEMY_PRESSURE_WINDOW = 45
+const ENEMY_THRUST_COOLDOWN = 2
 const ENEMY_ACTIVE = 5
-const ENEMY_RECOVERY = [5,31,39,44]
+const ENEMY_RECOVERY = {"combo":6,"return_cut":46,"single":38,"heavy":56,"thrust":60}
 const FLASH_LEAD = 7
 const ENEMY_GUARD_COST = 4.0
 const ENEMY_HIT_COST = 10.0

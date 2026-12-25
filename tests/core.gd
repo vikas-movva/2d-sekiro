@@ -65,7 +65,9 @@ func _initialize():
 	h.pressure(50)
 	post.pressure(50)
 	post.hp=20
-	steps(90)
+	steps(120)
+	check(h.posture==50 and post.posture==50,"posture held for two seconds")
+	steps(75)
 	check(h.posture<post.posture,"high health recovers faster %s vs %s"%[snapped(h.posture,.01),snapped(post.posture,.01)])
 	await fresh()
 	Input.action_press("guard")

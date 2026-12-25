@@ -29,7 +29,7 @@ func _initialize():
 			var react=strategy in ["timed","evade"]
 			input("move_right",not w.awake)
 			if not w.recovering: poked=false
-			var poke=strategy=="poke" and w.recovering and not poked and w.beat!=1
+			var poke=strategy=="poke" and w.recovering and not poked and w.open_to_hit()
 			if poke: poked=true
 			input("guard",strategy=="hold" or (strategy=="poke" and not dodge and not poke) or (react and w.committed and not (strategy=="evade" and dodge)))
 			input("attack",poke or (w.stun>0 and (react or strategy=="poke")))

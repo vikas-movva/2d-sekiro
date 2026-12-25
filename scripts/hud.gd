@@ -47,7 +47,9 @@ func _draw():
 	for foe in game.targets:
 		if foe.hp<=0: continue
 		var at = game.get_node("Camera3D").unproject_position(foe.position+Vector3.UP*2.25)
-		at.y = maxf(54,at.y)
+		at.y = maxf(68,at.y)
+		if foe.hostile:
+			bar(at-Vector2(49,12),98,8,float(foe.hp)/foe.max_hp,Color("ec4540"))
 		bar(at-Vector2(49,0),98,6,foe.posture/C.POSTURE_MAX,GOLD)
 		if foe==game.locked:
 			var cyan = Color("75fff3")
@@ -69,15 +71,19 @@ func _draw():
 			var end = camera.unproject_position(foe.position+foe.facing*C.THRUST_LENGTH)
 			draw_line(start,end,Color("fa143c55"),32,true)
 			draw_line(start,end,RED,3,true)
-			var center = at-Vector2(0,26)
+			var center = at-Vector2(0,41)
 			draw_colored_polygon([center+Vector2.UP*25,center+Vector2.RIGHT*21,center+Vector2.DOWN*25,center+Vector2.LEFT*21],RED)
 			label(center+Vector2(0,11),"!",31,Color.WHITE)
 		elif foe.stun:
-			draw_circle(at-Vector2(0,24),16,INK)
-			draw_circle(at-Vector2(0,24),12,RED)
-			draw_arc(at-Vector2(0,24),18,0,TAU,32,Color.WHITE,2)
+			draw_circle(at-Vector2(0,36),16,INK)
+			draw_circle(at-Vector2(0,36),12,RED)
+			draw_arc(at-Vector2(0,36),18,0,TAU,32,Color.WHITE,2)
 		else:
-			label(at-Vector2(0,10),"DUMMY" if foe.dummy else "ENEMY",13)
+			if foe.dummy:
+				label(at-Vector2(0,10),"DUMMY",13)
+			else:
+				var opening = foe.open_to_hit() and (foe.recovering or foe.hesitating or foe.state=="hurt")
+				label(at-Vector2(0,20),"OPEN" if opening else "ENEMY   %d"%foe.hp,14,Color("a1ffdc") if opening else Color.WHITE)
 	if game.paused or h.hp<=0 or game.warden.hp<=0:
 		if game.warden.hp<=0 and game.warden.playback.get_current_play_position()<0.9: return
 		draw_rect(Rect2(0,251,1152,146),Color("171b21db"))
