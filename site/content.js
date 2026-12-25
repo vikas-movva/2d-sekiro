@@ -2,6 +2,29 @@
 window.SEKIRO_DATA = {
   builds: [
     {
+      id: "004-rebuild-scaffold",
+      number: "004",
+      title: "Rebuild scaffold",
+      date: "2026-12-24",
+      summary: "The from-scratch rebuild begins: a new Godot 4.8 project, real-time 3D characters over painted backgrounds in the Hades II approach. This build is the scaffold only, an empty arena scene running in the browser.",
+      image: "assets/build-004.png",
+      path: "builds/004-rebuild-scaffold/index.html",
+      tip: "Nothing to fight yet: this is the empty arena scaffold of the rebuild. The controls below are the input map registered in the project; the combat prototype is the next step.",
+      controls: [
+        { action: "Move", keys: ["WASD", "arrows"], pad: "left stick / D-pad" },
+        { action: "Attack", keys: ["J", "left click"], pad: "X" },
+        { action: "Guard", keys: ["K", "right click"], pad: "RT" },
+        { action: "Dash", keys: ["Space", "L"], pad: "A" },
+        { action: "Interact", keys: ["E"], pad: "Y" },
+        { action: "Pause", keys: ["Esc"], pad: "Start" }
+      ],
+      changes: [
+        "New project from scratch: Godot 4.8, GDScript, Compatibility renderer, real-time 3D characters over painted 2D backgrounds in the Hades II approach.",
+        "Combat design carried over in one config file: 3-hit combo frame data, a 12-frame deflect window, posture as the primary kill path, the finisher renamed Mortal Wound, and no Mikiri counter.",
+        "This build is the scaffold: one empty arena room with a shadow-casting directional light and a tilted orthographic camera, exported single-threaded so it runs on GitHub Pages."
+      ]
+    },
+    {
       id: "003-telegraph-guard",
       number: "003",
       title: "Telegraphs and the held guard",
